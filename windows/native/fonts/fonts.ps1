@@ -1,4 +1,4 @@
-# ----------------------------------------------------------------
+﻿# ----------------------------------------------------------------
 # Recipe: Windows System & Nerd Fonts Installation
 # ----------------------------------------------------------------
 
@@ -13,6 +13,7 @@ foreach ($font in $fonts) {
 if (Get-Command Install-NerdFont -ErrorAction SilentlyContinue) {
 	Install-NerdFont -Name RobotoMono
 	Install-NerdFont -Name JetBrainsMono
+	Install-NerdFont -Name NerdFontsSymbolsOnly
 }
 
 $mesloStyles = @("Regular", "Bold", "Italic", "Bold%20Italic")

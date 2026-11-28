@@ -72,27 +72,9 @@ function New-AppShortcut {
 }
 
 ### ================================
-### EMACS DAEMON SHORTCUTS
+### EMACS DAEMON SHORTCUTS & ASSOC
 ### ================================
-Write-Host "[*] Verificando instalacao do Emacs e gerando atalhos..." -ForegroundColor Cyan
-
-$RunEmacsExe       = "C:\msys64\ucrt64\bin\runemacs.exe"
-$EmacsClientExe    = "C:\msys64\ucrt64\bin\emacsclientw.exe"
-$TargetFolderEmacs = Join-Path $CustomFolder "Emacs"
-
-if (Test-Path $RunEmacsExe) {
-	New-AppShortcut -TargetPath $RunEmacsExe -ShortcutPath "$StartupFolder\Emacs-Daemon.lnk" `
-		-Arguments "--fg-daemon --init-directory `"$UserHome\.emacs.d`"" -Description "Inicia o Emacs Daemon no boot"
-	New-AppShortcut -TargetPath $RunEmacsExe -ShortcutPath "$TargetFolderEmacs\Emacs.lnk" `
-		-Arguments "--init-directory `"$UserHome\.emacs.d`"" -Description "Inicia uma nova instancia standalone do Emacs"
-	if (Test-Path $EmacsClientExe) {
-		$ClientArgs = "--server-file `"$UserHome\.emacs.d\var\server\auth\server`" --create-frame --alternate-editor `"\`"$RunEmacsExe\`" --init-directory \`"$UserHome\.emacs.d\`"`""
-		New-AppShortcut -TargetPath $EmacsClientExe -ShortcutPath "$TargetFolderEmacs\Emacs Client.lnk" `
-			-Arguments $ClientArgs -Description "Conecta ao Emacs Daemon"
-	}
-} else {
-	Write-Warning "Emacs nao foi encontrado em '$RunEmacsExe'. Atalhos ignorados."
-}
+& (Join-Path $PSScriptRoot "emacs.ps1")
 
 ### ================================
 ### OLLAMA SHORTCUTS

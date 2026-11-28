@@ -1,16 +1,17 @@
 Windows Registry Editor Version 5.00
+; Note: setup/windows/native/emacs.ps1 dynamically generates HKCU classes & launcher entries for the active user.
 
 [HKEY_CURRENT_USER\Environment]
-"EMACS_SERVER_FILE"="C:\\Users\\gabri\\.emacs.d\\var\\server\\auth\\server"
+"EMACS_SERVER_FILE"=hex(2):25,00,55,00,53,00,45,00,52,00,50,00,52,00,4f,00,46,00,49,00,4c,00,45,00,25,00,5c,00,2e,00,65,00,6d,00,61,00,63,00,73,00,2e,00,64,00,5c,00,76,00,61,00,72,00,5c,00,73,00,65,00,72,00,76,00,65,00,72,00,5c,00,61,00,75,00,74,00,68,00,5c,00,73,00,65,00,72,00,76,00,65,00,72,00,00,00
 
-[HKEY_CLASSES_ROOT\.el]
+[HKEY_CURRENT_USER\Software\Classes\.el]
 @="el_auto_file"
 
-[HKEY_CLASSES_ROOT\el_auto_file\DefaultIcon]
-@="\"C:\\msys64\\ucrt64\\bin\\emacsclientw.exe\",0"
+[HKEY_CURRENT_USER\Software\Classes\el_auto_file\DefaultIcon]
+@="\"C:\\msys64\\ucrt64\\bin\\runemacs.exe\",0"
 
-[HKEY_CLASSES_ROOT\el_auto_file\shell\open\command]
-@="\"C:\\msys64\\ucrt64\\bin\\emacsclientw.exe\" --server-file \"C:\\Users\\gabri\\.emacs.d\\var\\server\\auth\\server\" --create-frame --alternate-editor \"\\\"C:\\msys64\\ucrt64\\bin\\runemacs.exe\\\" --init-directory \\\"C:\\Users\\gabri\\.emacs.d\\\"\" \"%1\""
+[HKEY_CURRENT_USER\Software\Classes\el_auto_file\shell\open\command]
+@="\"C:\\Windows\\System32\\wscript.exe\" //B \"%LOCALAPPDATA%\\Emacs\\emacs-launch.vbs\" \"%1\""
 
-[HKEY_CLASSES_ROOT\Applications\emacsclientw.exe\shell\open\command]
-@="\"C:\\msys64\\ucrt64\\bin\\emacsclientw.exe\" --server-file \"C:\\Users\\gabri\\.emacs.d\\var\\server\\auth\\server\" --create-frame --alternate-editor \"\\\"C:\\msys64\\ucrt64\\bin\\runemacs.exe\\\" --init-directory \\\"C:\\Users\\gabri\\.emacs.d\\\"\" \"%1\""
+[HKEY_CURRENT_USER\Software\Classes\Applications\emacsclientw.exe\shell\open\command]
+@="\"C:\\Windows\\System32\\wscript.exe\" //B \"%LOCALAPPDATA%\\Emacs\\emacs-launch.vbs\" \"%1\""
