@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------
-# Recipe: Windows GNU Emacs Daemon, Client Launcher, Shortcuts & File Associations
+# Recipe: Windows Emacs Daemon, Launcher & Associations
 # ----------------------------------------------------------------
 
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,7 @@ if (-not (Test-Path -LiteralPath $RunEmacsExe) -or -not (Test-Path -LiteralPath 
 }
 
 ### ================================
-### ENVIRONMENT & REGISTRY (HKCU)
+### HKCU ENVIRONMENT & REGISTRY
 ### ================================
 Write-Host "[*] Configuring HKCU EMACS_SERVER_FILE and .el associations..." -ForegroundColor Cyan
 
@@ -93,7 +93,7 @@ Set-Item -Path (Join-Path $ClassesBase "el_auto_file\shell\open\command") -Value
 Set-Item -Path (Join-Path $ClassesBase "Applications\emacsclientw.exe\shell\open\command") -Value $LaunchCmd
 
 ### ================================
-### SHORTCUTS (STARTUP & START MENU)
+### STARTUP & START MENU SHORTCUTS
 ### ================================
 Write-Host "[*] Generating unified Emacs shortcuts..." -ForegroundColor Cyan
 
