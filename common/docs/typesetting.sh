@@ -39,7 +39,6 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		texlive-collection-luatex \
 		texlive-collection-plaingeneric \
 		texlive-latexmk \
-		typst \
 		pdftk \
 		poppler-utils \
 		djvulibre \
@@ -59,7 +58,6 @@ elif command -v apt-get > "/dev/null" 2>&1; then
 		fonts-roboto \
 		fonts-dejavu-core \
 		latexmk \
-		typst \
 		pdftk \
 		poppler-utils \
 		djvulibre-bin \
@@ -104,5 +102,7 @@ else
 	_ui_err "Gerenciador de pacotes não suportado."
 	exit 1
 fi
+
+sh "${_setup_root}/common/docs/typst.sh"
 
 _ui_ok "Ferramentas de documentos instaladas com sucesso!"

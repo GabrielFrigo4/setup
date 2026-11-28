@@ -6,7 +6,7 @@
 
 ## 🎯 Finalidade
 
-Esta pasta centraliza ferramentas de documentação técnica, tipografia e processamento de arquivos: **Pandoc**, **TeX Live** e **PDFtk**.
+Esta pasta centraliza ferramentas de documentação técnica, tipografia e processamento de arquivos: **Pandoc**, **TeX Live**, **PDFtk** e **Typst**.
 
 ---
 
@@ -15,6 +15,7 @@ Esta pasta centraliza ferramentas de documentação técnica, tipografia e proce
 | Arquivo / Receita                  | Descrição                                           | Plataforma                                  |
 | :--------------------------------- | :-------------------------------------------------- | :------------------------------------------ |
 | [`typesetting.sh`](typesetting.sh) | Ferramentas de editoração (Pandoc, TeX Live, PDFtk) | Linux / FreeBSD / macOS / WSL / MSYS2 / Win |
+| [`typst.sh`](typst.sh)             | Provisionamento universal do Typst CLI              | Linux / FreeBSD / MSYS2 / Windows           |
 
 ---
 

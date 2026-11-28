@@ -44,6 +44,7 @@
 				{ "PackageIdentifier": "JernejSimoncic.Wget" },
 				{ "PackageIdentifier": "waterlan.dos2unix" },
 				{ "PackageIdentifier": "JohnMacFarlane.Pandoc" },
+				{ "PackageIdentifier": "Typst.Typst" },
 				{ "PackageIdentifier": "equalsraf.win32yank" },
 				{ "PackageIdentifier": "FireDaemon.OpenSSL" },
 				{ "PackageIdentifier": "Insecure.Nmap" },
