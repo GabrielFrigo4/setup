@@ -36,7 +36,9 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes \
 		pandoc \
 		texlive-scheme-basic \
+		texlive-collection-luatex \
 		texlive-collection-plaingeneric \
+		texlive-latexmk \
 		typst \
 		pdftk \
 		poppler-utils \
@@ -49,9 +51,14 @@ elif command -v apt-get > "/dev/null" 2>&1; then
 	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
 	${ELEVATE} apt-get install --yes \
 		pandoc \
+		texlive-luatex \
 		texlive-latex-extra \
 		texlive-lang-portuguese \
 		texlive-plain-generic \
+		fonts-texgyre \
+		fonts-roboto \
+		fonts-dejavu-core \
+		latexmk \
 		typst \
 		pdftk \
 		poppler-utils \
@@ -66,13 +73,16 @@ elif command -v pacman > "/dev/null" 2>&1; then
 			mingw-w64-ucrt-x86_64-pandoc \
 			mingw-w64-ucrt-x86_64-poppler \
 			mingw-w64-ucrt-x86_64-djvulibre \
+			mingw-w64-ucrt-x86_64-texlive-luatex \
 			mingw-w64-ucrt-x86_64-texlive-plain-generic \
 			mingw-w64-ucrt-x86_64-typst 2> "/dev/null" || true
 	else
 		${ELEVATE} pacman -S --needed --noconfirm \
 			pandoc-cli \
 			texlive-basic \
+			texlive-luatex \
 			texlive-plaingeneric \
+			texlive-binextra \
 			typst \
 			pdftk \
 			poppler \
