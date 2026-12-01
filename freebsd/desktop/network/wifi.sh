@@ -19,9 +19,13 @@ fi
 
 if [ -n "${PARENT_DEV}" ]; then
 	${ELEVATE} sysrc "wlans_${PARENT_DEV}"="${IFACE}" > "/dev/null" 2>&1 || true
+else
+	_ui_warn "Nenhum dispositivo em net.wlan.devices; wlans_* não configurado (verifique driver/reboot)."
 fi
 ${ELEVATE} sysrc "create_args_${IFACE}"="country BR regdomain FCC" > "/dev/null" 2>&1 || true
-${ELEVATE} sysrc wpa_supplicant_enable="YES"
-${ELEVATE} sysrc "ifconfig_${IFACE}"="WPA DHCP -bgscan"
+${ELEVATE} sysrc -x wpa_supplicant_enable > "/dev/null" 2>&1 || true
+${ELEVATE} sysrc "ifconfig_${IFACE}"="up WPA DHCP -bgscan"
+${ELEVATE} sysrc "ifconfig_${IFACE}_ipv6"="inet6 auto_linklocal" > "/dev/null" 2>&1 || true
+${ELEVATE} sysrc background_dhclient="YES" > "/dev/null" 2>&1 || true
 
-_ui_ok "wpa_supplicant configurado para '${IFACE}'!"
+_ui_ok "Wi-Fi configurado para '${IFACE}'!"

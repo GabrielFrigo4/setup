@@ -86,11 +86,12 @@ ${ELEVATE} ifconfig vm-public deletem "${WIRED_IF}" 2> "/dev/null" || true
 
 {
 	cat <<- EOF
-	wired_if = "${WIRED_IF}"
-	wifi_if  = "${WIFI_IF}"
-	vm_if    = "vm-public"
-	vm_net   = "${VM_NET}"
-	jail_net = "${JAIL_NET}"
+	wired_if   = "${WIRED_IF}"
+	wifi_if    = "${WIFI_IF}"
+	wifibox_if = "wifibox0"
+	vm_if      = "vm-public"
+	vm_net     = "${VM_NET}"
+	jail_net   = "${JAIL_NET}"
 	EOF
 	cat <<- "EOF"
 
@@ -119,17 +120,18 @@ ${ELEVATE} ifconfig vm-public deletem "${WIRED_IF}" 2> "/dev/null" || true
 	### FILTERING
 	### --------------------------------
 	match in all scrub (no-df random-id max-mss 1440)
-	match out on $wired_if inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wired_if:0)
-	match out on $wifi_if  inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wifi_if:0)
+	match out on $wired_if   inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wired_if:0)
+	match out on $wifi_if    inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wifi_if:0)
+	match out on $wifibox_if inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wifibox_if:0)
 
 	block in log all
 	block return in log on $wired_if from <lan_nets>
 	block return in log on $vm_if
 
 	block drop log quick from <bruteforce>
-	block drop in log quick on { $wired_if, $wifi_if } from { 127.0.0.0/8, ::1 }
+	block drop in log quick on { $wired_if, $wifi_if, $wifibox_if } from { 127.0.0.0/8, ::1 }
 
-	pass quick on { $wired_if, $wifi_if } inet proto igmp allow-opts
+	pass quick on { $wired_if, $wifi_if, $wifibox_if } inet proto igmp allow-opts
 	pass out quick all
 
 	pass in quick inet proto udp from any port 67 to any port 68
@@ -148,10 +150,10 @@ ${ELEVATE} ifconfig vm-public deletem "${WIRED_IF}" 2> "/dev/null" || true
 	block return in log quick on { $vm_if, cni-podman0 } to <lan_nets>
 	pass in quick on { $vm_if, cni-podman0 } all
 
-	pass in quick on { $wired_if, $wifi_if } proto { tcp, udp } from <lan_nets> to any port 1714:1764
-	pass in quick on { $wired_if, $wifi_if } proto udp from <lan_nets> to any port 5353
-	pass in quick on { $wired_if, $wifi_if } proto udp from <lan_nets> port 5353 to any
-	pass in quick on { $wired_if, $wifi_if } proto tcp from <lan_nets> to any port 22 keep state (max-src-conn 15, max-src-conn-rate 15/30, overload <bruteforce> flush global)
+	pass in quick on { $wired_if, $wifi_if, $wifibox_if } proto { tcp, udp } from <lan_nets> to any port 1714:1764
+	pass in quick on { $wired_if, $wifi_if, $wifibox_if } proto udp from <lan_nets> to any port 5353
+	pass in quick on { $wired_if, $wifi_if, $wifibox_if } proto udp from <lan_nets> port 5353 to any
+	pass in quick on { $wired_if, $wifi_if, $wifibox_if } proto tcp from <lan_nets> to any port 22 keep state (max-src-conn 15, max-src-conn-rate 15/30, overload <bruteforce> flush global)
 	EOF
 } | ${ELEVATE} tee /etc/pf.conf > "/dev/null"
 

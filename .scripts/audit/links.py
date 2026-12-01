@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Recipe: Markdown Relative Documentation Links Integrity Auditor
 # ----------------------------------------------------------------
@@ -31,6 +32,7 @@ def check_markdown_links(repo_root):
             content = f.read()
 
         content_no_code = re.sub(r"```[\s\S]*?```", "", content)
+        content_no_code = re.sub(r"(`+)(?!`)(.+?)(?<!`)\1", "CODE", content_no_code)
 
         for block_m in re.finditer(r"```[\s\S]*?```", content):
             for m in re.finditer(r"\[(https?://[^\]]+)\]\((https?://[^)]+)\)", block_m.group(0)):

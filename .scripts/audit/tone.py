@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Recipe: Technical Tone & Token Economy Architecture Auditor
 # ----------------------------------------------------------------

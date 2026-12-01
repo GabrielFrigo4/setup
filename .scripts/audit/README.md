@@ -1,3 +1,5 @@
+<!-- template:sync -->
+
 # 🔍 Suíte Canônica de Auditoria Estática & Quality Gates
 
 > Catálogo e documentação técnica dos módulos de auditoria estática do ecossistema.

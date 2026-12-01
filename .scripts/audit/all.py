@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Recipe: Repository Quality & Architecture Static Audit Runner
 # ----------------------------------------------------------------

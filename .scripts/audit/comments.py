@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Utility: Clean Code Comment Architecture & Non-Leakage Auditor
 # ----------------------------------------------------------------
@@ -136,6 +137,7 @@ def check_code_lines(lines, prefixes, is_py=False, is_ps1=False, ext=""):
 
         if (
             line.startswith("#!")
+            or "template:sync" in line
             or "shellcheck" in line
             or "noqa" in line
             or "type: ignore" in line

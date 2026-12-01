@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Recipe: Monolith Control & Line Budget Integrity Auditor
 # ----------------------------------------------------------------

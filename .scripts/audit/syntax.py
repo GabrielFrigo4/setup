@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# template:sync
 # ----------------------------------------------------------------
 # Recipe: Shell Script POSIX Syntax & Defensive Rules Auditor
 # ----------------------------------------------------------------

@@ -60,47 +60,90 @@ if [ -f "/boot/loader.conf" ]; then
 fi
 
 ### --------------------------------
-### REALTEK NIC AND RTW880 WI-FI
+### REALTEK NIC AND WI-FI BACKEND
 ### --------------------------------
+WIFI_BACKEND="${VOSTRO_WIFI_BACKEND:-wifibox}"
 pkg info -e realtek-re-kmod > "/dev/null" 2>&1 || ${ELEVATE} pkg install --yes net/realtek-re-kmod 2> "/dev/null" || true
 pkg info -x "^wifi-firmware-rtw88-kmod" > "/dev/null" 2>&1 || ${ELEVATE} pkg install --yes wifi-firmware-rtw88-kmod-rtw8821c 2> "/dev/null" || true
-for _sr in "ifconfig_re0=DHCP" "ifconfig_re0_ipv6=inet6 auto_linklocal" "wlans_rtw880=wlan0" \
-	"create_args_wlan0=country BR regdomain FCC" "wpa_supplicant_enable=YES" "ifconfig_wlan0=WPA DHCP -bgscan" \
-	"ifconfig_wlan0_ipv6=inet6 auto_linklocal" "rtsold_enable=NO" "background_dhclient=YES" "net_isolation_enable=YES"; do
+for _sr in "ifconfig_re0=DHCP" "ifconfig_re0_ipv6=inet6 auto_linklocal" "rtsold_enable=NO" "background_dhclient=YES" "net_isolation_enable=YES"; do
 	${ELEVATE} sysrc "${_sr}" > "/dev/null" 2>&1 || true
 done
-${ELEVATE} sysrc -x ifconfig_ue0 rtsold_flags > "/dev/null" 2>&1 || true
+${ELEVATE} sysrc -x ifconfig_ue0 rtsold_flags wpa_supplicant_enable > "/dev/null" 2>&1 || true
+
+if [ "${WIFI_BACKEND}" = "native" ]; then
+	${ELEVATE} sysrc wifibox_enable="NO" > "/dev/null" 2>&1 || true
+	${ELEVATE} sysrc devmatch_blocklist-="if_rtw88" > "/dev/null" 2>&1 || true
+	${ELEVATE} sysrc -x ifconfig_wifibox0 ifconfig_wifibox0_ipv6 > "/dev/null" 2>&1 || true
+	for _sr in "wlans_rtw880=wlan0" "create_args_wlan0=country BR regdomain FCC" "ifconfig_wlan0=up WPA DHCP -bgscan" "ifconfig_wlan0_ipv6=inet6 auto_linklocal"; do
+		${ELEVATE} sysrc "${_sr}" > "/dev/null" 2>&1 || true
+	done
+	if [ ! -f "/etc/wpa_supplicant.conf" ]; then
+		cat <<- "EOF" | ${ELEVATE} tee "/etc/wpa_supplicant.conf" > "/dev/null"
+			ctrl_interface=/var/run/wpa_supplicant
+			ctrl_interface_group=wheel
+			update_config=1
+		EOF
+		${ELEVATE} chmod 0600 "/etc/wpa_supplicant.conf"
+	fi
+else
+	sh "${_setup_root}/freebsd/desktop/network/wifibox.sh" "3/0/0" "if_rtw88"
+	${ELEVATE} sysrc -x wlans_rtw880 create_args_wlan0 ifconfig_wlan0 ifconfig_wlan0_ipv6 > "/dev/null" 2>&1 || true
+fi
 
 cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-auto-switch" > "/dev/null"
 	#!/usr/bin/env sh
 	set -eu
+	if [ -z "${_NET_SWITCH_LOCKED:-}" ] && command -v lockf > "/dev/null" 2>&1; then
+		exec env _NET_SWITCH_LOCKED=1 lockf -s -t 10 "/var/run/net-auto-switch.lock" "$0" "$@"
+	fi
 	_act="${1:-auto}"
 	_wired_up() { ifconfig re0 2> "/dev/null" | grep -q "status: active"; }
 	_stop_rtsold() { service rtsold onestop > "/dev/null" 2>&1 || pkill -x rtsold > "/dev/null" 2>&1 || true; }
+	_wifi_if() {
+		if ifconfig wifibox0 > "/dev/null" 2>&1; then echo "wifibox0"
+		elif ifconfig wlan0 > "/dev/null" 2>&1; then echo "wlan0"
+		else return 1; fi
+	}
 	_switch_wired() {
 		_stop_rtsold
-		service dhclient stop wlan0 > "/dev/null" 2>&1 || true
-		resolvconf -d wlan0 > "/dev/null" 2>&1 || true
-		resolvconf -d wlan0:slaac > "/dev/null" 2>&1 || true
-		ifconfig wlan0 inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
-		ifconfig wlan0 down > "/dev/null" 2>&1 || true
-		ifconfig re0 inet6 -ifdisabled accept_rtadv > "/dev/null" 2>&1 || true
+		for _wi in wifibox0 wlan0; do
+			ifconfig "${_wi}" > "/dev/null" 2>&1 || continue
+			service dhclient stop "${_wi}" > "/dev/null" 2>&1 || true
+			[ "${_wi}" = "wlan0" ] && { service wpa_supplicant onestop wlan0 > "/dev/null" 2>&1 || true; }
+			resolvconf -d "${_wi}" > "/dev/null" 2>&1 || true
+			resolvconf -d "${_wi}:slaac" > "/dev/null" 2>&1 || true
+			ifconfig "${_wi}" inet delete > "/dev/null" 2>&1 || ifconfig "${_wi}" inet 0.0.0.0 > "/dev/null" 2>&1 || true
+			ifconfig "${_wi}" inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
+			ifconfig "${_wi}" down > "/dev/null" 2>&1 || true
+		done
+		ifconfig re0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
 		ifconfig re0 2> "/dev/null" | grep -q "inet " || service dhclient quietstart re0 > "/dev/null" 2>&1 || true
 		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" re0 > "/dev/null" 2>&1 || true
 	}
 	_switch_wifi() {
 		[ "${1:-0}" -eq 1 ] && sleep 2
-		if ! _wired_up; then
-			_stop_rtsold
-			service dhclient stop re0 > "/dev/null" 2>&1 || true
-			resolvconf -d re0 > "/dev/null" 2>&1 || true
-			resolvconf -d re0:slaac > "/dev/null" 2>&1 || true
-			ifconfig re0 inet 0.0.0.0 > "/dev/null" 2>&1 || true
-			ifconfig re0 inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
-			ifconfig wlan0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
-			pgrep -f "wpa_supplicant.*wlan0" > "/dev/null" 2>&1 && wpa_cli -i wlan0 reconfigure > "/dev/null" 2>&1 || service wpa_supplicant restart wlan0 > "/dev/null" 2>&1 || true
-			/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" wlan0 > "/dev/null" 2>&1 || true
+		_wired_up && return 0
+		_wi="$(_wifi_if)" || return 0
+		_stop_rtsold
+		service dhclient stop re0 > "/dev/null" 2>&1 || true
+		resolvconf -d re0 > "/dev/null" 2>&1 || true
+		resolvconf -d re0:slaac > "/dev/null" 2>&1 || true
+		ifconfig re0 inet delete > "/dev/null" 2>&1 || ifconfig re0 inet 0.0.0.0 > "/dev/null" 2>&1 || true
+		ifconfig re0 inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
+		ifconfig "${_wi}" inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
+		if [ "${_wi}" = "wlan0" ]; then
+			if ! pgrep -f "wpa_supplicant.*wlan0" > "/dev/null" 2>&1; then
+				service wpa_supplicant onestart wlan0 > "/dev/null" 2>&1 || true
+			elif wpa_cli -i wlan0 status 2> "/dev/null" | grep -q "wpa_state=INTERFACE_DISABLED"; then
+				wpa_cli -i wlan0 reconnect > "/dev/null" 2>&1 || true
+			fi
+			if ifconfig wlan0 2> "/dev/null" | grep -q "status: associated"; then
+				ifconfig wlan0 2> "/dev/null" | grep -q "inet " || service dhclient quietstart wlan0 > "/dev/null" 2>&1 || true
+			fi
+		else
+			ifconfig "${_wi}" 2> "/dev/null" | grep -q "inet " || service dhclient quietstart "${_wi}" > "/dev/null" 2>&1 || true
 		fi
+		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" "${_wi}" > "/dev/null" 2>&1 || true
 	}
 	case "${_act}" in
 		wired) _switch_wired ;;
