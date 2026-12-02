@@ -18,6 +18,11 @@ Nenhuma receita de `hosts/` é executada automaticamente pelo perfil `base` ou `
 | :----------------------------------------------- | :--------- | :---------------------------------------------------------------------------------------------- |
 | [`vostro3520-freebsd.sh`](vostro3520-freebsd.sh) | FreeBSD    | Dell Vostro 3520 (Intel Alder Lake DRM `< 15.2` / `>= 15.2`, `re0` + `rtw880`, áudio/ACPI/devd) |
 
+### 🎯 Decisões Arquiteturais Intencionais (Dell Vostro 3520)
+
+- **Backend Wi-Fi `VOSTRO_WIFI_BACKEND=wifibox` por padrão (`10.254.0.0/24`):** Contorna deadlock de kernel do driver nativo `if_rtw88` (`RTL8821CE`) no FreeBSD 15.1-p7 usando passthrough PCI `3/0/0`, mantendo os firmwares e `/etc/wpa_supplicant.conf` preservados para retorno **O(1)** via `VOSTRO_WIFI_BACKEND=native`. A sub-rede interna do Wifibox foi isolada para `10.254.0.0/24` para evitar colisão com redes locais `10.0.0.0/24`.
+- **Failover `devd` + `net-auto-switch` em vez de `lagg0`:** A cascata `re0 > wlan0 > wifibox0 > ue0` com pin manual (`/var/run/net-switch.pin`, liberado no `ue* DETACH` ou via `use-auto`/`use-re`) substitui `lagg(4)` por incompatibilidade de spoofing MAC no `LinuxKPI`/`rtw88` e para garantir isolamento limpo de rotas IPv4/IPv6 e DNS.
+
 ---
 
 ## 🚀 Execução

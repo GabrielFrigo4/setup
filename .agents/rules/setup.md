@@ -9,6 +9,7 @@ Essas diretrizes são de aplicação obrigatória para qualquer modificação ou
 - O repositório opera sob o modelo **Clone Soberano**: [`bootstrap.sh`](../../bootstrap.sh) clona/atualiza `Setup` em `${SETUP_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/setup}`, aplica permissões `0755` e invoca [`setup.sh`](../../setup.sh) consumindo `core/` (`detect.sh`, `elevate.sh`, `pkg.sh`, `perms.sh`, `ui.sh`).
 - O sistema hospedeiro segue o princípio **Clean Host**: receitas portáteis em `freebsd/` e `linux/` instalam apenas base, desktop e virtualização; quirks específicos de máquina física residem isolados em `hosts/` (opt-in) e ferramentas pesadas de desenvolvimento residem no perfil opt-in `dev-host`.
 - Executar qualquer receita múltiplas vezes DEVE produzir o mesmo estado final sem duplicar linhas, links ou gerar erros de arquivo existente.
+- **Decisões Intencionais Registradas (Host FreeBSD):** Em `hosts/vostro3520-freebsd.sh`, o uso de `devd` + `/usr/local/sbin/net-auto-switch` com pin `/var/run/net-switch.pin` (`re > wlan > wifibox > ue`) no lugar de `lagg0`, bem como `VOSTRO_WIFI_BACKEND=wifibox` em `10.254.0.0/24` com toggle O(1) para `native`, são escolhas deliberadas — não refatorar para `lagg0` nem remover a via `native`.
 
 ## 2. Template Canônico de Receitas (POSIX Shell)
 
