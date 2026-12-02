@@ -89,6 +89,7 @@ ${ELEVATE} ifconfig vm-public deletem "${WIRED_IF}" 2> "/dev/null" || true
 	wired_if   = "${WIRED_IF}"
 	wifi_if    = "${WIFI_IF}"
 	wifibox_if = "wifibox0"
+	usb_if     = "ue0"
 	vm_if      = "vm-public"
 	vm_net     = "${VM_NET}"
 	jail_net   = "${JAIL_NET}"
@@ -123,15 +124,16 @@ ${ELEVATE} ifconfig vm-public deletem "${WIRED_IF}" 2> "/dev/null" || true
 	match out on $wired_if   inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wired_if:0)
 	match out on $wifi_if    inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wifi_if:0)
 	match out on $wifibox_if inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($wifibox_if:0)
+	match out on $usb_if     inet from { $vm_net, $jail_net, <jails>, <cni-nat> } to any nat-to ($usb_if:0)
 
 	block in log all
 	block return in log on $wired_if from <lan_nets>
 	block return in log on $vm_if
 
 	block drop log quick from <bruteforce>
-	block drop in log quick on { $wired_if, $wifi_if, $wifibox_if } from { 127.0.0.0/8, ::1 }
+	block drop in log quick on { $wired_if, $wifi_if, $wifibox_if, $usb_if } from { 127.0.0.0/8, ::1 }
 
-	pass quick on { $wired_if, $wifi_if, $wifibox_if } inet proto igmp allow-opts
+	pass quick on { $wired_if, $wifi_if, $wifibox_if, $usb_if } inet proto igmp allow-opts
 	pass out quick all
 
 	pass in quick inet proto udp from any port 67 to any port 68

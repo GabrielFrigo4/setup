@@ -68,7 +68,8 @@ pkg info -x "^wifi-firmware-rtw88-kmod" > "/dev/null" 2>&1 || ${ELEVATE} pkg ins
 for _sr in "ifconfig_re0=DHCP" "ifconfig_re0_ipv6=inet6 auto_linklocal" "rtsold_enable=NO" "background_dhclient=YES" "net_isolation_enable=YES"; do
 	${ELEVATE} sysrc "${_sr}" > "/dev/null" 2>&1 || true
 done
-${ELEVATE} sysrc -x ifconfig_ue0 rtsold_flags wpa_supplicant_enable > "/dev/null" 2>&1 || true
+sh "${_setup_root}/freebsd/desktop/network/usb-tether.sh" "ue0"
+${ELEVATE} sysrc -x rtsold_flags wpa_supplicant_enable > "/dev/null" 2>&1 || true
 
 if [ "${WIFI_BACKEND}" = "native" ]; then
 	${ELEVATE} sysrc wifibox_enable="NO" > "/dev/null" 2>&1 || true
@@ -97,25 +98,44 @@ cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-auto-switch" > "/dev/null"
 		exec env _NET_SWITCH_LOCKED=1 lockf -s -t 10 "/var/run/net-auto-switch.lock" "$0" "$@"
 	fi
 	_act="${1:-auto}"
+	_pin_file="/var/run/net-switch.pin"
 	_wired_up() { ifconfig re0 2> "/dev/null" | grep -q "status: active"; }
 	_stop_rtsold() { service rtsold onestop > "/dev/null" 2>&1 || pkill -x rtsold > "/dev/null" 2>&1 || true; }
+	_flush_routes() { route -4 delete default > "/dev/null" 2>&1 || true; route -6 delete default > "/dev/null" 2>&1 || true; }
+	_pin_active() {
+		[ -f "${_pin_file}" ] || return 1
+		_pinned="$(sed -n '1p' "${_pin_file}" 2> "/dev/null" || true)"
+		if [ -n "${_pinned}" ] && ifconfig "${_pinned}" > "/dev/null" 2>&1; then
+			return 0
+		fi
+		rm -f "${_pin_file}"
+		return 1
+	}
 	_wifi_if() {
-		if ifconfig wifibox0 > "/dev/null" 2>&1; then echo "wifibox0"
-		elif ifconfig wlan0 > "/dev/null" 2>&1; then echo "wlan0"
+		if ifconfig wlan0 > "/dev/null" 2>&1; then echo "wlan0"
+		elif ifconfig wifibox0 > "/dev/null" 2>&1; then echo "wifibox0"
 		else return 1; fi
+	}
+	_strip_ip() {
+		for _addr in $(ifconfig "$1" 2> "/dev/null" | awk '/^[[:space:]]*inet /{print $2}'); do
+			ifconfig "$1" inet "${_addr}" delete > "/dev/null" 2>&1 || true
+		done
+	}
+	_strip_iface() {
+		_si="$1"; _keep="${2:-0}"
+		ifconfig "${_si}" > "/dev/null" 2>&1 || return 0
+		service dhclient stop "${_si}" > "/dev/null" 2>&1 || true
+		case "${_si}" in wlan*) service wpa_supplicant onestop "${_si}" > "/dev/null" 2>&1 || true ;; esac
+		resolvconf -f -d "${_si}" > "/dev/null" 2>&1 || true
+		resolvconf -f -d "${_si}:slaac" > "/dev/null" 2>&1 || true
+		_strip_ip "${_si}"
+		ifconfig "${_si}" inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
+		if [ "${_keep}" -eq 1 ]; then ifconfig "${_si}" up > "/dev/null" 2>&1 || true; else ifconfig "${_si}" down > "/dev/null" 2>&1 || true; fi
 	}
 	_switch_wired() {
 		_stop_rtsold
-		for _wi in wifibox0 wlan0; do
-			ifconfig "${_wi}" > "/dev/null" 2>&1 || continue
-			service dhclient stop "${_wi}" > "/dev/null" 2>&1 || true
-			[ "${_wi}" = "wlan0" ] && { service wpa_supplicant onestop wlan0 > "/dev/null" 2>&1 || true; }
-			resolvconf -d "${_wi}" > "/dev/null" 2>&1 || true
-			resolvconf -d "${_wi}:slaac" > "/dev/null" 2>&1 || true
-			ifconfig "${_wi}" inet delete > "/dev/null" 2>&1 || ifconfig "${_wi}" inet 0.0.0.0 > "/dev/null" 2>&1 || true
-			ifconfig "${_wi}" inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
-			ifconfig "${_wi}" down > "/dev/null" 2>&1 || true
-		done
+		_strip_iface wifibox0 0; _strip_iface wlan0 0; _strip_iface ue0 1
+		_flush_routes
 		ifconfig re0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
 		ifconfig re0 2> "/dev/null" | grep -q "inet " || service dhclient quietstart re0 > "/dev/null" 2>&1 || true
 		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" re0 > "/dev/null" 2>&1 || true
@@ -125,11 +145,8 @@ cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-auto-switch" > "/dev/null"
 		_wired_up && return 0
 		_wi="$(_wifi_if)" || return 0
 		_stop_rtsold
-		service dhclient stop re0 > "/dev/null" 2>&1 || true
-		resolvconf -d re0 > "/dev/null" 2>&1 || true
-		resolvconf -d re0:slaac > "/dev/null" 2>&1 || true
-		ifconfig re0 inet delete > "/dev/null" 2>&1 || ifconfig re0 inet 0.0.0.0 > "/dev/null" 2>&1 || true
-		ifconfig re0 inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
+		_strip_iface re0 1; _strip_iface ue0 1
+		_flush_routes
 		ifconfig "${_wi}" inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
 		if [ "${_wi}" = "wlan0" ]; then
 			if ! pgrep -f "wpa_supplicant.*wlan0" > "/dev/null" 2>&1; then
@@ -145,10 +162,32 @@ cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-auto-switch" > "/dev/null"
 		fi
 		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" "${_wi}" > "/dev/null" 2>&1 || true
 	}
+	_switch_usb() {
+		ifconfig ue0 > "/dev/null" 2>&1 || return 0
+		_stop_rtsold
+		_strip_iface re0 1; _strip_iface wifibox0 0; _strip_iface wlan0 0
+		_flush_routes
+		ifconfig ue0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
+		service dhclient forcerestart ue0 > "/dev/null" 2>&1 || true
+		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" ue0 > "/dev/null" 2>&1 || true
+	}
+	_auto_cascade() {
+		if _wired_up; then _switch_wired
+		elif _wifi_if > "/dev/null"; then _switch_wifi 0
+		elif ifconfig ue0 > "/dev/null" 2>&1; then _switch_usb
+		fi
+	}
 	case "${_act}" in
-		wired) _switch_wired ;;
-		wifi) _switch_wifi 1 ;;
-		auto|*) if _wired_up; then _switch_wired; else _switch_wifi 0; fi ;;
+		wired) _pin_active && exit 0; _switch_wired ;;
+		wifi) _pin_active && exit 0; _switch_wifi 1 ;;
+		usb) _switch_usb ;;
+		usb-detach)
+			if [ -f "${_pin_file}" ]; then
+				case "$(sed -n '1p' "${_pin_file}" 2> "/dev/null" || true)" in ue*) rm -f "${_pin_file}" ;; esac
+			fi
+			_pin_active || _auto_cascade
+			;;
+		auto|*) rm -f "${_pin_file}"; _auto_cascade ;;
 	esac
 EOF
 ${ELEVATE} chmod 0755 "/usr/local/sbin/net-auto-switch"
@@ -170,6 +209,7 @@ ${ELEVATE} mkdir -p "/usr/local/etc/devd"
 cat <<- "EOF" | ${ELEVATE} tee "/usr/local/etc/devd/ethernet-wifi-isolation.conf" > "/dev/null"
 	notify 100 { match "system" "IFNET"; match "subsystem" "re[0-9]+"; match "type" "LINK_UP"; action "/usr/local/sbin/net-auto-switch wired &"; };
 	notify 100 { match "system" "IFNET"; match "subsystem" "re[0-9]+"; match "type" "LINK_DOWN"; action "/usr/local/sbin/net-auto-switch wifi &"; };
+	notify 100 { match "system" "IFNET"; match "subsystem" "ue[0-9]+"; match "type" "DETACH"; action "/usr/local/sbin/net-auto-switch usb-detach &"; };
 EOF
 ${ELEVATE} chmod 0644 "/usr/local/etc/devd/ethernet-wifi-isolation.conf"
 
