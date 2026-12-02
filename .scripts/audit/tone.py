@@ -121,12 +121,28 @@ def scan_file(filepath):
     return issues
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def scan_directory(target_dir):
     all_issues = {}
     total_files = 0
 
     for root, dirs, files in os.walk(target_dir):
-        dirs[:] = [d for d in dirs if d not in {".git", ".system_generated", "__pycache__", "node_modules"}]
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
 
         for file in sorted(files):
             if not file.endswith((".md", ".sh", ".py")):

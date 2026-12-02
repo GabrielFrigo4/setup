@@ -13,11 +13,26 @@ import sys
 import urllib.parse
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def check_markdown_links(repo_root):
     md_files = []
     for root, dirs, files in os.walk(repo_root):
-        if ".git" in root or "_OLD_" in root:
-            continue
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in sorted(files):
             if f.endswith(".md"):
                 md_files.append(os.path.join(root, f))

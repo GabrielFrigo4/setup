@@ -11,6 +11,22 @@ import sys
 DEFAULT_WHITELIST = set()
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
     if whitelist is None:
         whitelist = set()
@@ -20,8 +36,7 @@ def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
     clean_scripts = []
 
     for root, dirs, files in os.walk(root_dir):
-        if ".git" in root or "_OLD_" in root:
-            continue
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in sorted(files):
             if f.endswith((".sh", ".cmd", ".ps1")):
                 rel_path = os.path.relpath(os.path.join(root, f), root_dir)

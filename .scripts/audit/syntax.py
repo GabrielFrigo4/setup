@@ -72,6 +72,22 @@ def check_script(full_path, repo_root, fix=False):
     return rel_path, issues
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Auditor de Sintaxe POSIX e Diretrizes Shell")
     parser.add_argument("--fix", action="store_true", help="Corrige modo executável (100755) no Git Index")
@@ -82,8 +98,7 @@ def main():
     sh_files = []
 
     for root, dirs, files in os.walk(repo_root):
-        if ".git" in root or "_OLD_" in root:
-            continue
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in sorted(files):
             if f.endswith(".sh"):
                 sh_files.append(os.path.join(root, f))

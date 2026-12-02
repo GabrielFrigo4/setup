@@ -74,14 +74,29 @@ def strip_jsonc(text):
     return re.sub(r",\s*([\]}])", r"\1", cleaned)
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def main():
     repo_root = os.path.abspath(os.path.join(
         os.path.dirname(__file__), "../.."))
     errors = []
     scanned = 0
     for root, dirs, files in os.walk(repo_root):
-        if ".git" in root or "_OLD_" in root:
-            continue
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in files:
             if f.endswith(".json"):
                 scanned += 1
@@ -93,36 +108,33 @@ def main():
                     json.loads(strip_jsonc(content))
                 except Exception as e:
                     errors.append(f"[JSON] {rel}: {e}")
-    if HAS_YAML:
-        for root, dirs, files in os.walk(repo_root):
-            if ".git" in root or "_OLD_" in root:
-                continue
-            for f in files:
-                if f.endswith((".yaml", ".yml")):
-                    scanned += 1
-                    p = os.path.join(root, f)
-                    rel = os.path.relpath(p, repo_root)
-                    with open(p, "r", encoding="utf-8") as yf:
-                        try:
-                            list(yaml.safe_load_all(yf))
-                        except Exception as e:
-                            errors.append(f"[YAML] {rel}: {e}")
-    for p in glob.glob(f"{repo_root}/**/*.reg", recursive=True):
-        scanned += 1
-        rel = os.path.relpath(p, repo_root)
-        with open(p, "r", encoding="utf-8", errors="ignore") as f:
-            first = f.readline().strip()
-            if not first.startswith("Windows Registry Editor Version 5.00"):
-                errors.append(f"[REG] {rel}: Cabeçalho inválido '{first}'")
-    for p in glob.glob(f"{repo_root}/**/*.ps1", recursive=True):
-        scanned += 1
-        rel = os.path.relpath(p, repo_root)
-        with open(p, "r", encoding="utf-8", errors="ignore") as f:
-            content = f.read()
-            if content.count("{") != content.count("}"):
-                errors.append(f"[PS1] {rel}: Chaves não balanceadas")
-            if content.count("(") != content.count(")"):
-                errors.append(f"[PS1] {rel}: Parênteses não balanceados")
+            elif HAS_YAML and f.endswith((".yaml", ".yml")):
+                scanned += 1
+                p = os.path.join(root, f)
+                rel = os.path.relpath(p, repo_root)
+                with open(p, "r", encoding="utf-8") as yf:
+                    try:
+                        list(yaml.safe_load_all(yf))
+                    except Exception as e:
+                        errors.append(f"[YAML] {rel}: {e}")
+            elif f.endswith(".reg"):
+                scanned += 1
+                p = os.path.join(root, f)
+                rel = os.path.relpath(p, repo_root)
+                with open(p, "r", encoding="utf-8", errors="ignore") as rf:
+                    first = rf.readline().strip()
+                    if not first.startswith("Windows Registry Editor Version 5.00"):
+                        errors.append(f"[REG] {rel}: Cabeçalho inválido '{first}'")
+            elif f.endswith(".ps1"):
+                scanned += 1
+                p = os.path.join(root, f)
+                rel = os.path.relpath(p, repo_root)
+                with open(p, "r", encoding="utf-8", errors="ignore") as pf:
+                    content = pf.read()
+                    if content.count("{") != content.count("}"):
+                        errors.append(f"[PS1] {rel}: Chaves não balanceadas")
+                    if content.count("(") != content.count(")"):
+                        errors.append(f"[PS1] {rel}: Parênteses não balanceados")
 
     print("=" * 80)
     print(

@@ -90,6 +90,22 @@ def check_file(full_path, repo_root, fix=False):
     return rel_path, issues
 
 
+IGNORE_DIRS = {
+    ".git",
+    "_OLD_",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    ".system_generated",
+    "build",
+    "dist",
+    "target",
+    "Open Source",
+    "OSS",
+}
+
+
 def main():
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
     fix_mode = "--fix" in sys.argv
@@ -103,8 +119,7 @@ def main():
                 script_files.append(full)
     else:
         for root, dirs, files in os.walk(repo_root):
-            if any(p in root for p in [".git", "_OLD_"]):
-                continue
+            dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
             for f in sorted(files):
                 if f.endswith((".sh", ".ps1")):
                     script_files.append(os.path.join(root, f))
