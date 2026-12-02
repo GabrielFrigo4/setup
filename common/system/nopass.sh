@@ -48,7 +48,7 @@ permit nopass :${TARGET_GROUP}
 EOF
 ${ELEVATE} chmod 0440 "${DOAS_CONF}"
 
-mkdir -p "${SUDOERS_DIR}"
+${ELEVATE} mkdir -p "${SUDOERS_DIR}"
 cat << EOF | ${ELEVATE} tee "${SUDOERS_DIR}/${TARGET_GROUP}" > "/dev/null"
 %${TARGET_GROUP} ALL=(ALL:ALL) NOPASSWD: ALL
 EOF

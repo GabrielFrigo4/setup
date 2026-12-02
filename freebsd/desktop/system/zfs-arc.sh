@@ -7,6 +7,7 @@ set -eu
 _setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
+. "${_setup_root}/core/bsd.sh"
 
 _ui_step "Calculando limites dinâmicos de memória ZFS ARC..."
 
@@ -91,8 +92,9 @@ fi
 ### --------------------------------
 ### 6. ALINHAMENTO TEMPLATE BHYVE
 ### --------------------------------
-if [ "${VM_MEM_GB}" -ge 1 ]; then
-	for _vm_conf in "/zroot/vm/.templates/debian.conf" "/zroot/vm/debian/debian.conf"; do
+_zfs_pool="$(_detect_zfs_pool)"
+if [ "${VM_MEM_GB}" -ge 1 ] && [ -n "${_zfs_pool}" ]; then
+	for _vm_conf in "/${_zfs_pool}/vm/.templates/debian.conf" "/${_zfs_pool}/vm/debian/debian.conf"; do
 		if [ -f "${_vm_conf}" ]; then
 			${ELEVATE} sed -i '' "s/^memory=.*/memory=${VM_MEM_GB}G/" "${_vm_conf}" 2> "/dev/null" || true
 		fi
@@ -102,24 +104,24 @@ fi
 ### --------------------------------
 ### 7. PROVISIONAMENTO DE SWAP ZFS
 ### --------------------------------
-if zpool list -H -o name zroot > "/dev/null" 2>&1 && ! zfs list -H -o name zroot/swap > "/dev/null" 2>&1; then
-	_ui_sub "Provisionando zvol zroot/swap (6 GB)..."
-	${ELEVATE} zfs create -V 6G -o org.freebsd:swap=on -o checksum=off -o compression=off -o dedup=off -o sync=disabled -o primarycache=none -o secondarycache=none zroot/swap > "/dev/null" 2>&1 || true
+if [ -n "${_zfs_pool}" ] && zpool list -H -o name "${_zfs_pool}" > "/dev/null" 2>&1 && ! zfs list -H -o name "${_zfs_pool}/swap" > "/dev/null" 2>&1; then
+	_ui_sub "Provisionando zvol ${_zfs_pool}/swap (6 GB)..."
+	${ELEVATE} zfs create -V 6G -o org.freebsd:swap=on -o checksum=off -o compression=off -o dedup=off -o sync=disabled -o primarycache=none -o secondarycache=none "${_zfs_pool}/swap" > "/dev/null" 2>&1 || true
 fi
 
-if [ -e "/dev/zvol/zroot/swap" ]; then
-	if [ "$(zfs get -H -o value org.freebsd:swap zroot/swap 2> "/dev/null" || true)" = "on" ]; then
-		if grep -q "/dev/zvol/zroot/swap" "/etc/fstab" 2> "/dev/null"; then
+if [ -n "${_zfs_pool}" ] && [ -e "/dev/zvol/${_zfs_pool}/swap" ]; then
+	if [ "$(zfs get -H -o value org.freebsd:swap "${_zfs_pool}/swap" 2> "/dev/null" || true)" = "on" ]; then
+		if grep -q "/dev/zvol/${_zfs_pool}/swap" "/etc/fstab" 2> "/dev/null"; then
 			_tmp="$(mktemp "/tmp/fstab.XXXXXX")"
-			grep -v "/dev/zvol/zroot/swap" "/etc/fstab" > "${_tmp}" || true
+			grep -v "/dev/zvol/${_zfs_pool}/swap" "/etc/fstab" > "${_tmp}" || true
 			${ELEVATE} cp "${_tmp}" "/etc/fstab"
 			${ELEVATE} chmod 0644 "/etc/fstab"
 			rm -f "${_tmp}"
 		fi
-	elif ! grep -q "/dev/zvol/zroot/swap" "/etc/fstab" 2> "/dev/null"; then
-		printf "/dev/zvol/zroot/swap\tnone\tswap\tsw\t0\t0\n" | ${ELEVATE} tee -a "/etc/fstab" > "/dev/null"
+	elif ! grep -q "/dev/zvol/${_zfs_pool}/swap" "/etc/fstab" 2> "/dev/null"; then
+		printf "/dev/zvol/%s/swap\tnone\tswap\tsw\t0\t0\n" "${_zfs_pool}" | ${ELEVATE} tee -a "/etc/fstab" > "/dev/null"
 	fi
-	swapinfo 2> "/dev/null" | grep -q "/dev/zvol/zroot/swap" || ${ELEVATE} swapon /dev/zvol/zroot/swap 2> "/dev/null" || true
+	swapinfo 2> "/dev/null" | grep -q "/dev/zvol/${_zfs_pool}/swap" || ${ELEVATE} swapon "/dev/zvol/${_zfs_pool}/swap" 2> "/dev/null" || true
 fi
 
 ### --------------------------------

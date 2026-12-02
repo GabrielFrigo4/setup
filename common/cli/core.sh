@@ -40,7 +40,7 @@ elif command -v apt-get > "/dev/null" 2>&1; then
 		ripgrep \
 		zoxide 2> "/dev/null" || true
 
-	mkdir -p "/usr/local/bin"
+	${ELEVATE} mkdir -p "/usr/local/bin"
 	if command -v batcat > "/dev/null" 2>&1 && [ ! -f "/usr/local/bin/bat" ]; then
 		cat <<- 'EOF' | ${ELEVATE} tee "/usr/local/bin/bat" > "/dev/null"
 			#!/usr/bin/env sh

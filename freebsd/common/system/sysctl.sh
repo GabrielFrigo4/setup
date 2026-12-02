@@ -7,22 +7,13 @@ set -eu
 _setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
+. "${_setup_root}/core/bsd.sh"
 
 _ui_step "Aplicando otimizações portáteis de kernel FreeBSD..."
 
 _set_sysctl() {
-	_key="$1"
-	_val="$2"
-	${ELEVATE} sysctl "${_key}=${_val}" > "/dev/null" 2>&1 || true
-	if grep -q "^[[:space:]]*${_key}=" "/etc/sysctl.conf" 2> "/dev/null"; then
-		_tmp="$(mktemp "/tmp/sysctl.conf.XXXXXX")"
-		sed "s|^[[:space:]]*${_key}=.*|${_key}=${_val}|" "/etc/sysctl.conf" > "${_tmp}"
-		${ELEVATE} cp "${_tmp}" "/etc/sysctl.conf"
-		${ELEVATE} chmod 0644 "/etc/sysctl.conf"
-		rm -f "${_tmp}"
-	else
-		echo "${_key}=${_val}" | ${ELEVATE} tee -a "/etc/sysctl.conf" > "/dev/null"
-	fi
+	${ELEVATE} sysctl "$1=$2" > "/dev/null" 2>&1 || true
+	_set_kv "/etc/sysctl.conf" "$1" "$2" ""
 }
 
 ### --------------------------------

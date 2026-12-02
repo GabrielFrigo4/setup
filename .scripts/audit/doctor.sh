@@ -68,6 +68,21 @@ if [ "${DETECTED_OS}" = "freebsd" ]; then
 	for _ct in vm bastille podman; do
 		command -v "${_ct}" > "/dev/null" 2>&1 && _ui_ok "Virtualização/Container (${_ct}): disponível" || _ui_info "${_ct}: não instalado"
 	done
+	if [ -f "/usr/local/etc/rc.d/bastille" ]; then
+		if grep -Eq 'jailsdir\}[/"]*\*' "/usr/local/etc/rc.d/bastille" 2> "/dev/null"; then
+			_ui_warn "Drift em /usr/local/etc/rc.d/bastille (glob de jailsdir sem patch; rode setup freebsd/container/bastille.sh)"
+			_warn=$((_warn + 1))
+		else
+			_ui_ok "Patch rc.d do Bastille íntegro"
+		fi
+	fi
+	for _df in /etc/devd/*.conf /usr/local/etc/devd/*.conf; do
+		[ -f "${_df}" ] || continue
+		if grep -Eq 'virtual_oss_cmd[[:space:]]+/dev/\$\(sysrc' "${_df}" 2> "/dev/null"; then
+			_ui_warn "Drift em ${_df} (virtual_oss_cmd sem guard; rode setup hosts/vostro3520-freebsd.sh)"
+			_warn=$((_warn + 1))
+		fi
+	done
 elif [ "${DETECTED_OS}" = "linux" ]; then
 	_session="${XDG_SESSION_TYPE:-unknown}"
 	if [ "${_session}" = "wayland" ]; then

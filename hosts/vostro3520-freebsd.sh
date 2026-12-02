@@ -7,21 +7,10 @@ set -eu
 _setup_root="$(cd "$(dirname "$0")/.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
+. "${_setup_root}/core/bsd.sh"
 
 _ui_step "Aplicando ajustes de hardware para Dell Vostro 3520 (FreeBSD)..."
 
-_set_kv() {
-	_f="$1"; _k="$2"; _v="$3"; _q="${4:-}"
-	if grep -q "^[[:space:]]*${_k}=" "${_f}" 2> "/dev/null"; then
-		_tmp="$(mktemp "/tmp/vostro_kv.XXXXXX")"
-		sed "s|^[[:space:]]*${_k}=.*|${_k}=${_q}${_v}${_q}|" "${_f}" > "${_tmp}"
-		${ELEVATE} cp "${_tmp}" "${_f}"
-		${ELEVATE} chmod 0644 "${_f}"
-		rm -f "${_tmp}"
-	else
-		echo "${_k}=${_q}${_v}${_q}" | ${ELEVATE} tee -a "${_f}" > "/dev/null"
-	fi
-}
 ### --------------------------------
 ### INTEL ALDER LAKE DRM
 ### --------------------------------
