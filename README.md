@@ -99,7 +99,7 @@ O **Setup** provê a fundação do sistema operacional com privilégios administ
 
 | Localização Canônica         | Escopo / Privilégios           | Status & Recomendação  | Casos de Uso & Contexto                                             |
 | :--------------------------- | :----------------------------- | :--------------------: | :------------------------------------------------------------------ |
-| **`~/.local/share/setup`**   | XDG Data (Rootless)            |   ⭐ **Recomendado**   | Padrão soberano (`$SETUP_DIR`) em Linux, FreeBSD, macOS e MSYS2.    |
+| **`~/.local/share/setup`**   | XDG Data (Rootless)            |   ⭐ **Recomendado**   | Padrão soberano (`$SETUP_DIR`) em Linux, BSDs, macOS e MSYS2.       |
 | **`~/.config/setup`**        | XDG Config (Rootless)          | 🔵 **Alternativa XDG** | Estações que concentram ferramentas administrativas em `~/.config`. |
 | **`~/.setup`**               | Home Direta (Clássico UNIX)    | ⚪ **Fallback Legado** | Sistemas mínimos sem variáveis XDG definidas.                       |
 | **`/usr/local/share/setup`** | Global / FHS (`root` / `sudo`) | 🟢 **Sistema Global**  | Workstations administradas multiusuário compartilhadas com `root`.  |

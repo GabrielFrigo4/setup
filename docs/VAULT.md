@@ -8,7 +8,7 @@ Sempre que o **Shell** ou qualquer ferramenta integrada precisar de segredos, os
 
 ## 📂 Localização e Permissões de Instalação
 
-Em ambientes UNIX (Linux, FreeBSD, macOS, WSL2):
+Em ambientes UNIX (Linux, BSDs, macOS, WSL2):
 
 ```sh
 git clone https://github.com/GabrielFrigo4/vault "${XDG_DATA_HOME:-${HOME}/.local/share}/vault"

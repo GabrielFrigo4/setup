@@ -1,6 +1,6 @@
 # 🤖 Inteligência Artificial Local (Ollama, llama.cpp & Vulkan)
 
-> Guia de instalação, compilação e configuração do ecossistema de IA local com aceleração de hardware via Vulkan nas 3 plataformas do ecossistema (FreeBSD, Linux e Windows).
+> Guia de instalação, compilação e configuração do ecossistema de IA local com aceleração de hardware via Vulkan nas plataformas do ecossistema (FreeBSD, Linux, macOS e Windows).
 
 ---
 

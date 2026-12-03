@@ -20,7 +20,7 @@ _check_cmd() {
 }
 
 _ui_banner "Setup Doctor — Diagnóstico Multiplataforma"
-_ui_info "SO: ${DETECTED_OS} | Distro: ${DETECTED_DISTRO} | Pkg: ${DETECTED_PKG_MGR} | TTY: ${DETECTED_CONSOLE_FONT}"
+_ui_info "SO: ${DETECTED_OS} | Distro: ${DETECTED_DISTRO} | Family: ${DETECTED_DISTRO_FAMILY} | Pkg: ${DETECTED_PKG_MGR} | TTY: ${DETECTED_CONSOLE_FONT}"
 
 ### ================================
 ### FERRAMENTAS ESSENCIAIS
@@ -97,12 +97,29 @@ elif [ "${DETECTED_OS}" = "linux" ]; then
 	fi
 	if command -v wpctl > "/dev/null" 2>&1 || command -v pactl > "/dev/null" 2>&1; then
 		_ui_ok "Subsistema de áudio PipeWire/PulseAudio ativo"
-	else
+	elif [ "${_session}" = "wayland" ] || [ "${_session}" = "x11" ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		_ui_warn "PipeWire/PulseAudio (wpctl/pactl) não encontrado"
 		_warn=$((_warn + 1))
+	else
+		_ui_info "Ambiente headless/TTY: áudio gráfico opcional"
 	fi
 	for _ct in incus podman docker virsh; do
 		command -v "${_ct}" > "/dev/null" 2>&1 && _ui_ok "Container/VM (${_ct}): disponível" || _ui_info "${_ct}: não instalado"
+	done
+elif [ "${DETECTED_OS}" = "openbsd" ]; then
+	[ -f "/etc/doas.conf" ] && _ui_ok "/etc/doas.conf presente" || _ui_info "/etc/doas.conf ausente"
+	for _oc in pkg_add got xenodm vmctl; do
+		command -v "${_oc}" > "/dev/null" 2>&1 && _ui_ok "Utilitário OpenBSD (${_oc}): disponível" || _ui_info "${_oc}: não instalado"
+	done
+elif [ "${DETECTED_OS}" = "netbsd" ]; then
+	{ [ -f "/usr/pkg/etc/doas.conf" ] || command -v sudo > "/dev/null" 2>&1; } && _ui_ok "Elevação configurada (doas/sudo)" || _ui_info "doas/sudo não configurados"
+	for _nc in pkgin got nvmmctl; do
+		command -v "${_nc}" > "/dev/null" 2>&1 && _ui_ok "Utilitário NetBSD (${_nc}): disponível" || _ui_info "${_nc}: não instalado"
+	done
+elif [ "${DETECTED_OS}" = "macos" ]; then
+	xcode-select -p > "/dev/null" 2>&1 && _ui_ok "Xcode Command Line Tools: ativo" || _ui_info "Xcode CLT ausente"
+	for _mc in brew got; do
+		command -v "${_mc}" > "/dev/null" 2>&1 && _ui_ok "Utilitário macOS (${_mc}): disponível" || _ui_info "${_mc}: não instalado"
 	done
 elif [ "${DETECTED_OS}" = "windows" ]; then
 	_ui_info "Ambiente Windows (${MSYSTEM:-native})"

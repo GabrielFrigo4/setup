@@ -1,6 +1,6 @@
 # 📄 Office Suites — Catálogo de Produtividade Multiplataforma
 
-> Receitas modulares e idempotentes para provisionamento de suites de produtividade e documentos de escritório em Linux, FreeBSD e Windows.
+> Receitas modulares e idempotentes para provisionamento de suites de produtividade e documentos de escritório em Linux, FreeBSD, OpenBSD, NetBSD, macOS e Windows.
 
 ---
 
@@ -15,10 +15,10 @@ Esta pasta centraliza as rotinas de instalação e configuração de suites de e
 
 ## 📂 Catálogo de Recursos
 
-| Recurso                            | Tipo    | Plataformas Alvo               | Método de Provisionamento                                                            |
-| :--------------------------------- | :------ | :----------------------------- | :----------------------------------------------------------------------------------- |
-| **[`office.sh`](office.sh)**       | Receita | Linux, FreeBSD, Windows (MSYS) | Dispatch universal (`pkg` / `dnf` / `apt` / `pacman` / `Winget`) com integração GTK3 |
-| **[`collabora.sh`](collabora.sh)** | Receita | Linux, FreeBSD, Windows (MSYS) | Dispatch universal (`pkg` / `dnf` / `apt` / `pacman` / Flatpak / Winget)             |
+| Recurso                            | Tipo    | Plataformas Alvo                                | Método de Provisionamento                                                                                                  |
+| :--------------------------------- | :------ | :---------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| **[`office.sh`](office.sh)**       | Receita | Linux, FreeBSD, OpenBSD, NetBSD, macOS, Windows | Dispatch multi-OS (`pkg`/`pkg_add`/`pkgin`/`dnf`/`apt`/`pacman`/`apk`/`zypper`/`xbps`/`brew`/`Winget`) com integração GTK3 |
+| **[`collabora.sh`](collabora.sh)** | Receita | Linux, FreeBSD, Windows (MSYS)                  | Dispatch multi-OS (`pkg`/`dnf`/`apt`/`pacman`/`Flatpak`/`Winget`)                                                          |
 
 ---
 

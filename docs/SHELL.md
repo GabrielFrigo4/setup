@@ -8,7 +8,7 @@ Enquanto o **Setup** cuida do provisionamento de sistema e o **Profile** dos dot
 
 ## 📂 Instalação e Caminhos Padrão
 
-Instalação global recomendada (Linux / FreeBSD / macOS):
+Instalação global recomendada (Linux / BSDs / macOS):
 
 ```sh
 sudo git clone "https://github.com/GabrielFrigo4/shell" "/usr/local/share/shell"
