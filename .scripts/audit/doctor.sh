@@ -97,7 +97,7 @@ elif [ "${DETECTED_OS}" = "linux" ]; then
 	fi
 	if command -v wpctl > "/dev/null" 2>&1 || command -v pactl > "/dev/null" 2>&1; then
 		_ui_ok "Subsistema de áudio PipeWire/PulseAudio ativo"
-	elif [ "${_session}" = "wayland" ] || [ "${_session}" = "x11" ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+	elif [ "${_session}" = "wayland" ] || [ "${_session}" = "x11" ] || { [ -z "${SSH_CONNECTION:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }; then
 		_ui_warn "PipeWire/PulseAudio (wpctl/pactl) não encontrado"
 		_warn=$((_warn + 1))
 	else
