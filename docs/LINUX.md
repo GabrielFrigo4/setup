@@ -12,24 +12,24 @@ O Linux é o núcleo operacional da estação de trabalho primária e da infraes
 
 ## 📂 Distribuições Suportadas e Papéis
 
-O repositório **Setup** suporta de forma atômica e declarativa as três grandes famílias do ecossistema Linux:
+O repositório **Setup** suporta as três grandes famílias do ecossistema Linux (detecção automática de família via `DETECTED_DISTRO_FAMILY` em `core/detect.sh`), além de suporte multi-distro em `common/` para **Alpine (`apk`)**, **openSUSE (`zypper`)** e **Void (`xbps-install`)**:
 
-### 1. 🔵 Fedora Workstation (Estação Primária)
+### 1. 🔵 Família Red Hat (Fedora / RHEL / Rocky / Alma / CentOS / Nobara)
 
-- **Papel:** Estação de trabalho principal para desenvolvimento e produtividade diária.
+- **Papel:** Estação de trabalho principal (`fedora-desktop`) e servidores compatíveis com `dnf`.
 - **Destaques:** GNOME Wayland puro, tema `adw-gtk3` sincronizado dinamicamente com claro/escuro do sistema, suporte oficial a Flatpak/Flathub e integração nativa com o subsistema Podman/OCI.
 - **Receitas:** [`linux/desktop/fedora/`](../linux/desktop/fedora/README.md).
 
-### 2. 🏹 Arch Linux (Ambiente Modular)
+### 2. 🏹 Família Arch (Arch / CachyOS / EndeavourOS / Manjaro / Artix)
 
-- **Papel:** Ambiente modular para experimentação avançada, testes com kernels de alto desempenho e desenvolvimento gráfico.
-- **Destaques:** Gerenciador `pacman`, acesso ao AUR (`yay`), drivers bleeding-edge e inicialização via SDDM.
+- **Papel:** Ambiente modular (`arch-desktop`) para experimentação avançada, testes com kernels de alto desempenho e desenvolvimento gráfico.
+- **Destaques:** Gerenciador `pacman`, acesso ao AUR (`paru`/`yay`, incluindo `gameoftrees`), drivers bleeding-edge e inicialização via SDDM.
 - **Receitas:** [`linux/desktop/arch/`](../linux/desktop/arch/README.md).
 
-### 3. 🍥 Debian GNU/Linux (Estabilidade)
+### 3. 🍥 Família Debian (Debian / Devuan / Ubuntu / Mint / Pop!\_OS / Kali)
 
-- **Papel:** Estação clássica de estabilidade de longo prazo e base para servidores.
-- **Destaques:** Gerenciador `apt`, repositórios `non-free-firmware` e drivers de contingência.
+- **Papel:** Estação clássica de estabilidade (`debian-desktop`), guests headless Bhyve/KVM e base para servidores (incluindo variantes sem systemd como Devuan).
+- **Destaques:** Gerenciador `apt` (sem `apt-get`), repositórios `non-free-firmware`, `got` nativo e drivers de contingência.
 - **Receitas:** [`linux/desktop/debian/`](../linux/desktop/debian/README.md).
 
 ### 4. 🪟🐧 WSL2 (Linux sob Windows)

@@ -14,14 +14,16 @@ Este guia orienta a evolução e auditoria do repositório **Setup** sob o model
 
 ## 1. Mapeamento de Camadas
 
-| Camada                        | Diretório  | Papel & Responsabilidade                                                 | Exemplos                                                |
-| :---------------------------- | :--------- | :----------------------------------------------------------------------- | :------------------------------------------------------ |
-| **Núcleo do Orquestrador**    | `core/`    | Bibliotecas internas (`detect`, `elevate`, `pkg`, `perms`, `ui`)         | `core/pkg.sh`, `core/ui.sh`                             |
-| **Hardware Opt-In**           | `hosts/`   | Quirks físicos isolados por máquina (GPU, NIC, Wi-Fi, áudio, ACPI)       | `hosts/vostro3520-freebsd.sh`                           |
-| **Multiplataforma**           | `common/`  | Receitas universais em cascata `pkg -> dnf -> apt -> pacman -> winget`   | `common/cli/core.sh`, `common/iso/download.sh`          |
-| **Linux Base & Server**       | `linux/`   | Receitas portáteis para Fedora, Arch, Debian, WSL2, Ubuntu e containers  | `linux/desktop/fedora/desktop/gnome.sh`, `podman.sh`    |
-| **FreeBSD Base & Hypervisor** | `freebsd/` | FreeBSD portátil, KDE Plasma 6 Wayland, Jails, Bastille, Podman e Bhyve  | `freebsd/desktop/system/system.sh`, `bhyve.sh`          |
-| **Windows & MSYS2**           | `windows/` | `winget.json`, `scoop.cmd`, `setup.ps1`, registro/Hyper-V e MSYS2 UCRT64 | `windows/native/security/ghidra.cmd`, `msys2/system.sh` |
+| Camada                        | Diretório            | Papel & Responsabilidade                                                                                           | Exemplos                                                       |
+| :---------------------------- | :------------------- | :----------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------- |
+| **Núcleo do Orquestrador**    | `core/`              | Bibliotecas internas (`detect`, `elevate`, `pkg`, `perms`, `ui`)                                                   | `core/detect.sh`, `core/pkg.sh`                                |
+| **Hardware Opt-In**           | `hosts/`             | Quirks físicos isolados por máquina (GPU, NIC, Wi-Fi, áudio, ACPI)                                                 | `hosts/vostro3520-freebsd.sh`                                  |
+| **Multiplataforma**           | `common/`            | Receitas universais (`pkg`, `dnf`, `apt`, `pacman`, `apk`, `zypper`, `xbps`, `brew`, `pkgin`, `pkg_add`, `winget`) | `common/cli/core.sh`, `common/vcs/got.sh`, `languages/java.sh` |
+| **Linux Base & Server**       | `linux/`             | Receitas portáteis para famílias Red Hat, Arch, Debian, WSL2, Ubuntu e containers                                  | `linux/desktop/fedora/desktop/gnome.sh`, `podman.sh`           |
+| **FreeBSD Base & Hypervisor** | `freebsd/`           | FreeBSD portátil, KDE Plasma 6 Wayland, Jails, Bastille, Podman e Bhyve                                            | `freebsd/desktop/system/system.sh`, `bhyve.sh`                 |
+| **OpenBSD & NetBSD**          | `openbsd/` `netbsd/` | Receitas nativas via `pkg_add`/`doas`/`xenodm` e `pkgin`/`pkgsrc`                                                  | `openbsd/desktop/all.sh`, `netbsd/desktop/all.sh`              |
+| **macOS (Darwin)**            | `macos/`             | Bootstrap Xcode CLT + Homebrew e bundle desktop via `brew`                                                         | `macos/bootstrap-brew.sh`, `macos/all.sh`                      |
+| **Windows & MSYS2**           | `windows/`           | `winget.json`, `scoop.cmd`, `setup.ps1`, registro/Hyper-V e MSYS2 UCRT64                                           | `windows/native/security/ghidra.cmd`, `msys2/system.sh`        |
 
 ---
 

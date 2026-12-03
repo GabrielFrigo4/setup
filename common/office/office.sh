@@ -40,6 +40,18 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	else
 		${ELEVATE} pacman -S --needed --noconfirm libreoffice-fresh hunspell hunspell-en_us hunspell-pt-br
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache libreoffice hunspell 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install libreoffice hunspell 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy libreoffice hunspell 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install --cask libreoffice 2> "/dev/null" || true
+elif command -v pkgin > "/dev/null" 2>&1; then
+	${ELEVATE} pkgin -y install libreoffice hunspell 2> "/dev/null" || true
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	${ELEVATE} pkg_add -I libreoffice hunspell 2> "/dev/null" || true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	_install_libreoffice_win
 fi

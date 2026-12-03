@@ -22,6 +22,9 @@
 
 ![Linux](https://img.shields.io/badge/Linux-Supported-blue?logo=linux&logoColor=white)
 ![FreeBSD](https://img.shields.io/badge/FreeBSD-Supported-red?logo=freebsd&logoColor=white)
+![OpenBSD](https://img.shields.io/badge/OpenBSD-Supported-yellow?logo=openbsd&logoColor=white)
+![NetBSD](https://img.shields.io/badge/NetBSD-Supported-orange?logo=netbsd&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-Supported-black?logo=apple&logoColor=white)
 ![Windows](<https://img.shields.io/badge/Windows_(Native_/_MSYS2)-Supported-purple?logo=gitforwindows&logoColor=white>)
 [![Roadmap](https://img.shields.io/badge/🗺️_Roadmap-TODO.md-teal)](TODO.md)
 [![Contributing](https://img.shields.io/badge/🤝_Contributing-CONTRIBUTING.md-orange)](CONTRIBUTING.md)
@@ -36,9 +39,10 @@
 ```mermaid
 flowchart TD
     subgraph SO ["🖥️ Sistemas Hospedeiros (Host)"]
-        LNX["🐧 Linux (Fedora / Arch / Debian)"]
-        BSD["😈 FreeBSD (Jails / ZFS / Bhyve)"]
-        WIN["🪟 Windows (Native / MSYS2)"]
+        LNX["🐧 Linux (Debian / Arch / Red Hat + Alpine / openSUSE / Void)"]
+        BSD["😈 BSDs (FreeBSD / OpenBSD / NetBSD)"]
+        MAC["🍎 macOS (Homebrew)"]
+        WIN["🪟 Windows (Native / MSYS2 / WSL2)"]
     end
 
     subgraph PROV ["📦 Camadas de Provisionamento (setup.sh)"]
@@ -77,12 +81,15 @@ O **Setup** provê a fundação do sistema operacional com privilégios administ
 - **[`setup.sh`](setup.sh)** — **Orquestrador em Camadas:** Executa perfis (`base`, `desktop`, `virtualization`, `dev-host`, `host`, `server`), além de `doctor`, `audit` e `test`.
 - **[`core/`](core/README.md)** — **Biblioteca de Fundação:** Detecção de plataforma (`detect.sh`), elevação (`elevate.sh`), pacotes (`pkg.sh`), permissões (`perms.sh`) e interface TUI (`ui.sh`).
 - **[`hosts/`](hosts/README.md)** — **Perfis de Hardware Opt-In:** Quirks específicos por máquina física (`vostro3520-freebsd.sh`).
-- **[`common/`](common/README.md)** — **Receitas Multiplataforma:** CLI, editores, fontes, gráficos/shaders, Python, linters, escritório, ISOs e segurança.
+- **[`common/`](common/README.md)** — **Receitas Multiplataforma:** CLI, editores, fontes, gráficos/shaders, Python, Java 25, Git/Got (`got.sh`), linters, escritório, ISOs e segurança.
 - **[`freebsd/`](freebsd/README.md)** — **FreeBSD Nativo:** Tunables de kernel (`common/`), Jails/Bastille/Bhyve/Podman (`container/`), KDE Plasma 6 (`desktop/`) e guest KVM (`server/`).
-- **[`linux/`](linux/README.md)** — **Distribuições Linux:** Workstations Fedora, Arch e Debian (`desktop/`), base multi-distro (`common/`), containers (`container/`), WSL2 (`wsl/`) e servidor (`server/`).
+- **[`openbsd/`](openbsd/README.md)** — **OpenBSD Nativo:** `doas.conf`, `sysctl.conf`, `xenodm`, `pkg_add` (`git`, `got`, CLI, editores) e baseline de servidor.
+- **[`netbsd/`](netbsd/README.md)** — **NetBSD Nativo:** Bootstrap `pkgin` (`pkgsrc`), `doas`/`sudo`, `sysctl`, pacotes desktop (`got`, CLI, editores) e baseline de servidor.
+- **[`macos/`](macos/README.md)** — **macOS (Darwin):** Bootstrap Xcode CLT + Homebrew (`bootstrap-brew.sh`) e bundle desktop (`all.sh`).
+- **[`linux/`](linux/README.md)** — **Distribuições Linux:** Workstations famílias Red Hat (Fedora/RHEL/Rocky/Alma), Arch (Arch/CachyOS/Manjaro) e Debian (Debian/Devuan/Ubuntu/Mint), base multi-distro (`common/`), containers (`container/`), WSL2 (`wsl/`) e servidor (`server/`).
 - **[`windows/`](windows/README.md)** — **Windows & MSYS2:** Winget declarativo (`winget.json`), Scoop, registro/Hyper-V (`native/`) e receitas UCRT64 (`msys2/`).
 - **[`.scripts/`](.scripts/README.md)** — Utilitários de compilação local (`build/`), diagnóstico (`doctor.sh`) e auditoria estática (`audit/`).
-- **[`docs/`](docs/README.md)** — Documentação técnica e arquitetural (`ARCHITECTURE.md`, `BOOTSTRAP.md`, `BSD.md`, `LINUX.md`, `WINDOWS.md`, `VAULT.md`).
+- **[`docs/`](docs/README.md)** — Documentação técnica e arquitetural (`ARCHITECTURE.md`, `BOOTSTRAP.md`, `BSD.md`, `LINUX.md`, `MACOS.md`, `WINDOWS.md`, `VAULT.md`).
 
 ---
 

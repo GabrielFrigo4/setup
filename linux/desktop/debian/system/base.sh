@@ -13,7 +13,7 @@ _ui_step "Configurando repositórios e sistema base Debian..."
 TARGET_USER="${DOAS_USER:-${SUDO_USER:-$(id -un)}}"
 ${ELEVATE} usermod --append --groups sudo "${TARGET_USER}" 2> "/dev/null" || true
 
-if [ -f "/etc/apt/sources.list" ]; then
+if [ -f "/etc/apt/sources.list" ] && grep -q 'main non-free-firmware' "/etc/apt/sources.list" 2> "/dev/null" && ! grep -q 'non-free-firmware contrib non-free' "/etc/apt/sources.list" 2> "/dev/null"; then
 	${ELEVATE} sed -i 's/main non-free-firmware/main non-free-firmware contrib non-free/' "/etc/apt/sources.list" 2> "/dev/null" || true
 fi
 

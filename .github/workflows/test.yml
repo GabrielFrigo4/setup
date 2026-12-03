@@ -1,0 +1,160 @@
+name: Tests
+
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+        branches: [main, master]
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+    linux:
+        name: 🐧 Linux (Ubuntu) Matrix
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Set up Python
+              uses: actions/setup-python@v7
+              with:
+                  python-version: "3.12"
+
+            - name: Install Audit Dependencies
+              run: |
+                  python -m pip install --upgrade pip
+                  pip install pyyaml
+
+            - name: Run Syntax & Static Audit
+              run: |
+                  make test
+                  make audit
+
+            - name: Verify Detection & Dry-Run Profiles
+              run: |
+                  . ./core/detect.sh
+                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                  [ "${DETECTED_OS}" = "linux" ] || exit 1
+                  [ "${DETECTED_DISTRO_FAMILY}" = "debian" ] || exit 1
+                  sh setup.sh --profile=base --dry-run
+                  sh setup.sh --profile=dev-host --dry-run
+
+    macos:
+        name: 🍎 macOS Matrix
+        runs-on: macos-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Verify Detection, Syntax & Dry-Run Profiles
+              run: |
+                  . ./core/detect.sh
+                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                  [ "${DETECTED_OS}" = "macos" ] || exit 1
+                  [ "${DETECTED_DISTRO_FAMILY}" = "macos" ] || exit 1
+                  find macos common core -name "*.sh" -exec sh -n {} +
+                  sh setup.sh --profile=macos-desktop --dry-run
+                  sh setup.sh --profile=base --dry-run
+
+    windows:
+        name: 🪟 Windows (MSYS2) Matrix
+        runs-on: windows-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Setup MSYS2
+              uses: msys2/setup-msys2@v2
+              with:
+                  msystem: UCRT64
+                  update: true
+
+            - name: Verify Detection, Syntax & Dry-Run Profile
+              shell: msys2 {0}
+              run: |
+                  . ./core/detect.sh
+                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                  [ "${DETECTED_OS}" = "windows" ] || exit 1
+                  [ "${DETECTED_DISTRO_FAMILY}" = "msys2" ] || exit 1
+                  sh -n windows/msys2/*.sh setup.sh
+                  sh setup.sh --profile=base --dry-run
+
+    freebsd:
+        name: 😈 FreeBSD (15.x) Matrix
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Refresh APT Package Index
+              run: sudo apt update
+
+            - name: Verify Detection & Dry-Run Profiles in FreeBSD
+              uses: vmactions/freebsd-vm@v1
+              with:
+                  release: "15"
+                  usesh: true
+                  envs: "CI GITHUB_ACTIONS"
+                  run: |
+                      . ./core/detect.sh
+                      echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                      [ "${DETECTED_OS}" = "freebsd" ] || exit 1
+                      [ "${DETECTED_DISTRO_FAMILY}" = "freebsd" ] || exit 1
+                      find freebsd common core -name "*.sh" -exec sh -n {} +
+                      sh setup.sh --profile=base --dry-run
+                      sh setup.sh --profile=dev-host --dry-run
+
+    openbsd:
+        name: 🐡 OpenBSD Matrix
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Refresh APT Package Index
+              run: sudo apt update
+
+            - name: Verify Detection, Syntax & Dry-Run Profiles in OpenBSD
+              uses: vmactions/openbsd-vm@v1
+              with:
+                  usesh: true
+                  envs: "CI GITHUB_ACTIONS"
+                  run: |
+                      . ./core/detect.sh
+                      echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                      [ "${DETECTED_OS}" = "openbsd" ] || exit 1
+                      [ "${DETECTED_DISTRO_FAMILY}" = "openbsd" ] || exit 1
+                      find openbsd -name "*.sh" -exec sh -n {} +
+                      sh setup.sh --profile=openbsd-desktop --dry-run
+                      sh setup.sh --profile=base --dry-run
+
+    netbsd:
+        name: 🚩 NetBSD Matrix
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Refresh APT Package Index
+              run: sudo apt update
+
+            - name: Verify Detection, Syntax & Dry-Run Profiles in NetBSD
+              uses: vmactions/netbsd-vm@v1
+              with:
+                  usesh: true
+                  envs: "CI GITHUB_ACTIONS"
+                  run: |
+                      . ./core/detect.sh
+                      echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                      [ "${DETECTED_OS}" = "netbsd" ] || exit 1
+                      [ "${DETECTED_DISTRO_FAMILY}" = "netbsd" ] || exit 1
+                      find netbsd -name "*.sh" -exec sh -n {} +
+                      sh setup.sh --profile=netbsd-desktop --dry-run
+                      sh setup.sh --profile=base --dry-run

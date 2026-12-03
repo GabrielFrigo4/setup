@@ -21,6 +21,18 @@ elif command -v pacman > "/dev/null" 2>&1 && [ -z "${MSYSTEM-}" ]; then
 	${ELEVATE} pacman -S --needed --noconfirm zellij
 elif command -v dnf > "/dev/null" 2>&1 && ${ELEVATE} dnf install --assumeyes zellij 2> "/dev/null"; then
 	true
+elif command -v apk > "/dev/null" 2>&1 && ${ELEVATE} apk add --no-cache zellij 2> "/dev/null"; then
+	true
+elif command -v zypper > "/dev/null" 2>&1 && ${ELEVATE} zypper --non-interactive install zellij 2> "/dev/null"; then
+	true
+elif command -v xbps-install > "/dev/null" 2>&1 && ${ELEVATE} xbps-install -Sy zellij 2> "/dev/null"; then
+	true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install zellij
+elif command -v pkgin > "/dev/null" 2>&1 && ${ELEVATE} pkgin -y install zellij 2> "/dev/null"; then
+	true
+elif command -v pkg_add > "/dev/null" 2>&1 && ${ELEVATE} pkg_add -I zellij 2> "/dev/null"; then
+	true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id Zellij.Zellij --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 elif [ "$(uname -s)" = "Linux" ]; then

@@ -30,8 +30,16 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	fi
 elif command -v apk > "/dev/null" 2>&1; then
 	${ELEVATE} apk add --no-cache tmux
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install tmux
 elif command -v xbps-install > "/dev/null" 2>&1; then
 	${ELEVATE} xbps-install -Sy tmux
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install tmux
+elif command -v pkgin > "/dev/null" 2>&1; then
+	${ELEVATE} pkgin -y install tmux
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	${ELEVATE} pkg_add -I tmux
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id tmux.tmux --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 else

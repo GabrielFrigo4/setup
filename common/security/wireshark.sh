@@ -47,6 +47,18 @@ elif command -v pacman > "/dev/null" 2>&1; then
 		${ELEVATE} pacman -S --needed --noconfirm wireshark-qt wireshark-cli
 		getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache wireshark tshark 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install wireshark 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy wireshark 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install --cask wireshark 2> "/dev/null" || brew install wireshark 2> "/dev/null" || true
+elif command -v pkgin > "/dev/null" 2>&1; then
+	${ELEVATE} pkgin -y install wireshark 2> "/dev/null" || true
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	${ELEVATE} pkg_add -I wireshark 2> "/dev/null" || true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id WiresharkFoundation.Wireshark --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 else

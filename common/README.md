@@ -1,6 +1,6 @@
 # 🌐 Bootstrap Common (Multiplataforma POSIX) — Catálogo de Receitas
 
-> Receitas modulares e universais em POSIX Shell (`.sh`) compartilhadas entre Linux, FreeBSD, macOS, WSL2 e MSYS2.
+> Receitas modulares e universais em POSIX Shell (`.sh`) compartilhadas entre Linux, FreeBSD, OpenBSD, NetBSD, macOS, WSL2 e MSYS2.
 
 ---
 
@@ -17,7 +17,7 @@ Esta pasta abriga receitas de automação que são **100% puras em POSIX Shell (
 | Recurso                                 | Tipo        | Descrição                                                                                                                                                   |
 | :-------------------------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **[`cli/`](cli/README.md)**             | Receitas    | Utilitários modernos de terminal (`core.sh`: bat, eza, fd, ripgrep, zoxide, fastfetch), `bookokrat.sh` e multiplexadores                                    |
-| **[`vcs/`](vcs/README.md)**             | Receitas    | Instalação de ferramentas (`tools.sh`: git, gh, git-lfs, got) e criptografia (`git-crypt.sh`)                                                               |
+| **[`vcs/`](vcs/README.md)**             | Receitas    | Instalação de ferramentas (`tools.sh`: git, gh, git-lfs; `got.sh`: Game of Trees `got`/`tog`) e criptografia (`git-crypt.sh`)                               |
 | **[`editors/`](editors/README.md)**     | Subcatálogo | Instalação de editores (`install.sh`) e compilação do módulo Wayland EWM (`ewm.sh`)                                                                         |
 | **[`graphics/`](graphics/README.md)**   | Receitas    | Xorg/WMs (`xorg.sh`), Wayland (`compositors.sh`), Janelas (`windowing.sh`), Shaders (`shaders.sh`) e Blender                                                |
 | **[`wasm/`](wasm/README.md)**           | Receita     | Compilador WebAssembly (`emscripten.sh`: C/C++ para Wasm)                                                                                                   |
@@ -25,7 +25,7 @@ Esta pasta abriga receitas de automação que são **100% puras em POSIX Shell (
 | **[`docs/`](docs/README.md)**           | Receita     | Editoração técnica e tipografia (`typesetting.sh`: Pandoc, TeX Live, PDFtk)                                                                                 |
 | **[`ai/`](ai/README.md)**               | Receita     | Inteligência artificial local (`ollama.sh`: inferência Ollama e SDK Python)                                                                                 |
 | **[`security/`](security/README.md)**   | Receitas    | Análise binária (`re.sh`) e captura de pacotes (`wireshark.sh`)                                                                                             |
-| **[`languages/`](languages/README.md)** | Receitas    | Toolchains e runtimes (`rust-ewm.sh`: Rust/DRM/Wayland; `python.sh`: PyQt6, Rich, Textual, OpenCV, NumPy, Pillow, docx, tqdm, Ollama)                       |
+| **[`languages/`](languages/README.md)** | Receitas    | Toolchains e runtimes (`rust-ewm.sh`, `python.sh` e `java.sh` para OpenJDK 25 em todas as plataformas)                                                      |
 | **[`fonts/`](fonts/README.md)**         | Receitas    | Instalação de fontes tipográficas essenciais (`JetBrainsMono`, `RobotoMono`, `MesloLGS NF`, `Terminus`)                                                     |
 | **[`linters/`](linters/README.md)**     | Receitas    | Instalação de formatadores e linters CLI: Prettier (`prettier.sh`), Ruff (`ruff.sh`) e Mermaid (`mermaid.sh`)                                               |
 | **[`office/`](office/README.md)**       | Receitas    | Suítes de escritório LibreOffice (`office.sh`) e Collabora Office Desktop (`collabora.sh`) com dispatch universal (`pkg -> dnf -> apt -> pacman -> winget`) |

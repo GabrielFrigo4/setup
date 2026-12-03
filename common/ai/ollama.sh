@@ -60,6 +60,12 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	if command -v pip > "/dev/null" 2>&1; then
 		pip install ollama > "/dev/null" 2>&1 || true
 	fi
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install ollama
+elif command -v apk > "/dev/null" 2>&1 || command -v zypper > "/dev/null" 2>&1 || command -v xbps-install > "/dev/null" 2>&1; then
+	if ! command -v ollama > "/dev/null" 2>&1; then
+		curl -fsSL https://ollama.com/install.sh | sh
+	fi
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id Ollama.Ollama --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 	if command -v pip > "/dev/null" 2>&1; then

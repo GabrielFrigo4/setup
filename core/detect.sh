@@ -88,6 +88,8 @@ _detect_pkg_mgr() {
 		netbsd)
 			if command -v pkgin > "/dev/null" 2>&1; then
 				echo "pkgin"
+			elif command -v pkg_add > "/dev/null" 2>&1; then
+				echo "pkg_add"
 			else
 				echo "unknown"
 			fi
@@ -153,6 +155,44 @@ _detect_pkg_mgr() {
 }
 
 ### ================================
+### DISTRO FAMILY DETECTION
+### ================================
+_detect_distro_family() {
+	_os="$(_detect_os)"
+	_distro="$(_detect_distro)"
+	_pkg="$(_detect_pkg_mgr)"
+
+	case "${_os}" in
+		freebsd|dragonfly|openbsd|netbsd|macos|illumos) echo "${_os}"; return 0 ;;
+		windows) echo "${_distro}"; return 0 ;;
+	esac
+
+	case "${_distro}" in
+		debian|devuan|ubuntu|kubuntu|xubuntu|lubuntu|linuxmint|mint|pop|raspbian|kali|parrot|mx|zorin|elementary|neon) echo "debian"; return 0 ;;
+		arch|archarm|cachyos|endeavouros|manjaro|artix|garuda|arcolinux|steamos) echo "arch"; return 0 ;;
+		fedora|rhel|centos|rocky|almalinux|alma|nobara|ol|amzn|azurelinux|mariner|bazzite) echo "redhat"; return 0 ;;
+		alpine) echo "alpine"; return 0 ;;
+		opensuse*|suse*|sles) echo "suse"; return 0 ;;
+		void) echo "void"; return 0 ;;
+	esac
+
+	if [ -f "/etc/os-release" ]; then
+		_id_like="$(grep '^ID_LIKE=' "/etc/os-release" 2> "/dev/null" | cut -d= -f2 | tr -d '"' || true)"
+		case " ${_id_like} " in
+			*" debian "*|*" ubuntu "*)            echo "debian"; return 0 ;;
+			*" arch "*)                          echo "arch"; return 0 ;;
+			*" fedora "*|*" rhel "*|*" centos "*) echo "redhat"; return 0 ;;
+			*" suse "*)                          echo "suse"; return 0 ;;
+		esac
+	fi
+
+	case "${_pkg}" in
+		apt) echo "debian" ;; pacman) echo "arch" ;; dnf|tdnf) echo "redhat" ;;
+		apk) echo "alpine" ;; zypper) echo "suse" ;; xbps) echo "void" ;; *) echo "${_distro}" ;;
+	esac
+}
+
+### ================================
 ### CONSOLE FONT DETECTION
 ### ================================
 _detect_console_font() {
@@ -203,6 +243,7 @@ _detect_console_font() {
 
 DETECTED_OS="$(_detect_os)"
 DETECTED_DISTRO="$(_detect_distro)"
+DETECTED_DISTRO_FAMILY="$(_detect_distro_family)"
 DETECTED_PKG_MGR="$(_detect_pkg_mgr)"
 DETECTED_CONSOLE_FONT="$(_detect_console_font)"
-export DETECTED_OS DETECTED_DISTRO DETECTED_PKG_MGR DETECTED_CONSOLE_FONT
+export DETECTED_OS DETECTED_DISTRO DETECTED_DISTRO_FAMILY DETECTED_PKG_MGR DETECTED_CONSOLE_FONT

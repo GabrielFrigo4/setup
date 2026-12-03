@@ -27,7 +27,25 @@ if ! command -v git > "/dev/null" 2>&1; then
 		${_elevate} apt update --quiet
 		${_elevate} apt install --yes git
 	elif command -v pacman > "/dev/null" 2>&1; then
-		${_elevate} pacman -S --needed --noconfirm git
+		if [ -n "${MSYSTEM-}" ]; then
+			pacman -S --needed --noconfirm git
+		else
+			${_elevate} pacman -S --needed --noconfirm git
+		fi
+	elif command -v apk > "/dev/null" 2>&1; then
+		${_elevate} apk add --no-cache git
+	elif command -v zypper > "/dev/null" 2>&1; then
+		${_elevate} zypper --non-interactive install git
+	elif command -v xbps-install > "/dev/null" 2>&1; then
+		${_elevate} xbps-install -Sy git
+	elif command -v brew > "/dev/null" 2>&1; then
+		brew install git
+	elif command -v pkg_add > "/dev/null" 2>&1; then
+		${_elevate} pkg_add git
+	elif command -v pkgin > "/dev/null" 2>&1; then
+		${_elevate} pkgin -y install git
+	elif command -v winget.exe > "/dev/null" 2>&1; then
+		winget.exe install --id Git.Git --accept-package-agreements --accept-source-agreements
 	else
 		echo "❌ Erro: git não encontrado e gerenciador de pacotes indisponível." >&2
 		exit 1

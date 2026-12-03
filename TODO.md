@@ -7,18 +7,19 @@
 
 ## 📊 Matriz de Maturidade
 
-| Área                             |   Status    | Cobertura / Estado                                                                                                            |
-| :------------------------------- | :---------: | :---------------------------------------------------------------------------------------------------------------------------- |
-| **Clone Soberano**               | 🟢 Estável  | `bootstrap.sh` clona/atualiza em `~/.local/share/setup`, aplica `0755` e dispara `setup.sh`                                   |
-| **Módulos Core (`core/`)**       | 🟢 Estável  | `detect.sh`, `elevate.sh`, `pkg.sh` (`_pkg_update`/`_pkg_install`), `perms.sh` e `ui.sh` (`_ui_*`)                            |
-| **Orquestrador (`setup.sh`)**    | 🟢 Estável  | 4 camadas e perfis reais (`base`, `desktop`, `virtualization`, `dev-host`, `host`, `server`, `doctor`, `audit`, `test`)       |
-| **Hardware Isolado (`hosts/`)**  | 🟢 Estável  | Quirks físicos opt-in em `hosts/vostro3520-freebsd.sh` (Intel Alder Lake `< 15.2` / `>= 15.2`, `net-auto-switch`/`rtsold`)    |
-| **Linux Provisioning**           | 🟢 Estável  | Paridade Fedora Workstation, Arch Linux, Debian GNU/Linux, servidor Ubuntu e instâncias WSL2 (Fedora, Arch, Debian)           |
-| **FreeBSD Provisioning**         | 🟢 Estável  | Base portátil (`system.sh`, `sysctl.sh`, `vt_autofont`), KDE Plasma 6 Wayland, `ly.sh`, Jails, Bastille, Podman e Bhyve PF    |
-| **Windows & MSYS2**              | 🟢 Estável  | `winget.json` declarativo, `scoop.cmd` idempotente, `setup.ps1`, `registry/`, `hyper-v.cmd` e 7 receitas UCRT64 `_ui_*`       |
-| **ISOs Oficiais (`common/iso`)** | 🟢 Estável  | Motor único `download.sh` com dispatch tabular e verificação criptográfica para 10 sistemas operacionais                      |
-| **Stack Python, Java & Office**  | 🟢 Estável  | `common/languages/{python,java}.sh`, `{python,java}.cmd`, `common/office/office.sh` (`pkg -> dnf -> apt -> pacman -> winget`) |
-| **Quality Gates & Doctor**       | 🟢 Aprovado | 9/9 auditores aprovados (incluindo `links.py`, `comments.py`, `skills.py`) e `doctor.sh` multiplataforma                      |
+| Área                                 |   Status    | Cobertura / Estado                                                                                                                                                      |
+| :----------------------------------- | :---------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Clone Soberano**                   | 🟢 Estável  | `bootstrap.sh` clona/atualiza em `~/.local/share/setup`, aplica `0755` e dispara `setup.sh`                                                                             |
+| **Módulos Core (`core/`)**           | 🟢 Estável  | `detect.sh` (`DETECTED_DISTRO_FAMILY`), `elevate.sh`, `pkg.sh` (`_pkg_update`/`_pkg_install` + `scoop`/`pkg_add`/`pkgin`/`brew`), `perms.sh` e `ui.sh`                  |
+| **Orquestrador (`setup.sh`)**        | 🟢 Estável  | 4 camadas e perfis (`base`, `desktop`, `openbsd-desktop`, `netbsd-desktop`, `macos-desktop`, `virtualization`, `dev-host`, `host`, `server`, `doctor`, `audit`, `test`) |
+| **Hardware Isolado (`hosts/`)**      | 🟢 Estável  | Quirks físicos opt-in em `hosts/vostro3520-freebsd.sh` (Intel Alder Lake `< 15.2` / `>= 15.2`, `net-auto-switch`/`rtsold`)                                              |
+| **Linux Provisioning**               | 🟢 Estável  | Famílias Debian (`debian`/`devuan`/`ubuntu`), Arch, Red Hat (`fedora`/`rhel`), Alpine, openSUSE, Void e WSL2                                                            |
+| **BSDs (`FreeBSD/OpenBSD/NetBSD`)**  | 🟢 Estável  | FreeBSD (Plasma 6, ZFS, Jails, Bhyve), OpenBSD (`openbsd/` + `xenodm` + `doas`), NetBSD (`netbsd/` + `pkgin` + `doas`)                                                  |
+| **macOS (`macos/`)**                 | 🟢 Estável  | `macos/bootstrap-brew.sh` e `macos/all.sh` integrados às receitas universais `common/` e Homebrew                                                                       |
+| **Windows & MSYS2**                  | 🟢 Estável  | `winget.json` declarativo, `scoop.cmd` idempotente, `setup.ps1`, `registry/`, `hyper-v.cmd` e 7 receitas UCRT64 `_ui_*`                                                 |
+| **ISOs Oficiais (`common/iso`)**     | 🟢 Estável  | Motor único `download.sh` com dispatch tabular e verificação criptográfica para 10 sistemas operacionais                                                                |
+| **Stack VCS, Python, Java & Office** | 🟢 Estável  | `common/vcs/got.sh` (`got`/`tog`), `common/languages/{python,java}.sh` (OpenJDK 25), `common/office/office.sh` e `common/linters/`                                      |
+| **Quality Gates & Doctor**           | 🟢 Aprovado | 9/9 auditores aprovados (incluindo `links.py`, `comments.py`, `skills.py`) e `doctor.sh` multiplataforma                                                                |
 
 ---
 
@@ -29,7 +30,7 @@
 - **Hardening PF Parametrizado no Bhyve:** Regras defensivas (`pflog`, `<bruteforce>`, `<lan_nets>`, `if-bound`, `syncookies adaptive`, `urpf-failed`, `graphics_listen="127.0.0.1"`) preservadas com autodetecção segura de `WIRED_IF`, `WIFI_IF`, `ZFS_POOL`, `VM_NET` e `JAIL_NET`.
 - **Unificação Windows & MSYS2:** Manifesto declarativo `windows/native/pkg/winget.json` via `winget import`, `scoop.cmd` idempotente, atalhos PowerShell em `Start Menu\Programs\Custom`, consolidação de `.reg`/`hyper-v.cmd` em `windows/native/` e padronização `_ui_*` nos 7 scripts `windows/msys2/`.
 - **Clean-Break de Fósseis & Redundâncias:** Expurgo de receitas obsoletas de banco de dados no host, frameworks individuais de editores, `choco.cmd`, scripts de servidor/conexão antigos e consolidação de 10 scripts ISO em `common/iso/download.sh`.
-- **Documentação Sincronizada:** Atualização integral de READMEs, `docs/`, regras e skills com zero links quebrados e zero URLs Markdown dentro de blocos de código.
+- **Suporte Multi-OS Ampliado & Game of Trees (`got`):** Adição de camadas nativas em [`openbsd/`](openbsd/README.md), [`netbsd/`](netbsd/README.md) e [`macos/`](macos/README.md), detecção por família Linux (`DETECTED_DISTRO_FAMILY` cobrindo base Debian, Arch, Red Hat, Alpine, openSUSE e Void) em [`core/detect.sh`](core/detect.sh), e receita universal [`common/vcs/got.sh`](common/vcs/got.sh) (`got`/`tog`).
 
 ---
 

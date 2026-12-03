@@ -29,6 +29,18 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	if command -v yay > "/dev/null" 2>&1; then
 		yay --sync --needed --noconfirm google-chrome 2> "/dev/null" || true
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache firefox chromium thunderbird 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install MozillaFirefox chromium MozillaThunderbird 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy firefox chromium thunderbird 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install --cask firefox chromium thunderbird 2> "/dev/null" || true
+elif command -v pkgin > "/dev/null" 2>&1; then
+	${ELEVATE} pkgin -y install firefox thunderbird 2> "/dev/null" || true
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	${ELEVATE} pkg_add -I firefox chromium thunderbird 2> "/dev/null" || true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id Mozilla.Firefox.pt-BR --accept-package-agreements --accept-source-agreements 2> "/dev/null" || \
 		winget.exe install --id Mozilla.Firefox.br --accept-package-agreements --accept-source-agreements 2> "/dev/null" || \

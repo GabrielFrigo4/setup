@@ -34,12 +34,12 @@ _ui_ok "[Nome] configurado com sucesso!"
 ## 3. Ordem Canônica de Priorização de Pacotes & Paradigma do `common/`
 
 - **O Paradigma do `common/` (Despachante Multi-OS Universal):**
-  Qualquer ferramenta multiplataforma DEVE residir em `common/<categoria>/<ferramenta>.sh` consumindo `core/pkg.sh` (`_pkg_update`, `_pkg_install`) ou a cascata unificada na ordem estrita:
-  `pkg` (FreeBSD) -> `dnf` (Fedora) -> `apt` (Debian/Ubuntu) -> `pacman` (MSYS2 UCRT64 / Arch) -> `winget.exe` (Windows).
-- **Pastas Específicas por Sistema (`linux/`, `freebsd/`, `windows/`, `hosts/`):**
-  Reservadas estritamente para particularidades de sistema operacional (`linux/`, `freebsd/`, `windows/`) ou quirks específicos de hardware pessoal (`hosts/`).
+  Qualquer ferramenta multiplataforma DEVE residir em `common/<categoria>/<ferramenta>.sh` consumindo `core/pkg.sh` (`_pkg_update`, `_pkg_install`) ou a cascata unificada:
+  `pkg` (FreeBSD) -> `dnf` (Red Hat/Fedora) -> `apt` (Debian/Devuan/Ubuntu) -> `pacman` (MSYS2 UCRT64 / Arch) -> `apk`/`zypper`/`xbps-install` -> `brew` (macOS) -> `pkgin` (NetBSD) -> `pkg_add` (OpenBSD) -> `winget.exe` (Windows).
+- **Pastas Específicas por Sistema (`linux/`, `freebsd/`, `openbsd/`, `netbsd/`, `macos/`, `windows/`, `hosts/`):**
+  Reservadas estritamente para particularidades de sistema operacional ou quirks específicos de hardware pessoal (`hosts/`).
 - **Receitas Exclusivas de Linux (`linux/`):**
-  `dnf` (Fedora) -> `apt` (Debian) -> `pacman` (Arch).
+  `dnf` (família Red Hat) -> `apt` (família Debian) -> `pacman` (família Arch), mapeadas via `DETECTED_DISTRO_FAMILY`.
 - **Origens Canônicas Antifrágeis no FreeBSD (`pkg`):**
   Para pacotes no FreeBSD, utilize a origem canônica do port (`<categoria>/<nome>`, ex: `devel/py-sysctl`, `devel/uv`) em vez de versões de runtime fixas.
 
@@ -74,7 +74,7 @@ _ui_ok "[Nome] configurado com sucesso!"
 - **FreeBSD:** Scripts em `/usr/local/etc/rc.d/` com `/etc/rc.subr`, `sysrc`, `vidcontrol` e driver `vt(4)`.
 - **Debian / Fedora / Arch (Linux com Systemd):** Drop-ins em `/etc/systemd/system/*.d/`, `systemctl daemon-reload` e `localectl`.
 - **Devuan / Linux Não-Systemd:** Regras `udev`/`eudev` em `/etc/udev/rules.d/`, OpenRC `/etc/init.d/`, SysVinit LSB e `console-setup`.
-- **OpenBSD:** Validação do subsistema `wscons(4)` e `rasops(9)`.
+- **OpenBSD & NetBSD:** `openbsd/` (`pkg_add`, `doas -C`, `rcctl`/`xenodm`) e `netbsd/` (`pkgin`, `pkgsrc`, `/usr/pkg/etc/doas.conf`, `wscons`).
 
 ## 8. Checklist de Validação Obrigatório
 

@@ -90,6 +90,18 @@ elif command -v pacman > "/dev/null" 2>&1; then
 			automake \
 			libpng 2> "/dev/null" || true
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache poppler-utils djvulibre 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install pandoc poppler-tools djvulibre 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy pandoc poppler-utils djvulibre 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install pandoc typst poppler djvulibre
+elif command -v pkgin > "/dev/null" 2>&1; then
+	for _opt in pandoc poppler-utils djvulibre; do
+		${ELEVATE} pkgin -y install "${_opt}" 2> "/dev/null" || true
+	done
 elif command -v pkg_add > "/dev/null" 2>&1; then
 	${ELEVATE} pkg_add -I \
 		pandoc \

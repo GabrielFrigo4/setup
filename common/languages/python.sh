@@ -105,6 +105,22 @@ elif command -v pacman > "/dev/null" 2>&1; then
 			python python-pip uv python-pyqt6 python-numpy \
 			python-pillow python-opencv python-rich python-textual python-docx python-tqdm
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache python3 py3-pip uv py3-numpy py3-pillow 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install python3 python3-pip python3-qt6 python3-numpy python3-Pillow python3-rich 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy python3 python3-pip uv python3-numpy python3-Pillow 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install python uv
+elif command -v pkgin > "/dev/null" 2>&1; then
+	for _opt in python312 py312-pip uv; do
+		${ELEVATE} pkgin -y install "${_opt}" 2> "/dev/null" || true
+	done
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	for _opt in python3 py3-pip py3-numpy py3-Pillow; do
+		${ELEVATE} pkg_add -I "${_opt}" 2> "/dev/null" || true
+	done
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	if [ -z "${_py_bin}" ]; then
 		winget.exe install --id Python.Python.3.14 --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true

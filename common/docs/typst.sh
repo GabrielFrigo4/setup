@@ -21,6 +21,18 @@ elif command -v pacman > "/dev/null" 2>&1 && [ -z "${MSYSTEM-}" ]; then
 	${ELEVATE} pacman -S --needed --noconfirm typst
 elif command -v pacman > "/dev/null" 2>&1 && [ -n "${MSYSTEM-}" ]; then
 	pacman --needed --noconfirm -S mingw-w64-ucrt-x86_64-typst
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache typst 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install typst 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy typst 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install typst
+elif command -v pkgin > "/dev/null" 2>&1; then
+	${ELEVATE} pkgin -y install typst 2> "/dev/null" || true
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	${ELEVATE} pkg_add -I typst 2> "/dev/null" || true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install -e --id Typst.Typst --accept-package-agreements --accept-source-agreements
 elif [ "$(uname -s)" = "Linux" ] && command -v curl > "/dev/null" 2>&1 && command -v tar > "/dev/null" 2>&1; then

@@ -33,6 +33,7 @@ _pkg_update() {
 		xbps)    ${ELEVATE:-} xbps-install -S ;;
 		pkg_add) return 0 ;;
 		winget)  winget.exe source update ;;
+		scoop)   scoop update ;;
 		*)       return 1 ;;
 	esac
 }
@@ -63,6 +64,9 @@ _pkg_install() {
 			for _pkg_id in "$@"; do
 				winget.exe install --id "${_pkg_id}" --accept-package-agreements --accept-source-agreements
 			done
+			;;
+		scoop)
+			scoop install "$@"
 			;;
 		*)
 			if command -v _ui_err > "/dev/null" 2>&1; then

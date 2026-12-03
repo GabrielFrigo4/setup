@@ -52,4 +52,6 @@ permit nopass :wheel
 EOF
 ${ELEVATE} chmod 0440 "/etc/doas.conf"
 
+sh "${_setup_root}/common/vcs/got.sh" || true
+
 _ui_ok "Ambiente Arch WSL2 configurado com sucesso!"

@@ -37,13 +37,13 @@ flowchart TD
 
 ## 📋 Matriz de Responsabilidades
 
-| Aspecto                 | `Setup`                                                                 | `Shell`                                            | `Vault`                                             | `Profile`                                       |
-| :---------------------- | :---------------------------------------------------------------------- | :------------------------------------------------- | :-------------------------------------------------- | :---------------------------------------------- |
-| **Visibilidade**        | Público (GitHub)                                                        | Público (GitHub)                                   | **Privado** (GitHub/Local)                          | Público (GitHub)                                |
-| **Natureza**            | Provisionamento de SO, Drivers, Containers e Quirks `hosts/`            | Motor Dinâmico (Runtime e Linha de Comando)        | Dados Sensíveis e Loaders Multi-Shell               | Dotfiles declarativos de usuário e skills de IA |
-| **Local de Instalação** | `~/.local/share/setup` (Clone Soberano via `bootstrap.sh`)              | `/usr/local/share/shell` ou `~/.local/share/shell` | `~/.local/share/vault` (XDG Data)                   | `~/.config/profile` ou `~/.local/share/profile` |
-| **Público-Alvo**        | Provisionamento idempotente de sistema                                  | Nova sessão aberta de terminal                     | Injeção silenciosa de credenciais                   | Sincronização de dotfiles e editores no `$HOME` |
-| **Tolerância a Falhas** | Receitas idempotentes com detecção via `core/detect.sh` e `core/pkg.sh` | Degrada graciosamente sem o Vault                  | Audita permissões (`0600`/`0700`) via `vault-perms` | Symlinks declarativos com auto-cura             |
+| Aspecto                 | `Setup`                                                                                                                                                              | `Shell`                                            | `Vault`                                             | `Profile`                                       |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- | :-------------------------------------------------- | :---------------------------------------------- |
+| **Visibilidade**        | Público (GitHub)                                                                                                                                                     | Público (GitHub)                                   | **Privado** (GitHub/Local)                          | Público (GitHub)                                |
+| **Natureza**            | Provisionamento de SO, Drivers, Containers e Quirks `hosts/`                                                                                                         | Motor Dinâmico (Runtime e Linha de Comando)        | Dados Sensíveis e Loaders Multi-Shell               | Dotfiles declarativos de usuário e skills de IA |
+| **Local de Instalação** | `~/.local/share/setup` (Clone Soberano via `bootstrap.sh`)                                                                                                           | `/usr/local/share/shell` ou `~/.local/share/shell` | `~/.local/share/vault` (XDG Data)                   | `~/.config/profile` ou `~/.local/share/profile` |
+| **Público-Alvo**        | Provisionamento idempotente de sistema                                                                                                                               | Nova sessão aberta de terminal                     | Injeção silenciosa de credenciais                   | Sincronização de dotfiles e editores no `$HOME` |
+| **Tolerância a Falhas** | Receitas idempotentes com `core/detect.sh` (`DETECTED_DISTRO_FAMILY`) e `core/pkg.sh` (`pkg`, `pkg_add`, `pkgin`, `apt`, `dnf`, `pacman`, `brew`, `scoop`, `winget`) | Degrada graciosamente sem o Vault                  | Audita permissões (`0600`/`0700`) via `vault-perms` | Symlinks declarativos com auto-cura             |
 
 ---
 
@@ -51,7 +51,7 @@ flowchart TD
 
 1. **Provisionamento do SO via Clone Soberano (`Setup`):**
     - O usuário executa `curl -fsSL https://raw.githubusercontent.com/GabrielFrigo4/setup/main/bootstrap.sh | sh -s -- --profile=base` (ou desktop/virtualization/host).
-    - O bootstrap clona `Setup` em `~/.local/share/setup` e executa `setup.sh` localmente com todos os módulos em `core/`.
+    - O bootstrap clona `Setup` em `~/.local/share/setup` e executa `setup.sh` localmente com todos os módulos em `core/` (`freebsd/`, `openbsd/`, `netbsd/`, `linux/`, `macos/`, `windows/` e receitas universais como `common/vcs/got.sh`).
     - O sistema recebe base portátil, ZFS, interface gráfica Wayland e camada de containers/hypervisors.
 2. **Clonagem dos Repositórios Residentes (`Shell`, `Vault`, `Profile`):**
     - O **Shell** é clonado em `/usr/local/share/shell` e instalado via `sh install.sh --context desktop`.

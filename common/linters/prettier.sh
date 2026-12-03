@@ -24,6 +24,18 @@ if ! command -v node > "/dev/null" 2>&1 || ! command -v npm > "/dev/null" 2>&1; 
 		${ELEVATE} apt install --yes nodejs npm
 	elif command -v pacman > "/dev/null" 2>&1; then
 		${ELEVATE} pacman -S --needed --noconfirm prettier 2> "/dev/null" || ${ELEVATE} pacman -S --needed --noconfirm nodejs npm
+	elif command -v apk > "/dev/null" 2>&1; then
+		${ELEVATE} apk add --no-cache nodejs npm
+	elif command -v zypper > "/dev/null" 2>&1; then
+		${ELEVATE} zypper --non-interactive install nodejs npm
+	elif command -v xbps-install > "/dev/null" 2>&1; then
+		${ELEVATE} xbps-install -Sy nodejs
+	elif command -v brew > "/dev/null" 2>&1; then
+		brew install prettier 2> "/dev/null" || brew install node
+	elif command -v pkgin > "/dev/null" 2>&1; then
+		${ELEVATE} pkgin -y install nodejs
+	elif command -v pkg_add > "/dev/null" 2>&1; then
+		${ELEVATE} pkg_add -I node
 	fi
 fi
 

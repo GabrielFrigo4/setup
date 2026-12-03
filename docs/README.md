@@ -20,10 +20,10 @@ Esta pasta reúne os manuais arquiteturais e técnicos que sustentam o ecossiste
 
 ## 🖥️ 2. Sistemas Operacionais & Ambientes Gráficos
 
-- **[LINUX.md](LINUX.md)** — Arquitetura do Linux (Fedora, Arch Linux, Debian, WSL2, servidor Ubuntu, XDG Base Directory e containers).
-- **[BSD.md](BSD.md)** — Particularidades do FreeBSD (`/usr/local/`, ZFS, Bhyve, Jails, `hosts/` e caminhos POSIX).
+- **[LINUX.md](LINUX.md)** — Arquitetura do Linux por família (`debian`, `arch`, `redhat`, `alpine`, `suse`, `void`), WSL2, servidores e XDG Base Directory.
+- **[BSD.md](BSD.md)** — Particularidades da família BSD (`FreeBSD`, `OpenBSD`, `NetBSD`: `pkg`, `pkg_add`, `pkgin`, `doas`, ZFS, Bhyve, Jails e caminhos POSIX).
 - **[WINDOWS.md](WINDOWS.md)** — Ambiente nativo Win32 (`winget.json`, registro, Hyper-V), engenharia reversa, MSYS2 (UCRT64) e WSL2.
-- **[MACOS.md](MACOS.md)** — Compatibilidade POSIX / Darwin e consumo das receitas multiplataforma em `common/`.
+- **[MACOS.md](MACOS.md)** — Compatibilidade POSIX / Darwin, bootstrap Homebrew (`macos/bootstrap-brew.sh`), camada `macos/all.sh` e receitas multiplataforma em `common/`.
 - **[GNOME.md](GNOME.md)** — Ambiente gráfico padrão no Fedora Workstation (Wayland, Adwaita adaptativo e atalhos).
 - **[KDE.md](KDE.md)** — Ambiente gráfico padrão no FreeBSD Desktop (KDE Plasma 6 Wayland, Polkit e atalhos).
 - **[COMPAT.md](COMPAT.md)** — Camada de compatibilidade binária do Linux no kernel FreeBSD (`/compat/linux`).

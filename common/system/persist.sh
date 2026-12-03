@@ -10,7 +10,28 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 _ui_step "Configurando elevação com persistência de sessão..."
 
-if [ "$(uname -s)" = "FreeBSD" ] || command -v pkg > "/dev/null" 2>&1; then
+_os_name="$(uname -s 2> "/dev/null" || echo unknown)"
+_has_doas=1
+_has_sudo=1
+DOAS_MODE="0440"
+if [ "${_os_name}" = "OpenBSD" ]; then
+	TARGET_GROUP="wheel"
+	DOAS_CONF="/etc/doas.conf"
+	DOAS_MODE="0600"
+	SUDOERS_DIR="/etc/sudoers.d"
+	command -v sudo > "/dev/null" 2>&1 || _has_sudo=0
+elif [ "${_os_name}" = "NetBSD" ]; then
+	command -v pkgin > "/dev/null" 2>&1 && ${ELEVATE} pkgin -y install doas sudo 2> "/dev/null" || true
+	TARGET_GROUP="wheel"
+	DOAS_CONF="/usr/pkg/etc/doas.conf"
+	DOAS_MODE="0600"
+	SUDOERS_DIR="/usr/pkg/etc/sudoers.d"
+elif [ "${_os_name}" = "Darwin" ]; then
+	TARGET_GROUP="admin"
+	DOAS_CONF=""
+	_has_doas=0
+	SUDOERS_DIR="/etc/sudoers.d"
+elif [ "${_os_name}" = "FreeBSD" ] || command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes security/doas security/sudo
 	TARGET_GROUP="wheel"
 	DOAS_CONF="/usr/local/etc/doas.conf"
@@ -31,6 +52,21 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	TARGET_GROUP="wheel"
 	DOAS_CONF="/etc/doas.conf"
 	SUDOERS_DIR="/etc/sudoers.d"
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache doas sudo 2> "/dev/null" || true
+	TARGET_GROUP="wheel"
+	DOAS_CONF="/etc/doas.conf"
+	SUDOERS_DIR="/etc/sudoers.d"
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install opendoas sudo 2> "/dev/null" || ${ELEVATE} zypper --non-interactive install sudo
+	TARGET_GROUP="wheel"
+	DOAS_CONF="/etc/doas.conf"
+	SUDOERS_DIR="/etc/sudoers.d"
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy opendoas sudo
+	TARGET_GROUP="wheel"
+	DOAS_CONF="/etc/doas.conf"
+	SUDOERS_DIR="/etc/sudoers.d"
 else
 	_ui_warn "Gerenciador de pacotes não suportado automaticamente."
 	TARGET_GROUP="wheel"
@@ -38,20 +74,20 @@ else
 	SUDOERS_DIR="/etc/sudoers.d"
 fi
 
-if [ -f "${DOAS_CONF}" ] && grep -q "permit persist :${TARGET_GROUP}" "${DOAS_CONF}" 2> "/dev/null" && [ -f "${SUDOERS_DIR}/${TARGET_GROUP}" ] && grep -q "%${TARGET_GROUP} ALL=(ALL:ALL) ALL" "${SUDOERS_DIR}/${TARGET_GROUP}" 2> "/dev/null"; then
-	_ui_ok "Elevação com persistência já configurada para o grupo '${TARGET_GROUP}'."
-	exit 0
+if [ "${_has_doas}" -eq 1 ] && [ -n "${DOAS_CONF}" ]; then
+	${ELEVATE} mkdir -p "$(dirname "${DOAS_CONF}")"
+	if [ ! -f "${DOAS_CONF}" ] || ! grep -q "permit persist :${TARGET_GROUP}" "${DOAS_CONF}" 2> "/dev/null"; then
+		printf 'permit persist :%s\n' "${TARGET_GROUP}" | ${ELEVATE} tee "${DOAS_CONF}" > "/dev/null"
+		${ELEVATE} chmod "${DOAS_MODE}" "${DOAS_CONF}"
+	fi
 fi
 
-cat << EOF | ${ELEVATE} tee "${DOAS_CONF}" > "/dev/null"
-permit persist :${TARGET_GROUP}
-EOF
-${ELEVATE} chmod 0440 "${DOAS_CONF}"
+if [ "${_has_sudo}" -eq 1 ]; then
+	${ELEVATE} mkdir -p "${SUDOERS_DIR}"
+	if [ ! -f "${SUDOERS_DIR}/${TARGET_GROUP}" ] || ! grep -q "%${TARGET_GROUP} ALL=(ALL:ALL) ALL" "${SUDOERS_DIR}/${TARGET_GROUP}" 2> "/dev/null"; then
+		printf '%%%s ALL=(ALL:ALL) ALL\n' "${TARGET_GROUP}" | ${ELEVATE} tee "${SUDOERS_DIR}/${TARGET_GROUP}" > "/dev/null"
+		${ELEVATE} chmod 0440 "${SUDOERS_DIR}/${TARGET_GROUP}"
+	fi
+fi
 
-mkdir -p "${SUDOERS_DIR}"
-cat << EOF | ${ELEVATE} tee "${SUDOERS_DIR}/${TARGET_GROUP}" > "/dev/null"
-%${TARGET_GROUP} ALL=(ALL:ALL) ALL
-EOF
-${ELEVATE} chmod 0440 "${SUDOERS_DIR}/${TARGET_GROUP}"
-
-_ui_ok "Configurado com sucesso para o grupo '${TARGET_GROUP}' (0440, exige senha e salva sessão)!"
+_ui_ok "Configurado com sucesso para o grupo '${TARGET_GROUP}' (exige senha e salva sessão)!"

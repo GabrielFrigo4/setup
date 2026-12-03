@@ -1,11 +1,11 @@
 # 😈 A Família BSD
 
-O ecossistema BSD (Berkeley Software Distribution) tem um papel central neste repositório. Embora a família englobe vários sistemas incríveis, nosso foco absoluto de engenharia está no **FreeBSD**, devido à sua robustez inigualável para infraestrutura, suporte massivo a ZFS e ecossistema de virtualização.
+O ecossistema BSD (Berkeley Software Distribution) tem papel central neste repositório. O **FreeBSD** concentra a estação bare-metal principal (ZFS, KDE Plasma 6 Wayland, Jails e Bhyve), acompanhado por módulos nativos completos para **OpenBSD** (`openbsd/` via `pkg_add`, `doas`, `rcctl`, `xenodm`) e **NetBSD** (`netbsd/` via `pkgin`/`pkgsrc`, `doas`, `sysctl`), além de cobertura nas receitas universais `common/`.
 
-1.  **[FreeBSD](https://www.freebsd.org/)** (99% do nosso foco)
-2.  [OpenBSD](https://www.openbsd.org/) (Focado em segurança e código limpo)
-3.  [NetBSD](https://www.netbsd.org/) (Focado em portabilidade máxima)
-4.  [DragonFlyBSD](https://www.dragonflybsd.org/) (Focado em performance SMP e sistema de arquivos HAMMER)
+1. **[FreeBSD](https://www.freebsd.org/)** (`freebsd/`, `pkg`, ZFS, Jails, Bhyve)
+2. **[OpenBSD](https://www.openbsd.org/)** (`openbsd/`, `pkg_add`, `doas`, `got` nativo, `xenodm`)
+3. **[NetBSD](https://www.netbsd.org/)** (`netbsd/`, `pkgin` / `pkgsrc`, `got`, `doas`/`sudo`)
+4. [DragonFlyBSD](https://www.dragonflybsd.org/) (compatível via `pkg` e `common/`)
 
 ---
 

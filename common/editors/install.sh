@@ -61,6 +61,23 @@ elif command -v pacman > "/dev/null" 2>&1; then
 			helix \
 			micro
 	fi
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache neovim vim emacs helix micro 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install neovim vim emacs helix micro 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy neovim vim emacs helix micro 2> "/dev/null" || true
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install neovim vim helix micro
+	brew install --cask emacs 2> "/dev/null" || brew install emacs 2> "/dev/null" || true
+elif command -v pkgin > "/dev/null" 2>&1; then
+	for _opt in neovim vim emacs helix; do
+		${ELEVATE} pkgin -y install "${_opt}" 2> "/dev/null" || true
+	done
+elif command -v pkg_add > "/dev/null" 2>&1; then
+	for _opt in neovim vim emacs helix; do
+		${ELEVATE} pkg_add -I "${_opt}" 2> "/dev/null" || true
+	done
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id Neovim.Neovim --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 	winget.exe install --id Helix.Helix --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true

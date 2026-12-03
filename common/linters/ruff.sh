@@ -44,6 +44,14 @@ elif command -v pacman > "/dev/null" 2>&1; then
 	else
 		${ELEVATE} pacman -S --needed --noconfirm ruff
 	fi
+elif command -v brew > "/dev/null" 2>&1; then
+	brew install ruff
+elif command -v apk > "/dev/null" 2>&1; then
+	${ELEVATE} apk add --no-cache ruff 2> "/dev/null" || true
+elif command -v zypper > "/dev/null" 2>&1; then
+	${ELEVATE} zypper --non-interactive install python3-ruff 2> "/dev/null" || true
+elif command -v xbps-install > "/dev/null" 2>&1; then
+	${ELEVATE} xbps-install -Sy ruff 2> "/dev/null" || true
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id AstralSoftware.Ruff --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 elif command -v pipx > "/dev/null" 2>&1; then

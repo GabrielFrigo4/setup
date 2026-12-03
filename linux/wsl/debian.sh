@@ -35,6 +35,7 @@ ${ELEVATE} apt install --yes \
 	doas \
 	build-essential \
 	git \
+	got \
 	curl \
 	wget \
 	mandoc \

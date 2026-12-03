@@ -27,13 +27,13 @@ for _arg in "$@"; do
 		--dry-run) _dry_run=1 ;;
 		--profile=*) _profile="${_arg#*=}" ;;
 		--host=*) HOST_PROFILE="${_arg#*=}" ;;
-		base|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|virtualization|dev-host|workspace|host|server|doctor) _profile="${_arg}" ;;
+		base|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|workspace|host|server|doctor) _profile="${_arg}" ;;
 		audit) PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${HOME}/.cache/pycache}" PYTHONDONTWRITEBYTECODE=1 python3 "${_repo_root}/.scripts/audit/all.py"; exit 0 ;;
 		test) find "${_repo_root}" -name "*.sh" -not -path "*/.git/*" -exec sh -n {} +; _ui_ok "Todas as receitas POSIX estão válidas!"; exit 0 ;;
 		--help|-h|help)
 			_ui_banner "Universal Setup Orchestrator"
 			_ui_info "Uso: $0 [perfil] [--dry-run] [--profile=<perfil>] [--host=<nome>]"
-			_ui_info "Perfis: base, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, virtualization, dev-host, workspace, host, server, doctor, audit, test"
+			_ui_info "Perfis: base, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, openbsd-desktop, netbsd-desktop, macos-desktop, virtualization, dev-host, workspace, host, server, doctor, audit, test"
 			exit 0 ;;
 		*) _ui_err "Argumento desconhecido: ${_arg}"; exit 1 ;;
 	esac
@@ -49,7 +49,7 @@ _run_recipe() {
 }
 
 _ui_banner "Universal Setup Orchestrator"
-_ui_info "Sistema detectado: ${DETECTED_OS} (${DETECTED_DISTRO}) | Raiz: ${_repo_root}"
+_ui_info "Sistema detectado: ${DETECTED_OS} (${DETECTED_DISTRO} / ${DETECTED_DISTRO_FAMILY}) | Raiz: ${_repo_root}"
 [ "${_dry_run}" -eq 1 ] && _ui_warn "Modo DRY-RUN ativado (nenhuma receita será executada)."
 
 if [ -z "${_profile}" ]; then
@@ -57,9 +57,9 @@ if [ -z "${_profile}" ]; then
 	_ui_sub "1) base            (Clean Host portátil)"
 	_ui_sub "2) desktop         (Desktop completo: ${DETECTED_DISTRO})"
 	_ui_sub "3) virtualization  (Containers, Jails & Bhyve)"
-	_ui_sub "4) dev-host        (Editores, Python, Java 25, Docs, Shaders, AI & Linters — Opt-In)"
+	_ui_sub "4) dev-host        (Editores, Python, Java 25, Got, Docs, AI & Linters)"
 	_ui_sub "5) host            (Quirks de hardware em hosts/ — Opt-In)"
-	_ui_sub "6) server          (Servidor Headless / Ubuntu)"
+	_ui_sub "6) server          (Servidor Headless)"
 	_ui_sub "7) doctor          (Diagnóstico multiplataforma)"
 	_ui_sub "8) workspace       (Cria ~/Workspace e clona repositórios hub)"
 	_ui_sub "q) Sair"
@@ -78,31 +78,59 @@ fi
 case "${_profile}" in
 	base)
 		for _r in common/system/nopass.sh common/cli/core.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
-		if [ "${DETECTED_OS}" = "freebsd" ]; then
-			for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done
-		elif [ "${DETECTED_DISTRO}" = "fedora" ] || [ "${DETECTED_DISTRO}" = "arch" ] || [ "${DETECTED_DISTRO}" = "debian" ]; then
-			_run_recipe "${_repo_root}/linux/desktop/${DETECTED_DISTRO}/system/base.sh"
-		elif [ "${DETECTED_DISTRO}" = "msys2" ]; then
-			_run_recipe "${_repo_root}/windows/msys2/system.sh"; _run_recipe "${_repo_root}/windows/msys2/tools.sh"
-		elif [ "${DETECTED_OS}" = "linux" ]; then
-			_run_recipe "${_repo_root}/linux/common/system/console.sh"
-		fi ;;
+		case "${DETECTED_OS}" in
+			freebsd)
+				for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+			openbsd)
+				for _r in openbsd/common/system/doas.sh openbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+			netbsd)
+				for _r in netbsd/common/system/pkgin.sh netbsd/common/system/doas.sh netbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+			macos)
+				_run_recipe "${_repo_root}/macos/bootstrap-brew.sh" ;;
+			windows)
+				if [ "${DETECTED_DISTRO}" = "msys2" ]; then
+					_run_recipe "${_repo_root}/windows/msys2/system.sh"; _run_recipe "${_repo_root}/windows/msys2/tools.sh"
+				fi ;;
+			linux)
+				case "${DETECTED_DISTRO_FAMILY}" in
+					debian) _run_recipe "${_repo_root}/linux/desktop/debian/system/base.sh" ;;
+					arch)   _run_recipe "${_repo_root}/linux/desktop/arch/system/base.sh" ;;
+					redhat) _run_recipe "${_repo_root}/linux/desktop/fedora/system/base.sh" ;;
+					*)      _run_recipe "${_repo_root}/linux/common/system/console.sh" ;;
+				esac ;;
+		esac ;;
 	fedora-desktop)  _run_recipe "${_repo_root}/linux/desktop/fedora/all.sh" ;;
 	arch-desktop)    _run_recipe "${_repo_root}/linux/desktop/arch/all.sh" ;;
 	debian-desktop)  _run_recipe "${_repo_root}/linux/desktop/debian/all.sh" ;;
 	freebsd-desktop) _run_recipe "${_repo_root}/freebsd/desktop/all.sh" ;;
+	openbsd-desktop) _run_recipe "${_repo_root}/openbsd/desktop/all.sh" ;;
+	netbsd-desktop)  _run_recipe "${_repo_root}/netbsd/desktop/all.sh" ;;
+	macos-desktop)   _run_recipe "${_repo_root}/macos/all.sh" ;;
 	desktop)
-		if [ "${DETECTED_OS}" = "freebsd" ]; then _run_recipe "${_repo_root}/freebsd/desktop/all.sh"
-		elif [ -f "${_repo_root}/linux/desktop/${DETECTED_DISTRO}/all.sh" ]; then _run_recipe "${_repo_root}/linux/desktop/${DETECTED_DISTRO}/all.sh"
-		else _ui_warn "Distribuição '${DETECTED_DISTRO}' sem bundle 'all.sh'."; fi ;;
+		case "${DETECTED_OS}" in
+			freebsd) _run_recipe "${_repo_root}/freebsd/desktop/all.sh" ;;
+			openbsd) _run_recipe "${_repo_root}/openbsd/desktop/all.sh" ;;
+			netbsd)  _run_recipe "${_repo_root}/netbsd/desktop/all.sh" ;;
+			macos)   _run_recipe "${_repo_root}/macos/all.sh" ;;
+			linux)
+				case "${DETECTED_DISTRO_FAMILY}" in
+					debian) _run_recipe "${_repo_root}/linux/desktop/debian/all.sh" ;;
+					arch)   _run_recipe "${_repo_root}/linux/desktop/arch/all.sh" ;;
+					redhat) _run_recipe "${_repo_root}/linux/desktop/fedora/all.sh" ;;
+					*)      _ui_warn "Família Linux '${DETECTED_DISTRO_FAMILY}' sem bundle desktop; use --profile=base." ;;
+				esac ;;
+			*) _ui_warn "Sistema '${DETECTED_OS}' sem bundle desktop." ;;
+		esac ;;
 	virtualization)
 		if [ "${DETECTED_OS}" = "freebsd" ]; then
 			for _r in freebsd/container/jails.sh freebsd/container/bastille.sh freebsd/container/bhyve.sh freebsd/container/podman.sh; do _run_recipe "${_repo_root}/${_r}"; done
-		else
+		elif [ "${DETECTED_OS}" = "linux" ]; then
 			_run_recipe "${_repo_root}/linux/container/incus.sh"; _run_recipe "${_repo_root}/linux/container/podman.sh"
+		else
+			_ui_warn "Perfil virtualization não se aplica diretamente a '${DETECTED_OS}'."
 		fi ;;
 	dev-host)
-		for _r in common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
+		for _r in common/vcs/tools.sh common/vcs/got.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
 			_run_recipe "${_repo_root}/${_r}"
 		done ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
@@ -113,8 +141,14 @@ case "${_profile}" in
 		else _ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: $(ls "${_repo_root}/hosts/"*.sh 2> "/dev/null" | xargs -n1 basename 2> "/dev/null" || echo nenhum)"; fi ;;
 	server)
 		_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
-		if [ "${DETECTED_OS}" = "freebsd" ]; then _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh"
-		else [ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh" || true; _run_recipe "${_repo_root}/linux/common/security/firewall.sh"; fi ;;
+		case "${DETECTED_OS}" in
+			freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
+			openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
+			netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
+			linux)
+				[ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh" || true
+				_run_recipe "${_repo_root}/linux/common/security/firewall.sh" ;;
+		esac ;;
 	doctor) sh "${_repo_root}/.scripts/audit/doctor.sh" ;;
 	*) _ui_err "Perfil inválido: ${_profile}"; exit 1 ;;
 esac
