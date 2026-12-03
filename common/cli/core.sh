@@ -31,9 +31,9 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		ripgrep \
 		zoxide \
 		fastfetch
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes \
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes \
 		bat \
 		eza \
 		fd-find \

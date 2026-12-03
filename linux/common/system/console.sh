@@ -220,7 +220,7 @@ fi
 ### --------------------------------
 if ! command -v gpm > "/dev/null" 2>&1; then
 	command -v dnf > "/dev/null" 2>&1 && ${ELEVATE} dnf install --assumeyes gpm
-	command -v apt-get > "/dev/null" 2>&1 && ${ELEVATE} apt-get install --yes gpm 2> "/dev/null" || true
+	command -v apt > "/dev/null" 2>&1 && ${ELEVATE} apt install --yes gpm 2> "/dev/null" || true
 	command -v pacman > "/dev/null" 2>&1 && ${ELEVATE} pacman -S --needed --noconfirm gpm
 fi
 

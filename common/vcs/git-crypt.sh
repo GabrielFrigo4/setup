@@ -21,9 +21,9 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes git-crypt
 elif command -v pacman > "/dev/null" 2>&1; then
 	${ELEVATE} pacman -S --needed --noconfirm git-crypt
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq
-	${ELEVATE} apt-get install --yes git-crypt
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq
+	${ELEVATE} apt install --yes git-crypt
 elif command -v brew > "/dev/null" 2>&1; then
 	brew install git-crypt
 elif command -v scoop > "/dev/null" 2>&1; then

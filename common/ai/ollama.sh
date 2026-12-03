@@ -39,7 +39,7 @@ if command -v pkg > "/dev/null" 2>&1; then
 elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes ollama python3-ollama
 	command -v systemctl > "/dev/null" 2>&1 && ${ELEVATE} systemctl enable --now ollama 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
+elif command -v apt > "/dev/null" 2>&1; then
 	if ! command -v ollama > "/dev/null" 2>&1; then
 		curl -fsSL https://ollama.com/install.sh | sh
 	fi

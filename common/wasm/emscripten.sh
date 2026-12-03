@@ -19,9 +19,9 @@ if command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes devel/emscripten
 elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes emscripten 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes emscripten
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes emscripten
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		pacman --needed --noconfirm -S mingw-w64-ucrt-x86_64-emscripten

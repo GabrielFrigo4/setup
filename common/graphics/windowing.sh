@@ -32,16 +32,16 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		SDL3_ttf-devel \
 		SDL3_net-devel
 	${ELEVATE} dnf install --assumeyes SDL3_mixer-devel 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes \
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes \
 		libglfw3-dev \
 		libsdl3-dev \
 		libsdl3-image-dev \
 		libsdl3-net-dev \
 		libsdl3-ttf-dev \
 		libsdl3-mixer-dev
-	${ELEVATE} apt-get install --yes libsdl3-shadercross-dev 2> "/dev/null" || true
+	${ELEVATE} apt install --yes libsdl3-shadercross-dev 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		pacman --needed --noconfirm -S \

@@ -24,11 +24,11 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		vulkan-loader-devel vulkan-headers vulkan-tools glslang spirv-tools jq unzip curl tar
 	${ELEVATE} dnf copr enable --assumeyes rustyclanker/slang 2> "/dev/null" || true
 	${ELEVATE} dnf install --assumeyes shader-slang 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes \
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes \
 		libvulkan-dev vulkan-tools glslang-tools libshaderc-dev spirv-cross spirv-tools jq unzip curl tar
-	${ELEVATE} apt-get install --yes slang-compiler 2> "/dev/null" || true
+	${ELEVATE} apt install --yes slang-compiler 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		pacman --needed --noconfirm -S \

@@ -26,11 +26,11 @@ _install_resilient() {
 				done
 			fi
 			;;
-		apt-get)
-			${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-			if ! ${ELEVATE} apt-get install --yes "$@" 2> "/dev/null"; then
+		apt)
+			${ELEVATE} apt update -qq 2> "/dev/null" || true
+			if ! ${ELEVATE} apt install --yes "$@" 2> "/dev/null"; then
 				for _pkg in "$@"; do
-					${ELEVATE} apt-get install --yes "${_pkg}" 2> "/dev/null" || true
+					${ELEVATE} apt install --yes "${_pkg}" 2> "/dev/null" || true
 				done
 			fi
 			;;
@@ -79,8 +79,8 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	fi
 	_target_user="${DOAS_USER:-${SUDO_USER:-$(id -un)}}"
 	${ELEVATE} usermod -aG video,input "${_target_user}" 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
-	_install_resilient apt-get \
+elif command -v apt > "/dev/null" 2>&1; then
+	_install_resilient apt \
 		sway river labwc cage wayfire niri hikari weston \
 		seatd foot wlr-randr wofi fuzzel breeze-cursor-theme \
 		breeze-icon-theme adwaita-icon-theme

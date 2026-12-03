@@ -34,9 +34,9 @@ if command -v pkg > "/dev/null" 2>&1; then
 elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes wireshark wireshark-cli
 	getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1 || command -v apt > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes wireshark tshark 2> "/dev/null" || true
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes wireshark tshark 2> "/dev/null" || true
 	getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then

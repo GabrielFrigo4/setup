@@ -9,7 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/elevate.sh"
 
 _needs_lucid=0
-if command -v dnf > "/dev/null" 2>&1 || command -v apt-get > "/dev/null" 2>&1 || command -v pkg > "/dev/null" 2>&1; then
+if command -v dnf > "/dev/null" 2>&1 || command -v apt > "/dev/null" 2>&1 || command -v pkg > "/dev/null" 2>&1; then
 	if ! command -v emacs-lucid > "/dev/null" 2>&1; then
 		_needs_lucid=1
 	fi
@@ -39,15 +39,15 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		emacs-lucid \
 		helix \
 		micro 2> "/dev/null" || true
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes \
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes \
 		neovim \
 		vim \
 		emacs \
 		emacs-lucid \
 		micro 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes helix 2> "/dev/null" || true
+	${ELEVATE} apt install --yes helix 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		pacman --needed --noconfirm -S \

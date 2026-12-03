@@ -68,12 +68,12 @@ if command -v pkg > "/dev/null" 2>&1; then
 	else
 		${ELEVATE} pkg install --yes java/openjdk25 || ${ELEVATE} pkg install --yes java/openjdk25-headless
 	fi
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
 	if [ "${_headless}" = "1" ]; then
-		${ELEVATE} apt-get install --yes openjdk-25-jdk-headless
+		${ELEVATE} apt install --yes openjdk-25-jdk-headless
 	else
-		${ELEVATE} apt-get install --yes openjdk-25-jdk 2> "/dev/null" || ${ELEVATE} apt-get install --yes openjdk-25-jdk-headless
+		${ELEVATE} apt install --yes openjdk-25-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-25-jdk-headless
 	fi
 elif command -v dnf > "/dev/null" 2>&1; then
 	if [ "${_headless}" = "1" ]; then

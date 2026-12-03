@@ -46,7 +46,7 @@ _ui_ok "[Nome] configurado com sucesso!"
 ## 4. Preferência Absoluta por Flags Longas Autoexplicativas
 
 - Use sempre flags descritivas:
-    - `apt-get install --yes`
+    - `apt install --yes`
     - `dnf install --assumeyes`
     - `pkg install --yes`
     - `pacman -S --needed --noconfirm`

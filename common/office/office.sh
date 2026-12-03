@@ -31,9 +31,9 @@ if command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes editors/libreoffice textproc/hunspell textproc/en-hunspell portuguese/hunspell
 elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw libreoffice-math libreoffice-base libreoffice-gtk3 libreoffice-gtk4 hunspell hunspell-en hunspell-pt
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq
-	${ELEVATE} apt-get install --yes libreoffice libreoffice-gtk3 libreoffice-gtk4 hunspell hunspell-en-us hunspell-pt-br
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq
+	${ELEVATE} apt install --yes libreoffice libreoffice-gtk3 libreoffice-gtk4 hunspell hunspell-en-us hunspell-pt-br
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		_install_libreoffice_win

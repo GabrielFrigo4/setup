@@ -29,11 +29,11 @@ _install_resilient() {
 				done
 			fi
 			;;
-		apt-get)
-			${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-			if ! ${ELEVATE} apt-get install --yes "$@" 2> "/dev/null"; then
+		apt)
+			${ELEVATE} apt update -qq 2> "/dev/null" || true
+			if ! ${ELEVATE} apt install --yes "$@" 2> "/dev/null"; then
 				for _pkg in "$@"; do
-					${ELEVATE} apt-get install --yes "${_pkg}" 2> "/dev/null" || true
+					${ELEVATE} apt install --yes "${_pkg}" 2> "/dev/null" || true
 				done
 			fi
 			;;
@@ -97,15 +97,15 @@ elif command -v dnf > "/dev/null" 2>&1; then
 			_install_resilient dnf fvwm
 		fi
 	fi
-elif command -v apt-get > "/dev/null" 2>&1; then
-	_install_resilient apt-get \
+elif command -v apt > "/dev/null" 2>&1; then
+	_install_resilient apt \
 		xserver-xorg xinit xterm x11-xserver-utils xdotool wmctrl python3-xlib \
 		openbox cwm dwm fvwm3 fluxbox icewm jwm pekwm twm \
 		matchbox-window-manager picom xcompmgr xsettingsd rofi suckless-tools \
 		gnome-keyring libsecret-1-0 libsecret-tools \
 		adwaita-icon-theme breeze-icon-theme
 	if ! command -v fvwm3 > "/dev/null" 2>&1 && ! command -v fvwm > "/dev/null" 2>&1; then
-		_install_resilient apt-get fvwm
+		_install_resilient apt fvwm
 	fi
 elif command -v pacman > "/dev/null" 2>&1; then
 	_install_resilient pacman \

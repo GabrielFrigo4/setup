@@ -25,9 +25,9 @@ elif command -v dnf > "/dev/null" 2>&1; then
 			pip3 install --break-system-packages ruff 2> "/dev/null" || pip3 install ruff
 		fi
 	fi
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	if ! ${ELEVATE} apt-get install --yes ruff 2> "/dev/null"; then
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	if ! ${ELEVATE} apt install --yes ruff 2> "/dev/null"; then
 		if command -v pipx > "/dev/null" 2>&1; then
 			pipx install ruff
 		elif command -v pip3 > "/dev/null" 2>&1; then

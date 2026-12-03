@@ -33,10 +33,10 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	flatpak remote-add --if-not-exists flathub "https://dl.flathub.org/repo/flathub.flatpakrepo"
 	flatpak install --assumeyes flathub com.collaboraoffice.Office
 	_ui_ok "Collabora Office instalado via Flatpak/Flathub!"
-elif command -v apt-get > "/dev/null" 2>&1; then
+elif command -v apt > "/dev/null" 2>&1; then
 	if ! command -v flatpak > "/dev/null" 2>&1; then
-		${ELEVATE} apt-get update -qq
-		${ELEVATE} apt-get install --yes flatpak
+		${ELEVATE} apt update -qq
+		${ELEVATE} apt install --yes flatpak
 	fi
 	flatpak remote-add --if-not-exists flathub "https://dl.flathub.org/repo/flathub.flatpakrepo"
 	flatpak install --assumeyes flathub com.collaboraoffice.Office

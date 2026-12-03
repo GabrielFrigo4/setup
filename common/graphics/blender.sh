@@ -32,14 +32,14 @@ elif command -v dnf > "/dev/null" 2>&1; then
 		flatpak install --assumeyes flathub org.blender.Blender
 		_ui_ok "Blender instalado via Flatpak no Fedora/RHEL!"
 	fi
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	if ${ELEVATE} apt-get install --yes blender 2> "/dev/null"; then
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	if ${ELEVATE} apt install --yes blender 2> "/dev/null"; then
 		_ui_ok "Blender instalado com sucesso via APT!"
 	else
 		_ui_warn "Falha ao instalar pacote nativo via APT; tentando Flatpak..."
 		if ! command -v flatpak > "/dev/null" 2>&1; then
-			${ELEVATE} apt-get install --yes flatpak
+			${ELEVATE} apt install --yes flatpak
 		fi
 		flatpak remote-add --if-not-exists flathub "https://dl.flathub.org/repo/flathub.flatpakrepo" 2> "/dev/null" || true
 		flatpak install --assumeyes flathub org.blender.Blender

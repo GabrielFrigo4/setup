@@ -23,9 +23,9 @@ if ! command -v git > "/dev/null" 2>&1; then
 		${_elevate} pkg install --yes git
 	elif command -v dnf > "/dev/null" 2>&1; then
 		${_elevate} dnf install --assumeyes git
-	elif command -v apt-get > "/dev/null" 2>&1; then
-		${_elevate} apt-get update --quiet
-		${_elevate} apt-get install --yes git
+	elif command -v apt > "/dev/null" 2>&1; then
+		${_elevate} apt update --quiet
+		${_elevate} apt install --yes git
 	elif command -v pacman > "/dev/null" 2>&1; then
 		${_elevate} pacman -S --needed --noconfirm git
 	else

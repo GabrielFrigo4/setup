@@ -85,13 +85,13 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	for _opt in uv python3-textual python3-docx python3-ollama; do
 		${ELEVATE} dnf install --assumeyes "${_opt}" 2> "/dev/null" || true
 	done
-elif command -v apt-get > "/dev/null" 2>&1; then
-	${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-	${ELEVATE} apt-get install --yes \
+elif command -v apt > "/dev/null" 2>&1; then
+	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	${ELEVATE} apt install --yes \
 		python3 python3-pip python3-venv python3-pyqt6 python3-numpy \
 		python3-pil python3-opencv python3-rich python3-docx python3-tqdm
 	for _opt in python3-textual python3-ollama; do
-		${ELEVATE} apt-get install --yes "${_opt}" 2> "/dev/null" || true
+		${ELEVATE} apt install --yes "${_opt}" 2> "/dev/null" || true
 	done
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then

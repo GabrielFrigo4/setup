@@ -18,7 +18,7 @@ _pkg_update() {
 	case "${DETECTED_PKG_MGR:-unknown}" in
 		pkg)     ${ELEVATE:-} pkg update --quiet 2> "/dev/null" || ${ELEVATE:-} pkg update ;;
 		dnf)     ${ELEVATE:-} dnf makecache --assumeyes 2> "/dev/null" || true ;;
-		apt)     ${ELEVATE:-} apt-get update --quiet ;;
+		apt)     ${ELEVATE:-} apt update --quiet ;;
 		pacman)
 			if [ -n "${MSYSTEM:-}" ]; then
 				pacman -Sy --noconfirm
@@ -45,7 +45,7 @@ _pkg_install() {
 	case "${DETECTED_PKG_MGR:-unknown}" in
 		pkg)     ${ELEVATE:-} pkg install --yes "$@" ;;
 		dnf)     ${ELEVATE:-} dnf install --assumeyes "$@" ;;
-		apt)     ${ELEVATE:-} apt-get install --yes "$@" ;;
+		apt)     ${ELEVATE:-} apt install --yes "$@" ;;
 		pacman)
 			if [ -n "${MSYSTEM:-}" ]; then
 				pacman -S --needed --noconfirm "$@"
