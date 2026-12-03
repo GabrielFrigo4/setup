@@ -57,7 +57,7 @@ if [ -z "${_profile}" ]; then
 	_ui_sub "1) base            (Clean Host portátil)"
 	_ui_sub "2) desktop         (Desktop completo: ${DETECTED_DISTRO})"
 	_ui_sub "3) virtualization  (Containers, Jails & Bhyve)"
-	_ui_sub "4) dev-host        (Editores, Python, Docs, Shaders, AI & Linters — Opt-In)"
+	_ui_sub "4) dev-host        (Editores, Python, Java 25, Docs, Shaders, AI & Linters — Opt-In)"
 	_ui_sub "5) host            (Quirks de hardware em hosts/ — Opt-In)"
 	_ui_sub "6) server          (Servidor Headless / Ubuntu)"
 	_ui_sub "7) doctor          (Diagnóstico multiplataforma)"
@@ -102,7 +102,7 @@ case "${_profile}" in
 			_run_recipe "${_repo_root}/linux/container/incus.sh"; _run_recipe "${_repo_root}/linux/container/podman.sh"
 		fi ;;
 	dev-host)
-		for _r in common/editors/install.sh common/languages/python.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
+		for _r in common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
 			_run_recipe "${_repo_root}/${_r}"
 		done ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;

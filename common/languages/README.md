@@ -12,10 +12,11 @@ Esta pasta centraliza receitas de instalação e configuração de toolchains de
 
 ## 📂 Catálogo de Arquivos
 
-| Arquivo / Receita            | Descrição                                                                                 | Plataforma                    |
-| :--------------------------- | :---------------------------------------------------------------------------------------- | :---------------------------- |
-| [`rust-ewm.sh`](rust-ewm.sh) | Toolchain Rust (Cargo/Rustc) e bibliotecas DRM/Wayland para módulos nativos do EWM        | Linux / FreeBSD / Arch        |
-| [`python.sh`](python.sh)     | Stack Python (PyQt6, Rich, Textual, OpenCV, NumPy, Pillow, python-docx, tqdm, SDK Ollama) | Linux / FreeBSD / MSYS2 / Win |
+| Arquivo / Receita            | Descrição                                                                                                                          | Plataforma                        |
+| :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------- |
+| [`rust-ewm.sh`](rust-ewm.sh) | Toolchain Rust (Cargo/Rustc) e bibliotecas DRM/Wayland para módulos nativos do EWM                                                 | Linux / FreeBSD / Arch            |
+| [`python.sh`](python.sh)     | Stack Python (PyQt6, Rich, Textual, OpenCV, NumPy, Pillow, python-docx, tqdm, SDK Ollama)                                          | Linux / FreeBSD / MSYS2 / Win     |
+| [`java.sh`](java.sh)         | OpenJDK 25 multiplataforma (`pkg`, `apt`, `dnf`, `pacman`, `apk`, `zypper`, `xbps`, `brew`, `pkg_add`, `pkgin`, `winget`, `scoop`) | Linux / BSD / macOS / MSYS2 / Win |
 
 ---
 
@@ -24,4 +25,5 @@ Esta pasta centraliza receitas de instalação e configuração de toolchains de
 ```sh
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/languages/rust-ewm.sh"
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/languages/python.sh"
+sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/languages/java.sh"
 ```

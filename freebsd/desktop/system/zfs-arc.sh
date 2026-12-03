@@ -31,9 +31,9 @@ ARC_MAX_GB=$(( TOTAL_GB * 4 / 16 ))
 [ "${ARC_MAX_GB}" -lt 1 ] && ARC_MAX_GB=1
 [ "${ARC_MAX_GB}" -gt 4 ] && ARC_MAX_GB=4
 
-VM_MEM_GB=$(( TOTAL_GB * 1 / 16 ))
+VM_MEM_GB=$(( TOTAL_GB * 2 / 16 ))
 [ "${VM_MEM_GB}" -lt 1 ] && VM_MEM_GB=1
-[ "${VM_MEM_GB}" -gt 2 ] && VM_MEM_GB=2
+[ "${VM_MEM_GB}" -gt 4 ] && VM_MEM_GB=4
 
 HOST_MEM_GB=$(( TOTAL_GB - ARC_MAX_GB - VM_MEM_GB ))
 [ "${HOST_MEM_GB}" -lt 1 ] && HOST_MEM_GB=1

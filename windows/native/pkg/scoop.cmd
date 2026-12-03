@@ -17,7 +17,7 @@ for %%b in (nonportable extras main nerd-fonts java) do (
 scoop install grex pstools innounp winfetch winchecksec explorer-suite resource-hacker
 scoop install coreutils uutils-coreutils binutils
 scoop install stylua gopls nano sed emscripten
-scoop install openjdk oraclejre8 digital ghidra
+scoop install openjdk25 oraclejre8 digital ghidra
 scoop install fasm fasmg fasmarm
 
 echo [V] Scoop e pacotes portateis configurados com sucesso!

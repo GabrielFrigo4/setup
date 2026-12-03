@@ -21,6 +21,7 @@ _ui_step "Configurando ambiente guest para integração com FreeBSD..."
 ### --------------------------------
 ${ELEVATE} apt update
 ${ELEVATE} apt install --yes nfs-common curl sudo doas git-crypt
+JAVA_HEADLESS=1 sh "${_setup_root}/common/languages/java.sh"
 
 ### --------------------------------
 ### 2. ALINHAMENTO POSIX 1001

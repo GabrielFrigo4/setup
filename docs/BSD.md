@@ -31,7 +31,7 @@ Não instalamos dependências de desenvolvimento no host FreeBSD. Em vez disso:
 
 ### 3. Hypervisors (bhyve)
 
-Para executar código que exige um kernel Linux ou para virtualizar outras instâncias, tiramos proveito do **bhyve**, o hypervisor nativo do FreeBSD. Em conjunto com ZVOLs (discos virtuais baseados em ZFS), criamos máquinas virtuais de altíssima performance para complementar nosso ambiente _Clean Host_. O dimensionamento de memória segue a fórmula proporcional de 16 partes: 1/16 para a VM Bhyve (1 GB em host de 16 GB, piso 1 GB e teto 2 GB), 4/16 para o ZFS ARC (4 GB em host de 16 GB, piso 1 GB e teto 4 GB) e 11/16 livres para o Host e aceleração GPU DRM (11 GB). Veja a documentação de [Hypervisors](HYPERVISORS.md).
+Para executar código que exige um kernel Linux ou para virtualizar outras instâncias, tiramos proveito do **bhyve**, o hypervisor nativo do FreeBSD. Em conjunto com ZVOLs (discos virtuais baseados em ZFS), criamos máquinas virtuais de altíssima performance para complementar nosso ambiente _Clean Host_. O dimensionamento de memória segue a fórmula proporcional de 16 partes: 2/16 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB e teto 4 GB), 4/16 para o ZFS ARC (4 GB em host de 16 GB, piso 1 GB e teto 4 GB) e 10/16 livres para o Host e aceleração GPU DRM (10 GB). Veja a documentação de [Hypervisors](HYPERVISORS.md).
 
 ### 4. Perfis Unificados do Konsole (Linux & FreeBSD)
 
@@ -173,9 +173,9 @@ Para restabelecer estabilidade imediata e determinística em hardware Intel Alde
     ```
 
 5. **Proporção Canônica de Memória de 16 Partes (Host 16 GB):**
-    - **1/16 VM Bhyve / NetBSD:** 1 GB reservado para convidados virtuais sob demanda (piso 1 GB, teto 2 GB).
+    - **2/16 VM Bhyve / NetBSD:** 2 GB reservados para convidados virtuais sob demanda (piso 1 GB, teto 4 GB).
     - **4/16 ZFS ARC:** 4 GB fixados no ARC (`vfs.zfs.arc.max="4294967296"`), preservando memória contra saturação.
-    - **11/16 Host & DRM:** ~11 GB disponíveis exclusivamente para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.
+    - **10/16 Host & DRM:** ~10 GB disponíveis exclusivamente para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.
 
 6. **Runbook de Verificação e Auditoria Pós-Reboot:**
     ```sh

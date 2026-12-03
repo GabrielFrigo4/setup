@@ -183,9 +183,9 @@ VM_MEM_GB=1
 if [ "${RAW_BYTES}" -gt 0 ] 2> "/dev/null"; then
 	TOTAL_GB="$(echo "${RAW_BYTES}" | awk '{ printf "%.0f\n", $1 / 1073741824 }')"
 	[ "${TOTAL_GB}" -lt 1 ] && TOTAL_GB=1
-	VM_MEM_GB=$(( TOTAL_GB * 1 / 16 ))
+	VM_MEM_GB=$(( TOTAL_GB * 2 / 16 ))
 	[ "${VM_MEM_GB}" -lt 1 ] && VM_MEM_GB=1
-	[ "${VM_MEM_GB}" -gt 2 ] && VM_MEM_GB=2
+	[ "${VM_MEM_GB}" -gt 4 ] && VM_MEM_GB=4
 fi
 
 ### --------------------------------
