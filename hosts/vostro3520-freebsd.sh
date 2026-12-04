@@ -121,54 +121,76 @@ cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-auto-switch" > "/dev/null"
 		ifconfig "${_si}" inet6 -accept_rtadv ifdisabled > "/dev/null" 2>&1 || true
 		if [ "${_keep}" -eq 1 ]; then ifconfig "${_si}" up > "/dev/null" 2>&1 || true; else ifconfig "${_si}" down > "/dev/null" 2>&1 || true; fi
 	}
+	_wait_route() {
+		_w=0
+		while [ "${_w}" -lt 5 ]; do
+			route -n get -inet default 2> "/dev/null" | grep -Eq "interface:[[:space:]]+$1([[:space:]]|$)" && return 0
+			sleep 1; _w=$((_w + 1))
+		done
+		return 0
+	}
+	_activate_dhcp() {
+		resolvconf -f -d "$1" > "/dev/null" 2>&1 || true
+		resolvconf -f -d "$1:slaac" > "/dev/null" 2>&1 || true
+		ifconfig "$1" inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
+		service dhclient forcerestart "$1" > "/dev/null" 2>&1 || true
+		_wait_route "$1"
+		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" "$1" > "/dev/null" 2>&1 || true
+	}
 	_switch_wired() {
 		_stop_rtsold
 		_strip_iface wifibox0 0; _strip_iface wlan0 0; _strip_iface ue0 1
 		_flush_routes
-		ifconfig re0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
-		ifconfig re0 2> "/dev/null" | grep -q "inet " || service dhclient quietstart re0 > "/dev/null" 2>&1 || true
-		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" re0 > "/dev/null" 2>&1 || true
+		_activate_dhcp re0
 	}
 	_switch_wifi() {
-		[ "${1:-0}" -eq 1 ] && sleep 2
 		_wired_up && return 0
 		_wi="$(_wifi_if)" || return 0
 		_stop_rtsold
 		_strip_iface re0 1; _strip_iface ue0 1
+		if [ "${_wi}" = "wlan0" ]; then _strip_iface wifibox0 0; else _strip_iface wlan0 0; fi
 		_flush_routes
-		ifconfig "${_wi}" inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
 		if [ "${_wi}" = "wlan0" ]; then
+			resolvconf -f -d wlan0 > "/dev/null" 2>&1 || true
+			resolvconf -f -d wlan0:slaac > "/dev/null" 2>&1 || true
+			ifconfig wlan0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
 			if ! pgrep -f "wpa_supplicant.*wlan0" > "/dev/null" 2>&1; then
 				service wpa_supplicant onestart wlan0 > "/dev/null" 2>&1 || true
 			elif wpa_cli -i wlan0 status 2> "/dev/null" | grep -q "wpa_state=INTERFACE_DISABLED"; then
 				wpa_cli -i wlan0 reconnect > "/dev/null" 2>&1 || true
 			fi
+			_w=0
+			while [ "${_w}" -lt 8 ]; do
+				ifconfig wlan0 2> "/dev/null" | grep -q "status: associated" && break
+				sleep 1; _w=$((_w + 1))
+			done
 			if ifconfig wlan0 2> "/dev/null" | grep -q "status: associated"; then
-				ifconfig wlan0 2> "/dev/null" | grep -q "inet " || service dhclient quietstart wlan0 > "/dev/null" 2>&1 || true
+				service dhclient forcerestart wlan0 > "/dev/null" 2>&1 || true
+				_wait_route wlan0
+			else
+				service dhclient stop wlan0 > "/dev/null" 2>&1 || true
 			fi
+			/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" wlan0 > "/dev/null" 2>&1 || true
 		else
-			ifconfig "${_wi}" 2> "/dev/null" | grep -q "inet " || service dhclient quietstart "${_wi}" > "/dev/null" 2>&1 || true
+			_activate_dhcp "${_wi}"
 		fi
-		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" "${_wi}" > "/dev/null" 2>&1 || true
 	}
 	_switch_usb() {
 		ifconfig ue0 > "/dev/null" 2>&1 || return 0
 		_stop_rtsold
 		_strip_iface re0 1; _strip_iface wifibox0 0; _strip_iface wlan0 0
 		_flush_routes
-		ifconfig ue0 inet6 -ifdisabled accept_rtadv up > "/dev/null" 2>&1 || true
-		service dhclient forcerestart ue0 > "/dev/null" 2>&1 || true
-		/usr/sbin/rtsold -i -F -m -p "/var/run/rtsold.pid" ue0 > "/dev/null" 2>&1 || true
+		_activate_dhcp ue0
 	}
 	_auto_cascade() {
 		if _wired_up; then _switch_wired
-		elif _wifi_if > "/dev/null"; then _switch_wifi 0
+		elif _wifi_if > "/dev/null"; then _switch_wifi
 		elif ifconfig ue0 > "/dev/null" 2>&1; then _switch_usb
 		fi
 	}
 	case "${_act}" in
 		wired) _pin_active && exit 0; _switch_wired ;;
-		wifi) _pin_active && exit 0; _switch_wifi 1 ;;
+		wifi) _pin_active && exit 0; sleep 2; _wired_up && exit 0; _auto_cascade ;;
 		usb) _switch_usb ;;
 		usb-detach)
 			if [ -f "${_pin_file}" ]; then
