@@ -11,10 +11,11 @@ $MsysRoot     = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { "C:\msys64" }
 
 $RunEmacsExe    = Join-Path $MsysRoot "ucrt64\bin\runemacs.exe"
 $EmacsClientExe = Join-Path $MsysRoot "ucrt64\bin\emacsclientw.exe"
+$EmacsClientCli = Join-Path $MsysRoot "ucrt64\bin\emacsclient.exe"
 $InitDir        = Join-Path $UserHome ".emacs.d"
 $ServerFile     = Join-Path $InitDir "var\server\auth\server"
 
-if (-not (Test-Path -LiteralPath $RunEmacsExe) -or -not (Test-Path -LiteralPath $EmacsClientExe)) {
+if (-not (Test-Path -LiteralPath $RunEmacsExe) -or -not (Test-Path -LiteralPath $EmacsClientExe) -or -not (Test-Path -LiteralPath $EmacsClientCli)) {
 	Write-Warning "Emacs binaries not found under '$MsysRoot\ucrt64\bin'. Skipping Emacs native setup."
 	return
 }
@@ -39,8 +40,8 @@ $LauncherVbs  = Join-Path $EmacsDataDir "emacs-launch.vbs"
 
 $VbsBody = @"
 Option Explicit
-Dim shell, fso, runEmacs, emacsClient, initDir, serverFile, homeDir
-Dim cmdPing, cmdDaemon, cmdClient, i, argsStr, a
+Dim shell, fso, runEmacs, emacsClient, emacsClientCli, initDir, serverFile, homeDir
+Dim cmdPing, cmdDaemon, cmdClient, cmdFallback, i, argsStr, a, daemonReady
 
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
@@ -48,17 +49,32 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 homeDir = shell.ExpandEnvironmentStrings("%USERPROFILE%")
 runEmacs = "$RunEmacsExe"
 emacsClient = "$EmacsClientExe"
+emacsClientCli = "$EmacsClientCli"
 initDir = homeDir & "\.emacs.d"
 serverFile = initDir & "\var\server\auth\server"
 
-cmdPing = """" & emacsClient & """ --server-file """ & serverFile & """ --eval ""t"""
-If shell.Run(cmdPing, 0, True) <> 0 Then
+daemonReady = False
+cmdPing = """" & emacsClientCli & """ --server-file """ & serverFile & """ --eval ""t"""
+If fso.FileExists(serverFile) Then
+	If shell.Run(cmdPing, 0, True) = 0 Then
+		daemonReady = True
+	Else
+		On Error Resume Next
+		fso.DeleteFile serverFile, True
+		On Error GoTo 0
+	End If
+End If
+
+If Not daemonReady Then
 	cmdDaemon = """" & runEmacs & """ --no-site-file --fg-daemon --init-directory """ & initDir & """"
 	shell.Run cmdDaemon, 0, False
-	For i = 1 To 55
-		WScript.Sleep 150
+	For i = 1 To 80
+		WScript.Sleep 250
 		If fso.FileExists(serverFile) Then
-			If shell.Run(cmdPing, 0, True) = 0 Then Exit For
+			If shell.Run(cmdPing, 0, True) = 0 Then
+				daemonReady = True
+				Exit For
+			End If
 		End If
 	Next
 End If
@@ -68,8 +84,13 @@ For Each a In WScript.Arguments
 	argsStr = argsStr & " """ & a & """"
 Next
 
-cmdClient = """" & emacsClient & """ --no-wait --create-frame --server-file """ & serverFile & """" & argsStr
-shell.Run cmdClient, 0, False
+If daemonReady Then
+	cmdClient = """" & emacsClient & """ --no-wait --create-frame --server-file """ & serverFile & """" & argsStr
+	shell.Run cmdClient, 0, False
+Else
+	cmdFallback = """" & runEmacs & """ --no-site-file --init-directory """ & initDir & """" & argsStr
+	shell.Run cmdFallback, 1, False
+End If
 "@
 $VbsCrlf = ($VbsBody -replace "`r?`n", "`r`n")
 [System.IO.File]::WriteAllText($LauncherVbs, $VbsCrlf, [System.Text.UTF8Encoding]::new($false))
