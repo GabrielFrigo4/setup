@@ -1,0 +1,98 @@
+#!/usr/bin/env sh
+# ----------------------------------------------------------------
+# Backend: OpenBSD vmm / vmctl VM Lifecycle
+# ----------------------------------------------------------------
+set -eu
+
+_setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${_setup_root}/core/ui.sh"
+. "${_setup_root}/core/elevate.sh"
+. "${_setup_root}/core/detect.sh"
+. "${_setup_root}/common/vm/common.sh"
+
+_vm_require_bare_metal "vmm" || exit 1
+
+_action="${1:-}"
+_vm_name="${2:-}"
+[ "$#" -ge 2 ] && shift 2 || { _ui_err "Uso: backend-vmm.sh <create|destroy|ip> <nome> [args...]"; exit 1; }
+_vmm_dir="${VMM_DIR:-/var/vmm}"
+
+case "${_action}" in
+	create)
+		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
+		[ "$(uname -m 2> "/dev/null")" = "amd64" ] || { _ui_err "OpenBSD vmm(4) suporta somente amd64."; exit 1; }
+		command -v vmctl > "/dev/null" 2>&1 || { _ui_err "vmctl não encontrado."; exit 1; }
+		${ELEVATE} rcctl enable vmd > "/dev/null" 2>&1 || true
+		${ELEVATE} rcctl start vmd > "/dev/null" 2>&1 || true
+		${ELEVATE} mkdir -p "${_vmm_dir}/${_vm_name}"
+		_disk_img="${_vmm_dir}/${_vm_name}/disk.qcow2"
+		if [ "${_guest_id}" = "nb" ]; then
+			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}" 2> "/dev/null" || ${ELEVATE} dd if="${_img_path}" of="${_disk_img}" bs=1m
+		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+			command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg_add -I qemu
+			${ELEVATE} cp "${_img_path}" "${_disk_img}"
+			${ELEVATE} qemu-img resize "${_disk_img}" "${_disk}" > "/dev/null"
+			_tmp_dir="$(mktemp -d)"
+			_tmp_iso="${_tmp_dir}/cidata.iso"
+			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
+			${ELEVATE} mv -f "${_tmp_iso}" "${_vmm_dir}/${_vm_name}/cidata.iso"
+			rm -rf "${_tmp_dir}"
+		else
+			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}"
+		fi
+		[ -f "/etc/vm.conf" ] || ${ELEVATE} touch "/etc/vm.conf"
+		if ! grep -q "vm \"${_vm_name}\"" "/etc/vm.conf" 2> "/dev/null"; then
+			cat <<- EOF | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
+				vm "${_vm_name}" {
+					memory ${_ram}
+					disk "${_disk_img}"
+					local interface
+				}
+			EOF
+		fi
+		${ELEVATE} vmctl reload
+		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then
+			_pubkey="$(_vm_find_ssh_pubkey)"
+			_boot_flag=""
+			[ "${_guest_id}" = "ob" ] && _boot_flag="-B net -d ${_img_path}"
+			# shellcheck disable=SC2086
+			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
+				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" -- \
+				vmctl start -c ${_boot_flag} -m "${_ram}" -d "${_disk_img}" -L "${_vm_name}" || true
+		fi
+		${ELEVATE} vmctl start "${_vm_name}"
+		${ELEVATE} rm -f "${_vmm_dir}/${_vm_name}/cidata.iso" 2> "/dev/null" || true
+		_ui_ok "VM '${_vm_name}' provisionada no OpenBSD vmm!"
+		;;
+	destroy)
+		_force=0
+		[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && _force=1
+		if [ "${_force}" -eq 0 ]; then
+			printf "Remover VM vmm '%s'? [s/N]: " "${_vm_name}"
+			read -r _ans || _ans="n"
+			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		fi
+		${ELEVATE} vmctl stop -f "${_vm_name}" > "/dev/null" 2>&1 || true
+		if [ -f "/etc/vm.conf" ] && grep -q "vm \"${_vm_name}\"" "/etc/vm.conf" 2> "/dev/null"; then
+			_tmp_vmconf="$(mktemp -d)"
+			awk -v name="\"${_vm_name}\"" '
+				$1 == "vm" && $2 == name && $0 ~ /\{/ { skip=1; next }
+				skip && /\}/ { skip=0; next }
+				!skip { print }
+			' "/etc/vm.conf" >| "${_tmp_vmconf}/vm.conf"
+			${ELEVATE} cp "${_tmp_vmconf}/vm.conf" "/etc/vm.conf"
+			rm -rf "${_tmp_vmconf}"
+			${ELEVATE} vmctl reload > "/dev/null" 2>&1 || true
+		fi
+		${ELEVATE} rm -rf "${_vmm_dir}/${_vm_name}"
+		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
+		;;
+	ip)
+		_tty_dev="$(vmctl status 2> "/dev/null" | awk -v v="${_vm_name}" '$NF == v {print $(NF-2); exit}' || true)"
+		printf '%s\n' "${_tty_dev:-desconhecido}"
+		;;
+	*)
+		_ui_err "Ação desconhecida para backend-vmm.sh: ${_action}"
+		exit 1
+		;;
+esac

@@ -241,9 +241,12 @@ _detect_console_font() {
 	fi
 }
 
+_detect_core_dir="${_setup_root:-${_repo_root:-${SETUP_DIR:-.}}}/core"
+[ -f "${_detect_core_dir}/virt.sh" ] && . "${_detect_core_dir}/virt.sh"
 DETECTED_OS="$(_detect_os)"
 DETECTED_DISTRO="$(_detect_distro)"
 DETECTED_DISTRO_FAMILY="$(_detect_distro_family)"
 DETECTED_PKG_MGR="$(_detect_pkg_mgr)"
 DETECTED_CONSOLE_FONT="$(_detect_console_font)"
-export DETECTED_OS DETECTED_DISTRO DETECTED_DISTRO_FAMILY DETECTED_PKG_MGR DETECTED_CONSOLE_FONT
+DETECTED_VIRT_ENV="$(command -v _detect_virt_env > "/dev/null" 2>&1 && _detect_virt_env || echo "bare-metal")"
+export DETECTED_OS DETECTED_DISTRO DETECTED_DISTRO_FAMILY DETECTED_PKG_MGR DETECTED_CONSOLE_FONT DETECTED_VIRT_ENV

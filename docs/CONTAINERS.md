@@ -26,17 +26,17 @@ No nosso ecossistema, **o Podman é o padrão primário para containers OCI**, s
 
 Enquanto o Podman isola processos de aplicação única, os **Containers de Sistema** oferecem um sistema operacional completo rodando nativamente sobre o kernel do host:
 
-### 🐧 Linux: Incus (LXC)
+### 🐧 Linux: Incus (`lxc` / `container` / `cntr`)
 
 - **Tecnologia Base:** LXC (Namespaces do kernel, Cgroups v2).
-- **Gerenciador:** **[Incus](https://linuxcontainers.org/incus/)** (mantido pela comunidade oficial do Linux Containers).
-- **Experiência:** Provisiona instâncias completas de Debian, Arch Linux, Alpine ou Fedora em menos de 2 segundos. Ideal para instalar toolchains de desenvolvimento, testar ferramentas de automação como OpenTofu/Terraform e compilar código sem poluir o host.
+- **Gerenciador:** **[Incus](https://linuxcontainers.org/incus/)** (mantido pela comunidade oficial do Linux Containers), orquestrado pelos comandos `lxc` e `container`/`cntr` (permitido em Linux bare-metal e VMs Linux; bloqueado dentro de containers).
+- **Experiência:** Provisiona instâncias completas de Debian, Arch Linux, Alpine ou Fedora em menos de 2 segundos (`lxc create`).
 
-### 😈 FreeBSD: Bastille & Jails
+### 😈 FreeBSD: Bastille & Jails (`fbc` / `container` / `cntr`)
 
 - **Tecnologia Base:** FreeBSD Jails nativo.
-- **Gerenciador:** **[BastilleBSD](https://bastillebsd.org/)**.
-- **Experiência:** Isolamento de processos, redes e interfaces virtuais (VNET) com segurança lendária e consumo irrisório de memória.
+- **Gerenciador:** **[BastilleBSD](https://bastillebsd.org/)**, orquestrado pelos comandos `fbc` e `container`/`cntr` (exclusivo FreeBSD; bloqueado dentro de Jails).
+- **Experiência:** Isolamento de processos, redes e interfaces virtuais (VNET) com segurança lendária e consumo irrisório de memória (`fbc create`).
 
 ---
 

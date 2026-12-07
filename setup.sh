@@ -125,6 +125,7 @@ case "${_profile}" in
 		if [ "${DETECTED_OS}" = "freebsd" ]; then
 			for _r in freebsd/container/jails.sh freebsd/container/bastille.sh freebsd/container/bhyve.sh freebsd/container/podman.sh; do _run_recipe "${_repo_root}/${_r}"; done
 		elif [ "${DETECTED_OS}" = "linux" ]; then
+			[ "${DETECTED_DISTRO_FAMILY}" = "arch" ] && _run_recipe "${_repo_root}/linux/desktop/arch/virtualization/qemu.sh"
 			_run_recipe "${_repo_root}/linux/container/incus.sh"; _run_recipe "${_repo_root}/linux/container/podman.sh"
 		else
 			_ui_warn "Perfil virtualization não se aplica diretamente a '${DETECTED_OS}'."

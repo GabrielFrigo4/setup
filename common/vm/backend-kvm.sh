@@ -1,0 +1,104 @@
+#!/usr/bin/env sh
+# ----------------------------------------------------------------
+# Backend: Linux KVM / Libvirt Zero-Touch Lifecycle
+# ----------------------------------------------------------------
+set -eu
+
+_setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${_setup_root}/core/ui.sh"
+. "${_setup_root}/core/elevate.sh"
+. "${_setup_root}/core/detect.sh"
+. "${_setup_root}/common/vm/common.sh"
+
+_vm_require_bare_metal "kvm" || exit 1
+
+_action="${1:-}"
+_vm_name="${2:-}"
+[ "$#" -ge 2 ] && shift 2 || { _ui_err "Uso: backend-kvm.sh <create|destroy> <nome> [args...]"; exit 1; }
+_uri="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
+_pool_dir="${KVM_POOL_DIR:-/var/lib/libvirt/images}"
+
+_virsh() {
+	if virsh -c "${_uri}" list > "/dev/null" 2>&1; then virsh -c "${_uri}" "$@"; else ${ELEVATE} virsh -c "${_uri}" "$@"; fi
+}
+
+case "${_action}" in
+	create)
+		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
+		_ram_mb="$(echo "${_ram}" | awk '/[gG]$/{printf "%d", $1*1024; exit} /[mM]$/{printf "%d", $1; exit} {print 2048}')"
+		command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; exit 1; }
+		if _virsh dominfo "${_vm_name}" > "/dev/null" 2>&1; then
+			_ui_err "VM '${_vm_name}' já existe no libvirt. Use destroy antes."
+			exit 1
+		fi
+
+		_disk_qcow="${_pool_dir}/${_vm_name}.qcow2"
+		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no KVM..."
+		${ELEVATE} mkdir -p "${_pool_dir}"
+
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+			${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
+			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_ci_iso="${_pool_dir}/${_vm_name}-cidata.iso"
+			_tmp_dir="$(mktemp -d)"
+			_tmp_iso="${_tmp_dir}/cidata.iso"
+			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
+			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
+			rm -rf "${_tmp_dir}"
+			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
+				--disk "path=${_ci_iso},device=cdrom" \
+				--network network=default,model=virtio \
+				--os-variant generic --graphics none --console pty,target_type=serial \
+				--import --noautoconsole
+			_w=0
+			while [ "${_w}" -lt 45 ]; do
+				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_k_ip}" true > "/dev/null" 2>&1; then
+					break
+				fi
+				sleep 2; _w=$((_w + 1))
+			done
+			_virsh change-media "${_vm_name}" sda --eject --config > "/dev/null" 2>&1 || true
+			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
+		else
+			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_extra_disk=""
+			[ "${_guest_id}" = "ob" ] && _extra_disk="--disk path=${_img_path},format=raw,bus=virtio"
+			[ "${_guest_id}" = "nb" ] && ${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}" && ${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			# shellcheck disable=SC2086
+			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" ${_extra_disk} \
+				--network network=default,model=virtio \
+				--os-variant generic --graphics none --console pty,target_type=serial \
+				--import --noautoconsole
+			_pubkey="$(_vm_find_ssh_pubkey)"
+			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
+				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" -- \
+				virsh -c "${_uri}" console "${_vm_name}" || true
+			_virsh start "${_vm_name}" > "/dev/null" 2>&1 || true
+		fi
+		_ui_ok "VM '${_vm_name}' provisionada no KVM!"
+		;;
+	destroy)
+		_force=0
+		[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && _force=1
+		if [ "${_force}" -eq 0 ]; then
+			printf "Remover VM KVM '%s' e discos? [s/N]: " "${_vm_name}"
+			read -r _ans || _ans="n"
+			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		fi
+		_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+		_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true
+		_virsh undefine "${_vm_name}" --nvram --snapshots-metadata --remove-all-storage 2> "/dev/null" || _virsh undefine "${_vm_name}" --remove-all-storage > "/dev/null" 2>&1 || _virsh undefine "${_vm_name}" > "/dev/null" 2>&1 || true
+		${ELEVATE} rm -f "${_pool_dir}/${_vm_name}-cidata.iso" "${_pool_dir}/${_vm_name}.qcow2" 2> "/dev/null" || true
+		[ -n "${_k_ip}" ] && _vm_clean_known_hosts "${_k_ip}"
+		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
+		;;
+	*)
+		_ui_err "Ação desconhecida para backend-kvm.sh: ${_action}"
+		exit 1
+		;;
+esac

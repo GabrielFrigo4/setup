@@ -1,0 +1,89 @@
+﻿# ----------------------------------------------------------------
+# Backend: Windows Hyper-V VM Lifecycle
+# ----------------------------------------------------------------
+param(
+	[Parameter(Mandatory=$true)][string]$Action,
+	[Parameter(Mandatory=$true)][string]$VmName,
+	[string]$GuestId = "lx",
+	[string]$ImagePath = "",
+	[string]$IsoPath = "",
+	[string]$Memory = "2GB",
+	[int]$Cpus = 2,
+	[string]$DiskSize = "20GB"
+)
+
+function _Parse-ByteSize([string]$val) {
+	if ($val -match '^(\d+)[gG][bB]?$') { return ([int64]$Matches[1] * 1GB) }
+	if ($val -match '^(\d+)[mM][bB]?$') { return ([int64]$Matches[1] * 1MB) }
+	return 2GB
+}
+
+if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) {
+	Write-Error "Módulo Hyper-V indisponível. Execute Setup\windows\native\hyper-v.cmd como Administrador."
+	exit 1
+}
+
+$vmDir = Join-Path (Join-Path $env:ProgramData "UniversalVMs") $VmName
+$vhdxPath = Join-Path $vmDir "$VmName.vhdx"
+
+switch ($Action) {
+	"create" {
+		if (Get-VM -Name $VmName -ErrorAction SilentlyContinue) {
+			Write-Error "VM '$VmName' já existe no Hyper-V."
+			exit 1
+		}
+		New-Item -ItemType Directory -Path $vmDir -Force | Out-Null
+		if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
+			& qemu-img convert -f qcow2 -O vhdx $ImagePath $vhdxPath
+		} elseif ($ImagePath -match '\.vhdx?$') {
+			Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
+		} else {
+			Write-Error "Instale qemu-img para converter '$ImagePath' para VHDX."
+			exit 1
+		}
+		$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
+		$memBytes = _Parse-ByteSize $Memory
+		New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
+		Set-VMProcessor -VMName $VmName -Count $Cpus
+		if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
+		if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
+			Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+		}
+		Start-VM -Name $VmName | Out-Null
+		for ($i = 0; $i -lt 30; $i++) {
+			$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+			if ($ips) { break }
+			Start-Sleep -Seconds 2
+		}
+		Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -ErrorAction SilentlyContinue
+		Write-Output "VM '$VmName' iniciada no Hyper-V."
+	}
+	"start"   { Start-VM -Name $VmName }
+	"ensure"  {
+		$vm = Get-VM -Name $VmName -ErrorAction Stop
+		if ($vm.State -ne "Running") { Start-VM -Name $VmName | Out-Null }
+	}
+	"stop"    { Stop-VM -Name $VmName -Force }
+	"restart" { Restart-VM -Name $VmName -Force }
+	"status"  { Get-VM -Name $VmName -ErrorAction SilentlyContinue | Format-Table Name, State, CPUUsage, MemoryAssigned, Uptime -AutoSize }
+	"console" { Start-Process "vmconnect.exe" -ArgumentList @("localhost", $VmName) }
+	"ip" {
+		$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+		if ($ips) { $ips | Select-Object -First 1 }
+	}
+	"snapshot" {
+		$snap = if ($args -and $args.Count -gt 0) { $args[0] } else { "snap-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
+		Checkpoint-VM -Name $VmName -SnapshotName $snap
+	}
+	"destroy" {
+		Stop-VM -Name $VmName -TurnOff -Force -ErrorAction SilentlyContinue
+		Get-VMSnapshot -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMSnapshot -ErrorAction SilentlyContinue
+		Remove-VM -Name $VmName -Force -ErrorAction SilentlyContinue
+		if (Test-Path -LiteralPath $vmDir) { Remove-Item -LiteralPath $vmDir -Recurse -Force -ErrorAction SilentlyContinue }
+		Write-Output "VM '$VmName' removida sem vestígios."
+	}
+	default {
+		Write-Error "Ação Hyper-V desconhecida: $Action"
+		exit 1
+	}
+}

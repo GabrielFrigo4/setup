@@ -45,7 +45,7 @@ _wb_patch() {
 
 [ -n "${PASSTHRU_PCI}" ] && _wb_patch "${_wb_dir}/bhyve.conf" "s#^passthru=.*#passthru=${PASSTHRU_PCI}#" "0644"
 _wb_patch "${_wb_dir}/appliance/interfaces.conf" 's#(^[[:space:]]*address[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)#\1'"${SUBNET_PREFIX}"'.\3#' "0640"
-_wb_patch "${_wb_dir}/appliance/udhcpd.conf" 's#(^[[:space:]]*(start|end|opt[[:space:]]+router)[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)#\1'"${SUBNET_PREFIX}"'.\4#' "0640"
+_wb_patch "${_wb_dir}/appliance/udhcpd.conf" 's|(^[[:space:]]*(start|end|opt[[:space:]]+router)[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)|\1'"${SUBNET_PREFIX}"'.\4|; s|^[[:space:]]*opt[[:space:]]+dns[[:space:]].*|opt dns 1.1.1.1 9.9.9.9 %%DNS%%|; s|^[[:space:]]*opt[[:space:]]+domain[[:space:]]+%%DOMAIN%%|#opt domain %%DOMAIN%%|; s|^[[:space:]]*opt[[:space:]]+lease[[:space:]].*|opt lease 600|' "0640"
 _wb_patch "${_wb_dir}/appliance/uds_passthru.conf" 's#(^network=)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)#\1'"${SUBNET_PREFIX}"'.\3#' "0640"
 
 _wb_wpa="${_wb_dir}/wpa_supplicant/wpa_supplicant.conf"
@@ -71,7 +71,9 @@ _sysrc_add_tok() {
 _sysrc_add_tok kld_list vmm
 _sysrc_add_tok kld_list nmdm
 [ -n "${BLOCK_MOD}" ] && _sysrc_add_tok devmatch_blocklist "${BLOCK_MOD}"
-${ELEVATE} sysrc wifibox_enable="YES" devmatch_enable="YES" ifconfig_wifibox0="DHCP" \
+_wb_if_mode="DHCP"
+[ "$(sysrc -qn net_isolation_enable 2> "/dev/null" || true)" = "YES" ] && _wb_if_mode="up"
+${ELEVATE} sysrc wifibox_enable="YES" devmatch_enable="YES" ifconfig_wifibox0="${_wb_if_mode}" \
 	ifconfig_wifibox0_ipv6="inet6 auto_linklocal" background_dhclient="YES" > "/dev/null" 2>&1
 
 _ui_ok "Wifibox configurado (${PASSTHRU_PCI:-sem-pci}, ${SUBNET_PREFIX}.0/24)!"

@@ -20,8 +20,8 @@ Nenhuma receita de `hosts/` é executada automaticamente pelo perfil `base` ou `
 
 ### 🎯 Decisões Arquiteturais Intencionais (Dell Vostro 3520)
 
-- **Backend Wi-Fi `VOSTRO_WIFI_BACKEND=wifibox` por padrão (`10.254.0.0/24`):** Contorna deadlock de kernel do driver nativo `if_rtw88` (`RTL8821CE`) no FreeBSD 15.1-p7 usando passthrough PCI `3/0/0`, mantendo os firmwares e `/etc/wpa_supplicant.conf` preservados para retorno **O(1)** via `VOSTRO_WIFI_BACKEND=native`. A sub-rede interna do Wifibox foi isolada para `10.254.0.0/24` para evitar colisão com redes locais `10.0.0.0/24`.
-- **Failover `devd` + `net-auto-switch` em vez de `lagg0`:** A cascata `re0 > wlan0 > wifibox0 > ue0` com pin manual (`/var/run/net-switch.pin`, liberado no `ue* DETACH` ou via `use-auto`/`use-re`) substitui `lagg(4)` por incompatibilidade de spoofing MAC no `LinuxKPI`/`rtw88` e para garantir isolamento limpo de rotas IPv4/IPv6 e DNS.
+- **Backend Wi-Fi `VOSTRO_WIFI_BACKEND=wifibox` por padrão (`10.254.0.0/24`):** Contorna deadlock de kernel do driver nativo `if_rtw88` (`RTL8821CE`) no FreeBSD 15.1-p7 usando passthrough PCI `3/0/0`, mantendo os firmwares e `/etc/wpa_supplicant.conf` preservados para retorno **O(1)** via `VOSTRO_WIFI_BACKEND=native`. A sub-rede interna do Wifibox foi isolada para `10.254.0.0/24` para evitar colisão com redes locais `10.0.0.0/24`, com `udhcpd.conf` usando DNS públicos (`1.1.1.1 9.9.9.9 %%DNS%%`) e lease curto (`600s`).
+- **Failover `devd` + `net-auto-switch` + `net-watchdog` em vez de `lagg0`:** Delegado à receita [`../freebsd/desktop/network/net-isolation.sh`](../freebsd/desktop/network/net-isolation.sh), mantendo a cascata `re0 > wlan0 > wifibox0 > ue0` com pin manual (`/var/run/net-switch.pin`), `ifconfig_re0="up"` e `ifconfig_wifibox0="up"` (evitando corrida do `/etc/devd/dhclient.conf`), debounce de `2s` com rollback automático para Wi-Fi caso `re0` não receba IPv4/rota em `10s`, e watchdog (`net_watchdog`) com auto-cura em 2 estágios (`wpa_cli reassociate` e `service wifibox restart`).
 
 ---
 

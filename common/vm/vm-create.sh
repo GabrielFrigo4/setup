@@ -1,0 +1,135 @@
+#!/usr/bin/env sh
+# ----------------------------------------------------------------
+# Entrypoint: Unified Zero-Touch VM Provisioner
+# ----------------------------------------------------------------
+set -eu
+
+_setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
+. "${_setup_root}/core/ui.sh"
+. "${_setup_root}/core/detect.sh"
+. "${_setup_root}/common/vm/common.sh"
+
+_guest_id="${1:-}"
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb> [--name N] [--ram 2G] [--cpus 2] [--disk 20G] [--ip IP] [--nfs] [--no-nfs] [--vault] [--keep-image] [--no-bootstrap] [--dry-run]"; exit 1; }
+
+_vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
+
+_vm_name=""
+case "${_guest_id}" in
+	lx) _vm_name="${LINUX_VM_NAME:-debian}" ;;
+	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
+	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
+	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob ou nb."; exit 1 ;;
+esac
+
+_vm_user="$(_vm_default_user "${_guest_id}")"
+_vm_ip="$(_vm_default_ip "${_guest_id}")"
+_ram="${VM_RAM:-2G}"
+_cpus="${VM_CPUS:-2}"
+_disk="${VM_DISK:-20G}"
+_no_bootstrap=0
+_keep_image=0
+_dry_run=0
+_boot_flags=""
+
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--name)         [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; shift 2 ;;
+		--ram)          [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
+		--cpus)         [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
+		--disk)         [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
+		--user)         [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
+		--ip)           [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; shift 2 ;;
+		--nfs)          _boot_flags="${_boot_flags} --nfs"; shift ;;
+		--no-nfs)       _boot_flags="${_boot_flags} --no-nfs"; shift ;;
+		--vault)        _boot_flags="${_boot_flags} --vault"; shift ;;
+		--keep-image)   _keep_image=1; shift ;;
+		--no-bootstrap) _no_bootstrap=1; shift ;;
+		-n|--dry-run)   _dry_run=1; shift ;;
+		-h|--help)
+			cat <<- 'EOF'
+				Uso: vm-create.sh <lx|fb|ob|nb> [opções]
+				  --name NOME       Nome da VM
+				  --ram 2G          Memória RAM alocada
+				  --cpus 2          Número de vCPUs
+				  --disk 20G        Tamanho do disco
+				  --ip IP           IP estático (Bhyve)
+				  --nfs / --no-nfs  Força/desabilita espelhamento NFS (Debian Bhyve)
+				  --vault           Clona Vault privado via ssh -A no bootstrap
+				  --keep-image      Preserva imagem base em cache após criação
+				  --no-bootstrap    Cria VM sem instalar Environment
+				  -n, --dry-run     Valida URL de imagem e parâmetros sem criar VM
+			EOF
+			exit 0
+			;;
+		*) _ui_err "Opção desconhecida: $1"; exit 1 ;;
+	esac
+done
+
+_img_fmt="qcow2"
+[ "${DETECTED_OS}" = "freebsd" ] && _img_fmt="raw"
+
+if [ "${_dry_run}" -eq 1 ]; then
+	sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" --dry-run "${_guest_id}"
+	_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS})."
+	exit 0
+fi
+
+_img_path="$(sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" "${_guest_id}")"
+_cleanup_vm_cache() {
+	if [ "${_keep_image}" -eq 0 ] && [ -n "${_img_path:-}" ] && [ -f "${_img_path}" ]; then
+		rm -f "${_img_path}" 2> "/dev/null" || true
+		_cache_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/vm-images"
+		[ -d "${_cache_dir}" ] && rmdir "${_cache_dir}" 2> "/dev/null" || true
+	fi
+}
+trap '_cleanup_vm_cache' EXIT INT TERM
+
+_ssh_port=22
+
+case "${DETECTED_OS}" in
+	freebsd)
+		sh "${_setup_root}/common/vm/backend-bhyve.sh" create "${_vm_name}" \
+			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
+		;;
+	linux)
+		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" \
+			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
+		_vm_ip="$(virsh -c "${LIBVIRT_DEFAULT_URI:-qemu:///system}" domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
+		;;
+	macos|netbsd)
+		sh "${_setup_root}/common/vm/backend-qemu.sh" create "${_vm_name}" \
+			"${_guest_id}" "${_img_path}" "${_vm_user}" "127.0.0.1" "${_ram}" "${_cpus}" "${_disk}"
+		_vm_ip="127.0.0.1"
+		_ssh_port="$(sh "${_setup_root}/common/vm/backend-qemu.sh" port "${_vm_name}" "${_guest_id}")"
+		;;
+	openbsd)
+		sh "${_setup_root}/common/vm/backend-vmm.sh" create "${_vm_name}" \
+			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
+		;;
+	windows)
+		_tmp_dir="$(mktemp -d)"
+		_ci_iso="${_tmp_dir}/cidata.iso"
+		[ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] && _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}" || _ci_iso=""
+		_ps_exe="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps_exe="powershell.exe"
+		_win_ps="$(cygpath -w "${_setup_root}/common/vm/backend-hyperv.ps1" 2> "/dev/null" || echo "${_setup_root}/common/vm/backend-hyperv.ps1")"
+		"${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" create "${_vm_name}" \
+			-GuestId "${_guest_id}" -ImagePath "${_img_path}" -IsoPath "${_ci_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"
+		rm -rf "${_tmp_dir}"
+		_vm_ip="$("${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" ip "${_vm_name}" | tr -d '\r' | head -n 1 || true)"
+		;;
+	*)
+		_ui_err "Criação automática de VM não suportada em '${DETECTED_OS}'."
+		exit 1
+		;;
+esac
+
+if [ "${_no_bootstrap}" -eq 0 ] && [ -n "${_vm_ip}" ]; then
+	# shellcheck disable=SC2086
+	sh "${_setup_root}/common/vm/bootstrap.sh" "${_guest_id}" "${_vm_user}" "${_vm_ip}" --port "${_ssh_port}" ${_boot_flags}
+fi
+
+_cleanup_vm_cache
+trap - EXIT INT TERM
+_ui_ok "VM '${_vm_name}' (${_guest_id}) pronta para uso!"

@@ -26,20 +26,26 @@ Em vez de usar arquivos de imagem soltos (`.qcow2`, `.vmdk`, `.raw`), todas as n
 
 ---
 
-## 🛠️ Tecnologias por Plataforma
+## 🛠️ Tecnologias por Plataforma (Matriz 6 SOs & Anti-Nesting)
+
+Todas as plataformas bare-metal compartilham os comandos unificados `lx` (Linux), `fb` (FreeBSD), `ob` (OpenBSD) e `nb` (NetBSD), com provisionamento zero-touch via [`common/vm/vm-create.sh`](../common/vm/vm-create.sh). Por invariante estrita de arquitetura, **VMs, WSL e Containers são bloqueados de gerenciar VMs** (validação `_detect_virt_env` == `bare-metal`).
 
 ### 1. 😈 FreeBSD: bhyve
 
 - **O que é:** Hypervisor _Type-2_ nativo construído dentro do kernel do FreeBSD, ultraleve e sem bloatware.
-- **Uso Principal:** Provisionar a VM Linux de apoio para rodar Incus e OpenTofu, além de hospedar o guest Alpine do Wifibox (quando necessário).
-- **Gerenciamento de Recursos & Autostart Desativado (`vm_list=""`):** A alocação de memória segue a regra estrita de 16 partes: 2/16 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB e teto 4 GB), 4/16 para o ZFS ARC (4 GB, piso 1 GB e teto 4 GB) e 10/16 (10 GB) livres para o host e buffers gráficos GPU DRM. O autostart no boot é explicitamente desabilitado no `/etc/rc.conf` via `vm_list=""`, economizando 2 GB de memória RAM física cabeada (_wired_) durante a inicialização do host FreeBSD. A VM Linux (`lx`/`debian`) é iniciada sob demanda pelas rotinas do subsistema `Shell` (`lx` e `agy-bhyve`/`agy-lx` via `SHELL_RUNTIME=vm`).
+- **Uso Principal:** Provisionar as VMs `lx` (`192.168.8.2`), `fb` (`192.168.8.3`), `ob` (`192.168.8.4`) e `nb` (`192.168.8.5`), além de hospedar o guest Alpine do Wifibox.
+- **Gerenciamento de Recursos & Autostart Desativado (`vm_list=""`):** A alocação de memória segue a regra estrita de 16 partes: 2/16 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB e teto 4 GB), 4/16 para o ZFS ARC (4 GB, piso 1 GB e teto 4 GB) e 10/16 (10 GB) livres para o host e buffers gráficos GPU DRM. O autostart no boot é explicitamente desabilitado no `/etc/rc.conf` via `vm_list=""`, economizando 2 GB de memória RAM física cabeada (_wired_) durante a inicialização do host FreeBSD.
 
-### 2. 🐧 Linux: KVM & Incus VMs
+### 2. 🐧 Linux: KVM / Libvirt
 
 - **O que é:** Virtualização _Type-1_ acelerada por hardware integrada ao kernel Linux.
-- **Uso Principal:** Gerenciado de forma unificada via **Incus** (`incus launch ... --vm`), permitindo criar VMs FreeBSD e Linux sob a mesma interface e sintaxe que já usamos para containers.
+- **Uso Principal:** Provisionar `lx`, `fb`, `ob` e `nb` via `virt-install` e `virsh`, mantendo `lxc` dedicado ao Incus para containers.
 
-### 3. 🪟 Windows: Hyper-V & WSL2
+### 3. 🪟 Windows: Hyper-V
 
-- **WSL2:** Roda sobre uma VM leve no Hyper-V para prover ambiente Linux nativo.
-- **Hyper-V:** Para virtualizar instâncias de teste e experimentação de binários.
+- **Hyper-V:** Orquestrado via `Setup/common/vm/backend-hyperv.ps1` (Gen2 sem Secure Boot para `lx`/`fb`; Gen1 para `ob`/`nb`), exposto em PowerShell, NuShell, CMD e MSYS2.
+
+### 4. 🍎 macOS (`hvf`) & 🚩 NetBSD (`nvmm`) & 🐡 OpenBSD (`vmm`)
+
+- **macOS & NetBSD:** Gerenciados por [`common/vm/backend-qemu.sh`](../common/vm/backend-qemu.sh) com aceleração nativa `-accel hvf` / `-accel nvmm` e encaminhamento SSH local determinístico (`127.0.0.1:2222-2225`).
+- **OpenBSD:** Gerenciado via `vmm(4)` / `vmctl` (`amd64`, console serial `com0`).

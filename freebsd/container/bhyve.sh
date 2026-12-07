@@ -203,6 +203,19 @@ cat <<- EOF | ${ELEVATE} tee "/${ZFS_POOL}/vm/.templates/debian.conf" > "/dev/nu
 	utctime="yes"
 EOF
 
+for _bt in freebsd openbsd netbsd; do
+	cat <<- EOF | ${ELEVATE} tee "/${ZFS_POOL}/vm/.templates/${_bt}.conf" > "/dev/null"
+		loader="uefi"
+		cpu=2
+		memory=${VM_MEM_GB}G
+		network0_type="virtio-net"
+		network0_switch="public"
+		disk0_type="virtio-blk"
+		disk0_name="disk0.img"
+		utctime="yes"
+	EOF
+done
+
 if [ -f "/${ZFS_POOL}/vm/debian/debian.conf" ]; then
 	${ELEVATE} sed -i '' "s/^memory=.*/memory=${VM_MEM_GB}G/" "/${ZFS_POOL}/vm/debian/debian.conf" 2> "/dev/null" || \
 		${ELEVATE} sed -i "s/^memory=.*/memory=${VM_MEM_GB}G/" "/${ZFS_POOL}/vm/debian/debian.conf" 2> "/dev/null" || true
