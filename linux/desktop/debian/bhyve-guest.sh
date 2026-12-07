@@ -20,7 +20,7 @@ _ui_step "Configurando ambiente guest para integração com FreeBSD..."
 ### 1. PACOTES BASICOS DO GUEST
 ### --------------------------------
 ${ELEVATE} apt update
-${ELEVATE} apt install --yes nfs-common curl sudo doas git-crypt
+${ELEVATE} apt install --yes nfs-common curl git zsh sudo doas git-crypt
 JAVA_HEADLESS=1 sh "${_setup_root}/common/languages/java.sh"
 
 ### --------------------------------
@@ -69,5 +69,9 @@ elif [ -f "/tmp/agy" ]; then
 	${ELEVATE} mv "/tmp/agy" "/usr/local/bin/agy"
 	${ELEVATE} chmod 0755 "/usr/local/bin/agy"
 fi
+
+${ELEVATE} apt-get autoremove -y > "/dev/null" 2>&1 || true
+${ELEVATE} apt-get clean > "/dev/null" 2>&1 || true
+${ELEVATE} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true
 
 _ui_ok "Configuração concluída com sucesso!"

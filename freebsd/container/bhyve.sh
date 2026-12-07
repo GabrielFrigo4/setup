@@ -170,9 +170,15 @@ fi
 ### --------------------------------
 _host_user="${HOST_USER:-${SUDO_USER:-${DOAS_USER:-${USER:-$(id -un)}}}}"
 _host_home="${HOST_HOME:-$(awk -F: -v u="${_host_user}" '$1 == u { print $6; exit }' /etc/passwd 2> "/dev/null" || echo "${HOME}")}"
-if [ "${_host_user}" != "root" ] && [ -n "${_host_home}" ] && [ -d "${_host_home}" ] && ! grep -q "${_host_home}.*${VM_GUEST_IP}" /etc/exports 2> "/dev/null"; then
-	echo "${_host_home} -alldirs -mapall=${_host_user} ${VM_GUEST_IP}" | ${ELEVATE} tee -a /etc/exports > "/dev/null"
-	${ELEVATE} service mountd reload 2> "/dev/null" || true
+if [ "${_host_user}" != "root" ] && [ -n "${_host_home}" ] && [ -d "${_host_home}" ]; then
+	_exp_line="${_host_home} -alldirs -mapall=${_host_user} -network 192.168.8.0 -mask 255.255.255.0"
+	if ! grep -q "^${_host_home}[[:space:]].*-network 192\\.168\\.8\\.0" /etc/exports 2> "/dev/null"; then
+		if grep -q "^${_host_home}[[:space:]]" /etc/exports 2> "/dev/null"; then
+			${ELEVATE} sed -i '' "\|^${_host_home}[[:space:]]|d" /etc/exports
+		fi
+		echo "${_exp_line}" | ${ELEVATE} tee -a /etc/exports > "/dev/null"
+		${ELEVATE} service mountd reload 2> "/dev/null" || true
+	fi
 fi
 
 ### --------------------------------

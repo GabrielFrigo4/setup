@@ -33,6 +33,8 @@ case "${_action}" in
 		fi
 
 		_disk_qcow="${_pool_dir}/${_vm_name}.qcow2"
+		_fs_arg=""
+		[ -n "${HOME:-}" ] && [ -d "${HOME}" ] && _fs_arg="--filesystem type=mount,accessmode=mapped,source=${HOME},target=hosthome"
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no KVM..."
 		${ELEVATE} mkdir -p "${_pool_dir}"
 
@@ -45,11 +47,13 @@ case "${_action}" in
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
+			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--disk "path=${_ci_iso},device=cdrom" \
 				--network network=default,model=virtio \
+				${_fs_arg} \
 				--os-variant generic --graphics none --console pty,target_type=serial \
 				--import --noautoconsole
 			_w=0
@@ -72,6 +76,7 @@ case "${_action}" in
 				--memory "${_ram_mb}" --vcpus "${_cpus}" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" ${_extra_disk} \
 				--network network=default,model=virtio \
+				${_fs_arg} \
 				--os-variant generic --graphics none --console pty,target_type=serial \
 				--import --noautoconsole
 			_pubkey="$(_vm_find_ssh_pubkey)"

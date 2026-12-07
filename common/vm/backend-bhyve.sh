@@ -49,6 +49,14 @@ case "${_action}" in
 		fi
 
 		_vm_clean_known_hosts "${_vm_ip}"
+		if [ -f /etc/exports ] && [ -n "${HOME:-}" ] && [ "${HOME}" != "/root" ] && [ -d "${HOME}" ]; then
+			if grep -q "^${HOME}[[:space:]].*-mapall=" /etc/exports 2> "/dev/null" && ! grep -q "^${HOME}[[:space:]].*-network 192\\.168\\.8\\.0" /etc/exports 2> "/dev/null"; then
+				_exp_user="${USER:-$(id -un)}"
+				${ELEVATE} sed -i '' "\|^${HOME}[[:space:]]|c\\
+${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" /etc/exports 2> "/dev/null" || true
+				${ELEVATE} service mountd reload > "/dev/null" 2>&1 || true
+			fi
+		fi
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no Bhyve..."
 		if [ "${_is_zfs}" -eq 1 ] && command -v zfs > "/dev/null" 2>&1; then
 			${ELEVATE} zfs create "${_zfs_root}/${_vm_name}" 2> "/dev/null" || ${ELEVATE} mkdir -p "${_vm_root}/${_vm_name}"
