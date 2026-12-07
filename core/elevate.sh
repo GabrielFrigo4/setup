@@ -9,10 +9,12 @@ set -eu
 ### ================================
 ELEVATE=""
 if [ "$(id -u)" -ne 0 ]; then
-	if command -v doas > "/dev/null" 2>&1; then
+	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then
 		ELEVATE="doas"
 	elif command -v sudo > "/dev/null" 2>&1; then
 		ELEVATE="sudo"
+	elif command -v doas > "/dev/null" 2>&1; then
+		ELEVATE="doas"
 	fi
 fi
 export ELEVATE

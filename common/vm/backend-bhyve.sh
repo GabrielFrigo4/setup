@@ -107,6 +107,11 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 				loader="uefi"
 				cpu=${_cpus}
 				memory=${_ram}
+				bhyve_options="-w"
+				graphics="yes"
+				graphics_res="1024x768"
+				graphics_wait="no"
+				xhci_mouse="yes"
 				network0_type="virtio-net"
 				network0_switch="public"
 				disk0_type="virtio-blk"
@@ -118,11 +123,24 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
 				--guest ob --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
-				vm console "${_vm_name}" &
+				vm console -w "${_vm_name}" &
 			_spid=$!
 			${ELEVATE} vm start "${_vm_name}"
-			wait "${_spid}" || true
+			if ! wait "${_spid}"; then
+				${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+				${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
+				_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
+				exit 1
+			fi
 			${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
+			_w=0
+			while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
+				sleep 1; _w=$((_w + 1))
+			done
+			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+			${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
 			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf"
 			${ELEVATE} rm -f "${_vm_dir}/install.img"
 			${ELEVATE} vm start "${_vm_name}"
@@ -133,6 +151,11 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 				loader="uefi"
 				cpu=${_cpus}
 				memory=${_ram}
+				bhyve_options="-w"
+				graphics="yes"
+				graphics_res="1024x768"
+				graphics_wait="no"
+				xhci_mouse="yes"
 				network0_type="virtio-net"
 				network0_switch="public"
 				disk0_type="virtio-blk"
@@ -142,10 +165,24 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
 				--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
-				vm console "${_vm_name}" &
+				vm console -w "${_vm_name}" &
 			_spid=$!
 			${ELEVATE} vm start "${_vm_name}"
-			wait "${_spid}" || true
+			if ! wait "${_spid}"; then
+				${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+				${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
+				_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
+				exit 1
+			fi
+			${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
+			_w=0
+			while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
+				sleep 1; _w=$((_w + 1))
+			done
+			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+			${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
 			${ELEVATE} vm start "${_vm_name}"
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no Bhyve (${_vm_ip})!"

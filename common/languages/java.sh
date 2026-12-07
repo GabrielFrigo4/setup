@@ -15,10 +15,12 @@ else
 	_ui_err()  { printf "  FAIL %s\n" "$*" >&2; }
 	ELEVATE=""
 	if [ "$(id -u)" -ne 0 ]; then
-		if command -v doas > "/dev/null" 2>&1; then
+		if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then
 			ELEVATE="doas"
 		elif command -v sudo > "/dev/null" 2>&1; then
 			ELEVATE="sudo"
+		elif command -v doas > "/dev/null" 2>&1; then
+			ELEVATE="doas"
 		fi
 	fi
 fi
@@ -71,9 +73,9 @@ if command -v pkg > "/dev/null" 2>&1; then
 elif command -v apt > "/dev/null" 2>&1; then
 	${ELEVATE} apt update -qq 2> "/dev/null" || true
 	if [ "${_headless}" = "1" ]; then
-		${ELEVATE} apt install --yes openjdk-25-jdk-headless
+		${ELEVATE} apt install --yes openjdk-25-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-21-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk-headless
 	else
-		${ELEVATE} apt install --yes openjdk-25-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-25-jdk-headless
+		${ELEVATE} apt install --yes openjdk-25-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-25-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-21-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk
 	fi
 elif command -v dnf > "/dev/null" 2>&1; then
 	if [ "${_headless}" = "1" ]; then

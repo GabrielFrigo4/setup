@@ -136,8 +136,11 @@ _vm_build_cidata_iso() {
 			    ssh_authorized_keys:
 			      - ${_pubkey}
 			runcmd:
+			  - "echo 'nameserver 1.1.1.1' > /etc/resolv.conf && echo 'nameserver 9.9.9.9' >> /etc/resolv.conf"
+			  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo '${_pubkey}' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"
 			  - "sysrc sshd_enable=YES"
-			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config"
+			  - "grep -q '^PermitRootLogin' /etc/ssh/sshd_config || echo 'PermitRootLogin prohibit-password' >> /etc/ssh/sshd_config"
+			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || echo 'AcceptEnv HOST_OS LC_RAW_TTY' >> /etc/ssh/sshd_config"
 			  - "service sshd restart || service sshd start"
 		EOF
 	else
@@ -159,24 +162,39 @@ _vm_build_cidata_iso() {
 	fi
 
 	if [ -n "${_vm_ip}" ] && [ -n "${_gw_ip}" ]; then
-		_iface_match="en*"
-		[ "${_guest_id}" = "fb" ] && _iface_match="vtnet0"
-		cat <<- EOF >| "${_tmp_dir}/network-config"
-			version: 2
-			ethernets:
-			  net0:
-			    match:
-			      name: "${_iface_match}"
-			    addresses:
-			      - ${_vm_ip}/24
-			    routes:
-			      - to: default
-			        via: ${_gw_ip}
-			    nameservers:
-			      addresses:
-			        - 1.1.1.1
-			        - 9.9.9.9
-		EOF
+		if [ "${_guest_id}" = "fb" ]; then
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      name: "vtnet0"
+				    addresses:
+				      - ${_vm_ip}/24
+				    gateway4: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
+		else
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      name: "en*"
+				    addresses:
+				      - ${_vm_ip}/24
+				    routes:
+				      - to: default
+				        via: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
+		fi
 	fi
 
 	if ! _vm_pack_iso "${_tmp_dir}" "${_out_iso}" "cidata"; then

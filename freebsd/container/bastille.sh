@@ -44,6 +44,12 @@ fi
 ${ELEVATE} sysrc bastille_enable="YES"
 sysrc -q bastille_list 2> "/dev/null" || ${ELEVATE} sysrc bastille_list="" > "/dev/null" 2>&1 || true
 
+_zpool="${ZFS_POOL:-$(zpool list -H -o name 2> "/dev/null" | head -n 1 || true)}"
+if [ -n "${_zpool}" ] && [ -f "/usr/local/etc/bastille/bastille.conf" ]; then
+	${ELEVATE} sysrc -f /usr/local/etc/bastille/bastille.conf \
+		bastille_zfs_enable="YES" bastille_zfs_zpool="${_zpool}" > "/dev/null" 2>&1 || true
+fi
+
 _cloned="$(sysrc -n cloned_interfaces 2> "/dev/null" || true)"
 case " ${_cloned} " in
 	*" lo1 "*) ;;

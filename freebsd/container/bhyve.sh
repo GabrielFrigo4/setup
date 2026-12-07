@@ -220,6 +220,15 @@ for _bt in freebsd openbsd netbsd; do
 		disk0_name="disk0.img"
 		utctime="yes"
 	EOF
+	if [ "${_bt}" = "openbsd" ]; then
+		cat <<- 'EOF' | ${ELEVATE} tee -a "/${ZFS_POOL}/vm/.templates/${_bt}.conf" > "/dev/null"
+			bhyve_options="-w"
+			graphics="yes"
+			graphics_res="1024x768"
+			graphics_wait="no"
+			xhci_mouse="yes"
+		EOF
+	fi
 done
 
 if [ -f "/${ZFS_POOL}/vm/debian/debian.conf" ]; then

@@ -35,7 +35,7 @@ _arch="$(_vm_host_arch)"
 _fetch_regex() { curl -sL "$1" 2> "/dev/null" | grep -oE "$2" | tail -n 1 || true; }
 
 _resolve_vm_image() {
-	_img_name=""; _img_url=""; _chk_url=""; _alg="sha256"
+	_img_name=""; _img_url=""; _chk_url=""; _alt_url=""; _alt_chk_url=""; _alg="sha256"
 	case "$1" in
 		lx)
 			_base="https://cloud.debian.org/images/cloud/trixie/latest"
@@ -71,14 +71,16 @@ _resolve_vm_image() {
 			_alg="sha256"
 			;;
 		nb)
-			_m="https://cdn.netbsd.org/pub/NetBSD/images"
-			_ver="$(curl -sL "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
+			_m="https://ftp.netbsd.org/pub/NetBSD/images"
+			_ver="$(curl -sL --connect-timeout 10 "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
 			: "${_ver:=11.1}"
 			_nb_arch="${_arch}"
 			[ "${_arch}" = "arm64" ] && _nb_arch="evbarm-aarch64"
 			_img_name="NetBSD-${_ver}-${_nb_arch}-live.img.gz"
 			_img_url="${_m}/${_ver}/${_img_name}"
 			_chk_url="${_m}/${_ver}/SHA512"
+			_alt_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/${_img_name}"
+			_alt_chk_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
 			_alg="sha512"
 			;;
 		*)
@@ -111,13 +113,23 @@ if [ -f "${_final_path}" ]; then
 fi
 
 _part_path="${_dl_path}.part"
-trap 'rm -f "${_part_path}"' EXIT INT TERM
+trap 'rm -f "${_part_path}"; rmdir "${_dest_dir}" 2> "/dev/null" || true' EXIT INT TERM
 
 _ui_step "Baixando imagem oficial '${_guest}' (${_img_name})..." >&2
-curl -fL -o "${_part_path}" "${_img_url}"
+if ! curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_img_url}"; then
+	if [ -n "${_alt_url}" ]; then
+		rm -f "${_part_path}"
+		curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_alt_url}"
+	else
+		exit 1
+	fi
+fi
 
 if [ -n "${_chk_url}" ]; then
-	_sum="$(curl -sL "${_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	_sum="$(curl -sL --connect-timeout 10 "${_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	if [ -z "${_sum}" ] && [ -n "${_alt_chk_url}" ]; then
+		_sum="$(curl -sL --connect-timeout 10 "${_alt_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	fi
 	if [ -n "${_sum}" ]; then
 		if command -v "${_alg}sum" > "/dev/null" 2>&1; then
 			echo "${_sum}  ${_part_path}" | "${_alg}sum" -c - > "/dev/null" 2>&1 || { _ui_err "Checksum ${_alg} inválido para ${_img_name}!"; exit 1; }

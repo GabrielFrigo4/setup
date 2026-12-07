@@ -35,6 +35,8 @@ done
 
 _ssh_base="ssh -p ${_ssh_port} -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
+_ssh_tty=""
+[ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
 
 _ui_step "Aguardando SSH em ${_vm_user}@${_vm_ip}:${_ssh_port}..."
 _w=0
@@ -57,14 +59,54 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 		scp -P "${_ssh_port}" -q "${_setup_root}/core/ui.sh" "${_setup_root}/core/elevate.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/core/"
 		scp -P "${_ssh_port}" -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
 		scp -P "${_ssh_port}" -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
-		${_ssh_base} -t "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_host_user}' HOST_HOME='${_host_home}' NFS_HOST_IP='${_nfs_ip}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
+		# shellcheck disable=SC2086
+		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_host_user}' HOST_HOME='${_host_home}' NFS_HOST_IP='${_nfs_ip}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		_ui_ok "Guest Debian integrado via NFS com o host FreeBSD!"
+	fi
+fi
+
+if [ "${_guest_id}" = "fb" ]; then
+	if ! ${_ssh_base} "${_vm_user}@${_vm_ip}" "[ -f /usr/local/etc/doas.conf ] || [ -f /etc/doas.conf ] || command -v sudo > '/dev/null' 2>&1" 2> "/dev/null"; then
+		_ui_step "Preparando DNS e doas via root no guest FreeBSD (${_vm_ip})..."
+		${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'EOF'
+set -eu
+_u="$1"
+grep -q '^nameserver ' /etc/resolv.conf 2> "/dev/null" || {
+	echo 'nameserver 1.1.1.1' > /etc/resolv.conf
+	echo 'nameserver 9.9.9.9' >> /etc/resolv.conf
+}
+env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
+env ASSUME_ALWAYS_YES=yes pkg install -y security/doas
+mkdir -p /usr/local/etc
+echo "permit nopass ${_u} as root" > /usr/local/etc/doas.conf
+chmod 0400 /usr/local/etc/doas.conf
+EOF
+	fi
+fi
+
+if [ "${_guest_id}" = "nb" ]; then
+	if ! ${_ssh_base} "${_vm_user}@${_vm_ip}" "PATH='/usr/pkg/bin:/usr/pkg/sbin:${PATH}'; [ -f /usr/pkg/etc/doas.conf ] || [ -f /etc/doas.conf ] || command -v sudo > '/dev/null' 2>&1" 2> "/dev/null"; then
+		_ui_step "Preparando pkgin e doas via root no guest NetBSD (${_vm_ip})..."
+		${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'EOF'
+set -eu
+_u="$1"
+export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
+_nb_ver="$(uname -r | cut -d_ -f1)"
+_nb_arch="$(uname -m)"
+export PKG_PATH="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+pkg_add doas pkgin || pkg_add doas
+mkdir -p /usr/pkg/etc/pkgin
+echo "https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All" > /usr/pkg/etc/pkgin/repositories.conf
+echo "permit nopass ${_u} as root" > /usr/pkg/etc/doas.conf
+chmod 0400 /usr/pkg/etc/doas.conf
+EOF
 	fi
 fi
 
 _ui_step "Provisionando Environment (Setup, Shell, Profile) e acesso ao host em ${_vm_user}@${_vm_ip}..."
 ${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" << 'EOF'
 set -eu
+export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
 _gid="$1"
 _vault="$2"
 _hos="$3"
@@ -72,31 +114,46 @@ _share="$4"
 _hhome="$5"
 _nip="$6"
 if [ "$(id -u)" -ne 0 ]; then
-	if command -v doas > "/dev/null" 2>&1; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; else _elev=""; fi
+	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
 else
 	_elev=""
 fi
 case "${_gid}" in
 	lx) ${_elev} apt-get update && ${_elev} apt-get install -y git curl zsh ;;
-	fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} pkg install -y git curl zsh ;;
+	fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y git curl zsh ;;
 	ob) ${_elev} pkg_add -I git curl zsh || true ;;
-	nb) ${_elev} pkgin -y update && ${_elev} pkgin -y install git curl zsh || true ;;
+	nb)
+		if command -v pkgin > "/dev/null" 2>&1; then
+			${_elev} pkgin -y update && ${_elev} pkgin -y install git curl zsh || true
+		else
+			_nb_ver="$(uname -r | cut -d_ -f1)"
+			_nb_arch="$(uname -m)"
+			_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+			${_elev} env PKG_PATH="${_pkg_p}" pkg_add git curl zsh || true
+		fi
+		;;
 esac
+_zsh_bin="$(command -v zsh 2> "/dev/null" || true)"
+if [ -n "${_zsh_bin}" ]; then
+	grep -qx "${_zsh_bin}" /etc/shells 2> "/dev/null" || echo "${_zsh_bin}" | ${_elev} tee -a /etc/shells > "/dev/null" 2>&1 || true
+	_u_me="$(id -un)"
+	${_elev} chsh -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} usermod -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} pw usermod "${_u_me}" -s "${_zsh_bin}" > "/dev/null" 2>&1 || true
+fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
 	${_elev} mkdir -p "${_hhome}" 2> "/dev/null" || true
 	if [ "${_hos}" = "FreeBSD" ]; then
 		case "${_gid}" in
 			fb)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,nfsv3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount_nfs -o nfsv3,rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || true
+				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,nolockd,nfsv3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				${_elev} mount_nfs -o nfsv3,rw,soft,intr,nolockd "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
 				;;
 			ob)
 				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount -t nfs -o rw,soft,intr,-3 "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || true
+				${_elev} mount -t nfs -o rw,soft,intr,-3 "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2
 				;;
 			nb)
 				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount_nfs -3 -o rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || true
+				${_elev} mount_nfs -3 -o rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
 				;;
 		esac
 	elif [ "${_hos}" = "Linux" ]; then
@@ -115,14 +172,20 @@ fi
 mkdir -p "${HOME}/.local/share"
 for _repo in setup shell profile; do
 	_dst="${HOME}/.local/share/${_repo}"
-	[ -d "${_dst}/.git" ] && git -C "${_dst}" pull --ff-only || git clone "https://github.com/GabrielFrigo4/${_repo}.git" "${_dst}"
+	if [ -d "${_dst}/.git" ]; then
+		git -C "${_dst}" pull --ff-only
+	else
+		git clone "https://github.com/GabrielFrigo4/${_repo}.git" "${_dst}"
+	fi
 done
 if [ "${_vault}" -eq 1 ]; then
 	_vdst="${HOME}/.local/share/vault"
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
 fi
-SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || true
-[ -f "${HOME}/.local/share/profile/profile.sh" ] && sh "${HOME}/.local/share/profile/profile.sh" sync || true
+SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
+if [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
+	sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2
+fi
 case "${_gid}" in
 	lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; ${_elev} rm -rf /var/lib/apt/lists/* > "/dev/null" 2>&1 || true ;;
 	fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
