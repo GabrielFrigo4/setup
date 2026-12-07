@@ -51,9 +51,9 @@ audit:
 
 test:
 	echo "🧪 Validando sintaxe POSIX das receitas de provisionamento..."
-	find . -name "*.sh" -not -path "*/.git/*" -exec sh -n {} +
+	find . -name "*.sh" ! -path "*/.git/*" -exec sh -c 'for _f in "$$@"; do sh -n "$${_f}" || exit 1; done' sh {} +
 	echo "🔍 Verificando ausência de __pycache__ e *.pyc no Setup..."
-	if [ -n "$$(find . -type d -name "__pycache__" -not -path "*/.git/*")" ] || [ -n "$$(find . -type f -name "*.pyc" -not -path "*/.git/*")" ]; then \
+	if [ -n "$$(find . -type d -name "__pycache__" ! -path "*/.git/*")" ] || [ -n "$$(find . -type f -name "*.pyc" ! -path "*/.git/*")" ]; then \
 		echo "❌ Erro: __pycache__ ou *.pyc encontrados!"; \
 		exit 1; \
 	fi
@@ -66,15 +66,15 @@ prettier:
 	echo "🎨 Formatando documentações e configurações com Prettier..."
 	if command -v prettier > "/dev/null" 2>&1; then \
 		find . -type f \( -name "*.md" -o -name "*.json" -o -name "*.jsonc" -o -name "*.yml" -o -name "*.yaml" -o -name "*.html" -o -name "*.css" \) \
-			-not -path "*/OSS/*" -not -path "*/.git/*" -not -path "*/.venv/*" -not -path "*/node_modules/*" \
-			-not -path "*/var/*" -not -path "*/tmp/*" -not -path "*/build/*" -not -path "*/dist/*" \
-			-not -path "*/target/*" -not -path "*/.cache/*" \
+			! -path "*/OSS/*" ! -path "*/.git/*" ! -path "*/.venv/*" ! -path "*/node_modules/*" \
+			! -path "*/var/*" ! -path "*/tmp/*" ! -path "*/build/*" ! -path "*/dist/*" \
+			! -path "*/target/*" ! -path "*/.cache/*" \
 			-exec prettier --write {} + 2> "/dev/null" || true; \
 	elif command -v npx > "/dev/null" 2>&1; then \
 		find . -type f \( -name "*.md" -o -name "*.json" -o -name "*.jsonc" -o -name "*.yml" -o -name "*.yaml" -o -name "*.html" -o -name "*.css" \) \
-			-not -path "*/OSS/*" -not -path "*/.git/*" -not -path "*/.venv/*" -not -path "*/node_modules/*" \
-			-not -path "*/var/*" -not -path "*/tmp/*" -not -path "*/build/*" -not -path "*/dist/*" \
-			-not -path "*/target/*" -not -path "*/.cache/*" \
+			! -path "*/OSS/*" ! -path "*/.git/*" ! -path "*/.venv/*" ! -path "*/node_modules/*" \
+			! -path "*/var/*" ! -path "*/tmp/*" ! -path "*/build/*" ! -path "*/dist/*" \
+			! -path "*/target/*" ! -path "*/.cache/*" \
 			-exec npx --yes prettier --write {} + 2> "/dev/null" || true; \
 	fi
 

@@ -59,7 +59,7 @@ jobs:
                   echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                   [ "${DETECTED_OS}" = "macos" ] || exit 1
                   [ "${DETECTED_DISTRO_FAMILY}" = "macos" ] || exit 1
-                  find macos common core -name "*.sh" -exec sh -n {} +
+                  find macos common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                   sh setup.sh --profile=macos-desktop --dry-run
                   sh setup.sh --profile=base --dry-run
 
@@ -83,7 +83,9 @@ jobs:
                   echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                   [ "${DETECTED_OS}" = "windows" ] || exit 1
                   [ "${DETECTED_DISTRO_FAMILY}" = "msys2" ] || exit 1
-                  sh -n windows/msys2/*.sh setup.sh
+                  for _f in windows/msys2/*.sh setup.sh; do
+                    sh -n "${_f}" || exit 1
+                  done
                   sh setup.sh --profile=base --dry-run
 
     freebsd:
@@ -107,7 +109,7 @@ jobs:
                       echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                       [ "${DETECTED_OS}" = "freebsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "freebsd" ] || exit 1
-                      find freebsd common core -name "*.sh" -exec sh -n {} +
+                      find freebsd common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=base --dry-run
                       sh setup.sh --profile=dev-host --dry-run
 
@@ -131,7 +133,7 @@ jobs:
                       echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                       [ "${DETECTED_OS}" = "openbsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "openbsd" ] || exit 1
-                      find openbsd -name "*.sh" -exec sh -n {} +
+                      find openbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=openbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
 
@@ -155,6 +157,6 @@ jobs:
                       echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                       [ "${DETECTED_OS}" = "netbsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "netbsd" ] || exit 1
-                      find netbsd -name "*.sh" -exec sh -n {} +
+                      find netbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=netbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run

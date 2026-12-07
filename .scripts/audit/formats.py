@@ -11,6 +11,8 @@ import glob
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 try:
@@ -129,12 +131,26 @@ def main():
                 scanned += 1
                 p = os.path.join(root, f)
                 rel = os.path.relpath(p, repo_root)
-                with open(p, "r", encoding="utf-8", errors="ignore") as pf:
-                    content = pf.read()
-                    if content.count("{") != content.count("}"):
-                        errors.append(f"[PS1] {rel}: Chaves não balanceadas")
-                    if content.count("(") != content.count(")"):
-                        errors.append(f"[PS1] {rel}: Parênteses não balanceados")
+                ps_bin = shutil.which("pwsh") or shutil.which("powershell")
+                if ps_bin:
+                    ps_script = (
+                        "$t=$null; $e=$null; "
+                        "[System.Management.Automation.Language.Parser]::ParseFile($env:AUDIT_PS1_PATH,[ref]$t,[ref]$e) | Out-Null; "
+                        "if ($e -and $e.Count -gt 0) { $e | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 1 }"
+                    )
+                    ps_env = os.environ.copy()
+                    ps_env["AUDIT_PS1_PATH"] = os.path.abspath(p)
+                    res = subprocess.run([ps_bin, "-NoProfile", "-Command", ps_script], env=ps_env, capture_output=True, text=True)
+                    if res.returncode != 0:
+                        msg = (res.stderr or res.stdout or "PowerShell syntax error").strip().splitlines()[0]
+                        errors.append(f"[PS1] {rel}: {msg}")
+                else:
+                    with open(p, "r", encoding="utf-8", errors="ignore") as pf:
+                        content = pf.read()
+                        if content.count("{") != content.count("}"):
+                            errors.append(f"[PS1] {rel}: Chaves não balanceadas")
+                        if content.count("(") != content.count(")"):
+                            errors.append(f"[PS1] {rel}: Parênteses não balanceados")
 
     print("=" * 80)
     print(
