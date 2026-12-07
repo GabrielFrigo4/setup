@@ -77,28 +77,32 @@ fi
 ### ================================
 case "${_profile}" in
 	base)
-		for _r in common/system/nopass.sh common/cli/core.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
-		case "${DETECTED_OS}" in
-			freebsd)
-				for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
-			openbsd)
-				for _r in openbsd/common/system/doas.sh openbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
-			netbsd)
-				for _r in netbsd/common/system/pkgin.sh netbsd/common/system/doas.sh netbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
-			macos)
-				_run_recipe "${_repo_root}/macos/bootstrap-brew.sh" ;;
-			windows)
-				if [ "${DETECTED_DISTRO}" = "msys2" ]; then
-					_run_recipe "${_repo_root}/windows/msys2/system.sh"; _run_recipe "${_repo_root}/windows/msys2/tools.sh"
-				fi ;;
-			linux)
-				case "${DETECTED_DISTRO_FAMILY}" in
-					debian) _run_recipe "${_repo_root}/linux/desktop/debian/system/base.sh" ;;
-					arch)   _run_recipe "${_repo_root}/linux/desktop/arch/system/base.sh" ;;
-					redhat) _run_recipe "${_repo_root}/linux/desktop/fedora/system/base.sh" ;;
-					*)      _run_recipe "${_repo_root}/linux/common/system/console.sh" ;;
-				esac ;;
-		esac ;;
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
+			for _r in common/cli/core.sh common/vcs/tools.sh; do _run_recipe "${_repo_root}/${_r}"; done
+		else
+			for _r in common/system/nopass.sh common/cli/core.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
+			case "${DETECTED_OS}" in
+				freebsd)
+					for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+				openbsd)
+					for _r in openbsd/common/system/doas.sh openbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+				netbsd)
+					for _r in netbsd/common/system/pkgin.sh netbsd/common/system/doas.sh netbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+				macos)
+					_run_recipe "${_repo_root}/macos/bootstrap-brew.sh" ;;
+				windows)
+					if [ "${DETECTED_DISTRO}" = "msys2" ]; then
+						_run_recipe "${_repo_root}/windows/msys2/system.sh"; _run_recipe "${_repo_root}/windows/msys2/tools.sh"
+					fi ;;
+				linux)
+					case "${DETECTED_DISTRO_FAMILY}" in
+						debian) _run_recipe "${_repo_root}/linux/desktop/debian/system/base.sh" ;;
+						arch)   _run_recipe "${_repo_root}/linux/desktop/arch/system/base.sh" ;;
+						redhat) _run_recipe "${_repo_root}/linux/desktop/fedora/system/base.sh" ;;
+						*)      _run_recipe "${_repo_root}/linux/common/system/console.sh" ;;
+					esac ;;
+			esac
+		fi ;;
 	fedora-desktop)  _run_recipe "${_repo_root}/linux/desktop/fedora/all.sh" ;;
 	arch-desktop)    _run_recipe "${_repo_root}/linux/desktop/arch/all.sh" ;;
 	debian-desktop)  _run_recipe "${_repo_root}/linux/desktop/debian/all.sh" ;;
@@ -107,6 +111,10 @@ case "${_profile}" in
 	netbsd-desktop)  _run_recipe "${_repo_root}/netbsd/desktop/all.sh" ;;
 	macos-desktop)   _run_recipe "${_repo_root}/macos/all.sh" ;;
 	desktop)
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
+			_ui_warn "Perfil 'desktop' ignorado em container (use base, server ou dev-host)."
+			exit 0
+		fi
 		case "${DETECTED_OS}" in
 			freebsd) _run_recipe "${_repo_root}/freebsd/desktop/all.sh" ;;
 			openbsd) _run_recipe "${_repo_root}/openbsd/desktop/all.sh" ;;
@@ -122,6 +130,10 @@ case "${_profile}" in
 			*) _ui_warn "Sistema '${DETECTED_OS}' sem bundle desktop." ;;
 		esac ;;
 	virtualization)
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
+			_ui_warn "Perfil 'virtualization' ignorado dentro de container."
+			exit 0
+		fi
 		if [ "${DETECTED_OS}" = "freebsd" ]; then
 			for _r in freebsd/container/jails.sh freebsd/container/bastille.sh freebsd/container/bhyve.sh freebsd/container/podman.sh; do _run_recipe "${_repo_root}/${_r}"; done
 		elif [ "${DETECTED_OS}" = "linux" ]; then
@@ -136,20 +148,32 @@ case "${_profile}" in
 		done ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
 	host)
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
+			_ui_warn "Perfil 'host' ignorado dentro de container."
+			exit 0
+		fi
 		_hid="${HOST_PROFILE:-$(hostname -s 2> "/dev/null" | tr '[:upper:]' '[:lower:]' || true)}"
 		if [ -n "${_hid}" ] && [ -f "${_repo_root}/hosts/${_hid}.sh" ]; then _run_recipe "${_repo_root}/hosts/${_hid}.sh"
 		elif [ -n "${_hid}" ] && [ -f "${_repo_root}/hosts/${_hid}-${DETECTED_OS}.sh" ]; then _run_recipe "${_repo_root}/hosts/${_hid}-${DETECTED_OS}.sh"
 		else _ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: $(ls "${_repo_root}/hosts/"*.sh 2> "/dev/null" | xargs -n1 basename 2> "/dev/null" || echo nenhum)"; fi ;;
 	server)
-		_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
-		case "${DETECTED_OS}" in
-			freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
-			openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
-			netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
-			linux)
-				[ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh" || true
-				_run_recipe "${_repo_root}/linux/common/security/firewall.sh" ;;
-		esac ;;
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
+			_run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			case "${DETECTED_OS}" in
+				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
+				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
+			esac
+		else
+			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			case "${DETECTED_OS}" in
+				freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
+				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
+				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
+				linux)
+					[ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh" || true
+					_run_recipe "${_repo_root}/linux/common/security/firewall.sh" ;;
+			esac
+		fi ;;
 	doctor) sh "${_repo_root}/.scripts/audit/doctor.sh" ;;
 	*) _ui_err "Perfil inválido: ${_profile}"; exit 1 ;;
 esac

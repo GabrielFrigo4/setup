@@ -8,9 +8,10 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb> [--name N] [--ram 2G] [--cpus 2] [--disk 20G] [--ip IP] [--nfs] [--no-nfs] [--vault] [--keep-image] [--no-bootstrap] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -28,42 +29,51 @@ _vm_ip="$(_vm_default_ip "${_guest_id}")"
 _ram="${VM_RAM:-2G}"
 _cpus="${VM_CPUS:-2}"
 _disk="${VM_DISK:-20G}"
-_no_bootstrap=0
 _keep_image=0
 _dry_run=0
-_boot_flags=""
+_prov_reset
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--name)         [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; shift 2 ;;
-		--ram)          [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
-		--cpus)         [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
-		--disk)         [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
-		--user)         [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
-		--ip)           [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; shift 2 ;;
-		--nfs)          _boot_flags="${_boot_flags} --nfs"; shift ;;
-		--no-nfs)       _boot_flags="${_boot_flags} --no-nfs"; shift ;;
-		--vault)        _boot_flags="${_boot_flags} --vault"; shift ;;
-		--keep-image)   _keep_image=1; shift ;;
-		--no-bootstrap) _no_bootstrap=1; shift ;;
-		-n|--dry-run)   _dry_run=1; shift ;;
+		--name)       [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; shift 2 ;;
+		--ram)        [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
+		--cpus)       [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
+		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
+		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
+		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; shift 2 ;;
+		--keep-image) _keep_image=1; shift ;;
+		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
 				Uso: vm-create.sh <lx|fb|ob|nb> [opções]
-				  --name NOME       Nome da VM
-				  --ram 2G          Memória RAM alocada
-				  --cpus 2          Número de vCPUs
-				  --disk 20G        Tamanho do disco
-				  --ip IP           IP estático (Bhyve)
-				  --nfs / --no-nfs  Força/desabilita espelhamento NFS (Debian Bhyve)
-				  --vault           Clona Vault privado via ssh -A no bootstrap
-				  --keep-image      Preserva imagem base em cache após criação
-				  --no-bootstrap    Cria VM sem instalar Environment
-				  -n, --dry-run     Valida URL de imagem e parâmetros sem criar VM
+				  --name NOME          Nome da VM
+				  --ram 2G             Memória RAM alocada
+				  --cpus 2             Número de vCPUs
+				  --disk 20G           Tamanho do disco
+				  --ip IP              IP estático (Bhyve)
+				  --virgin             Sistema puro sem Zsh, dotfiles ou NFS
+				  --shell              Apenas Zsh + Universal Shell
+				  --env                Shell + Profile + Setup clonado parado (padrão)
+				  --server             Igual --env + executa setup.sh server
+				  --dev                Igual --env + executa setup.sh base e dev-host
+				  --setup [PERFIL]     Clona e executa setup.sh <base|server|dev-host|desktop>
+				  --with CAMADAS       Composição livre: shell,profile,setup,setup:X,vault,nfs,all
+				  --vault              Clona Vault privado via ssh -A (opt-in)
+				  --nfs / --no-nfs     Força/desabilita espelhamento NFS/9p do host
+				  --keep-image         Preserva imagem base em cache após criação
+				  --no-bootstrap       Alias de --virgin
+				  -n, --dry-run        Valida URL de imagem e parâmetros sem criar VM
 			EOF
 			exit 0
 			;;
-		*) _ui_err "Opção desconhecida: $1"; exit 1 ;;
+		*)
+			if _prov_consume_flag "$@"; then
+				[ "$#" -ge "${_prov_shift}" ] && shift "${_prov_shift}"
+			else
+				_ui_err "Opção desconhecida: $1"
+				exit 1
+			fi
+			;;
 	esac
 done
 
@@ -72,9 +82,11 @@ _img_fmt="qcow2"
 
 if [ "${_dry_run}" -eq 1 ]; then
 	sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" --dry-run "${_guest_id}"
-	_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS})."
+	_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, perfil=$(_prov_summary))."
 	exit 0
 fi
+
+_prov_prompt_interactive "${_vm_name} (${_guest_id})"
 
 _img_path="$(sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" "${_guest_id}")"
 _cleanup_vm_cache() {
@@ -125,9 +137,12 @@ case "${DETECTED_OS}" in
 		;;
 esac
 
-if [ "${_no_bootstrap}" -eq 0 ] && [ -n "${_vm_ip}" ]; then
+if ! _prov_is_virgin && [ -n "${_vm_ip}" ]; then
+	_boot_flags="$(_prov_to_boot_flags)"
 	# shellcheck disable=SC2086
 	sh "${_setup_root}/common/vm/bootstrap.sh" "${_guest_id}" "${_vm_user}" "${_vm_ip}" --port "${_ssh_port}" ${_boot_flags}
+elif _prov_is_virgin; then
+	_ui_info "Modo virgin: VM '${_vm_name}' criada sem alterações adicionais."
 fi
 
 _cleanup_vm_cache

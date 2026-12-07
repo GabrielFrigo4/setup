@@ -6,32 +6,45 @@ set -eu
 
 _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
+. "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
 _vm_user="${2:-}"
 _vm_ip="${3:-}"
-[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb> <usuario> <ip> [--port P] [--nfs] [--no-nfs] [--vault]"; exit 1; }
+[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--nfs|--no-nfs]"; exit 1; }
 
 _ssh_port=22
 _host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
 _host_user="${HOST_USER:-${USER:-$(id -un)}}"
 _host_home="${HOST_HOME:-${HOME:-}}"
 _nfs_ip="${NFS_HOST_IP:-${LINUX_HOST_GATEWAY:-192.168.8.1}}"
-_use_share=0
-case "${_host_os}" in
-	FreeBSD|Linux) _use_share=1 ;;
-esac
-_use_vault=0
+_prov_reset
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--port|-p)          [ "$#" -ge 2 ] || exit 1; _ssh_port="$2"; shift 2 ;;
-		--nfs|--share)      _use_share=1; shift ;;
-		--no-nfs|--no-share) _use_share=0; shift ;;
-		--vault)            _use_vault=1; shift ;;
-		*)                  shift ;;
+		--port|-p) [ "$#" -ge 2 ] || exit 1; _ssh_port="$2"; shift 2 ;;
+		*)
+			if _prov_consume_flag "$@"; then
+				[ "$#" -ge "${_prov_shift}" ] && shift "${_prov_shift}"
+			else
+				shift
+			fi
+			;;
 	esac
 done
+
+_use_vault="${_prov_vault}"
+_use_share=0
+if [ "${_prov_share}" -ge 0 ]; then
+	_use_share="${_prov_share}"
+elif [ "${_host_os}" = "FreeBSD" ] || [ "${_host_os}" = "Linux" ]; then
+	[ "${_prov_profile}" -eq 1 ] || [ "${_prov_setup_clone}" -eq 1 ] && _use_share=1 || true
+fi
+
+if [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
+	_ui_info "Modo virgin: nenhuma camada selecionada para ${_guest_id}."
+	exit 0
+fi
 
 _ssh_base="ssh -p ${_ssh_port} -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
@@ -103,41 +116,55 @@ EOF
 	fi
 fi
 
-_ui_step "Provisionando Environment (Setup, Shell, Profile) e acesso ao host em ${_vm_user}@${_vm_ip}..."
-${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" << 'EOF'
+_ui_step "Provisionando (${_prov_preset}) em ${_vm_user}@${_vm_ip}..."
+_setup_run_arg="${_prov_setup_run:-none}"
+${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" << 'EOF'
 set -eu
 export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
 _gid="$1"
-_vault="$2"
-_hos="$3"
-_share="$4"
-_hhome="$5"
-_nip="$6"
+_p_sh="$2"
+_p_pr="$3"
+_p_sc="$4"
+_p_sr="$5"
+_vault="$6"
+_hos="$7"
+_share="$8"
+_hhome="$9"
+shift 9
+_nip="${1:-192.168.8.1}"
 if [ "$(id -u)" -ne 0 ]; then
 	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
 else
 	_elev=""
 fi
-case "${_gid}" in
-	lx) ${_elev} apt-get update && ${_elev} apt-get install -y git curl zsh ;;
-	fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y git curl zsh ;;
-	ob) ${_elev} pkg_add -I git curl zsh || true ;;
-	nb)
-		if command -v pkgin > "/dev/null" 2>&1; then
-			${_elev} pkgin -y update && ${_elev} pkgin -y install git curl zsh || true
-		else
-			_nb_ver="$(uname -r | cut -d_ -f1)"
-			_nb_arch="$(uname -m)"
-			_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
-			${_elev} env PKG_PATH="${_pkg_p}" pkg_add git curl zsh || true
-		fi
-		;;
-esac
-_zsh_bin="$(command -v zsh 2> "/dev/null" || true)"
-if [ -n "${_zsh_bin}" ]; then
-	grep -qx "${_zsh_bin}" /etc/shells 2> "/dev/null" || echo "${_zsh_bin}" | ${_elev} tee -a /etc/shells > "/dev/null" 2>&1 || true
-	_u_me="$(id -un)"
-	${_elev} chsh -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} usermod -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} pw usermod "${_u_me}" -s "${_zsh_bin}" > "/dev/null" 2>&1 || true
+_pkgs=""
+[ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ] || [ "${_vault}" -eq 1 ] && _pkgs="git"
+if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _pkgs="${_pkgs:+${_pkgs} }curl"; fi
+[ "${_p_sh}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }zsh"
+if [ -n "${_pkgs}" ]; then
+	case "${_gid}" in
+		lx) ${_elev} apt-get update && ${_elev} apt-get install -y ${_pkgs} ;;
+		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
+		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
+		nb)
+			if command -v pkgin > "/dev/null" 2>&1; then
+				${_elev} pkgin -y update && ${_elev} pkgin -y install ${_pkgs} || true
+			else
+				_nb_ver="$(uname -r | cut -d_ -f1)"
+				_nb_arch="$(uname -m)"
+				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
+			fi
+			;;
+	esac
+fi
+if [ "${_p_sh}" -eq 1 ]; then
+	_zsh_bin="$(command -v zsh 2> "/dev/null" || true)"
+	if [ -n "${_zsh_bin}" ]; then
+		grep -qx "${_zsh_bin}" /etc/shells 2> "/dev/null" || echo "${_zsh_bin}" | ${_elev} tee -a /etc/shells > "/dev/null" 2>&1 || true
+		_u_me="$(id -un)"
+		${_elev} chsh -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} usermod -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} pw usermod "${_u_me}" -s "${_zsh_bin}" > "/dev/null" 2>&1 || true
+	fi
 fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
 	${_elev} mkdir -p "${_hhome}" 2> "/dev/null" || true
@@ -169,28 +196,40 @@ if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && 
 		esac
 	fi
 fi
-mkdir -p "${HOME}/.local/share"
-for _repo in setup shell profile; do
-	_dst="${HOME}/.local/share/${_repo}"
-	if [ -d "${_dst}/.git" ]; then
-		git -C "${_dst}" pull --ff-only
-	else
-		git clone "https://github.com/GabrielFrigo4/${_repo}.git" "${_dst}"
-	fi
-done
+_repos=""
+[ "${_p_sc}" -eq 1 ] && _repos="${_repos} setup"
+[ "${_p_sh}" -eq 1 ] && _repos="${_repos} shell"
+[ "${_p_pr}" -eq 1 ] && _repos="${_repos} profile"
+if [ -n "${_repos}" ] || [ "${_vault}" -eq 1 ]; then
+	mkdir -p "${HOME}/.local/share"
+	for _repo in ${_repos}; do
+		_dst="${HOME}/.local/share/${_repo}"
+		[ -d "${_dst}/.git" ] && git -C "${_dst}" pull --ff-only || git clone "https://github.com/GabrielFrigo4/${_repo}.git" "${_dst}"
+	done
+fi
 if [ "${_vault}" -eq 1 ]; then
 	_vdst="${HOME}/.local/share/vault"
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
 fi
-SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
-if [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
+[ "${_p_sh}" -eq 1 ] && { SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2; }
+if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
 	sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2
 fi
-case "${_gid}" in
-	lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; ${_elev} rm -rf /var/lib/apt/lists/* > "/dev/null" 2>&1 || true ;;
-	fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
-	nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
-esac
+if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/setup/setup.sh" ]; then
+	if [ "${_p_sr}" = "dev" ]; then
+		sh "${HOME}/.local/share/setup/setup.sh" base
+		sh "${HOME}/.local/share/setup/setup.sh" dev-host
+	else
+		sh "${HOME}/.local/share/setup/setup.sh" "${_p_sr}"
+	fi
+fi
+if [ -n "${_pkgs}" ]; then
+	case "${_gid}" in
+		lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; ${_elev} rm -rf /var/lib/apt/lists/* > "/dev/null" 2>&1 || true ;;
+		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
+		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
+	esac
+fi
 EOF
 
 _ui_ok "Environment provisionado com sucesso na VM (${_guest_id})!"
