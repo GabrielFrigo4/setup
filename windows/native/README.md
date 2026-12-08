@@ -55,8 +55,8 @@ Execute a partir do clone local em um terminal com privilégios de Administrador
 ```cmd
 windows\native\pkg\winget.cmd
 windows\native\pkg\scoop.cmd
-powershell -ExecutionPolicy Bypass -File windows\native\setup.ps1
-powershell -ExecutionPolicy Bypass -File windows\native\workspace.ps1
+pwsh -ExecutionPolicy Bypass -File windows\native\setup.ps1
+pwsh -ExecutionPolicy Bypass -File windows\native\workspace.ps1
 ```
 
 ## Higiene de `PATH` e Shims MSYS2 (`setup.ps1`)

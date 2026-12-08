@@ -131,7 +131,7 @@ def main():
                 scanned += 1
                 p = os.path.join(root, f)
                 rel = os.path.relpath(p, repo_root)
-                ps_bin = shutil.which("pwsh") or shutil.which("powershell")
+                ps_bin = shutil.which("pwsh")
                 if ps_bin:
                     ps_script = (
                         "$t=$null; $e=$null; "

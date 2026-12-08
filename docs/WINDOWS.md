@@ -42,7 +42,7 @@ A pasta [`security/`](../windows/native/security/) concentra ferramentas essenci
 No Windows nativo, o **`uv`** é instalado como ferramenta central de execução de scripts Python e gerenciador de pacotes ultrarrápido:
 
 - **Instalação via Winget:** `winget install --id=astral-sh.uv --accept-package-agreements --accept-source-agreements`
-- **Instalação via PowerShell:** `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+- **Instalação via PowerShell:** `pwsh -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 - **Automação Nativa (`uv` + Ferramentas):** Configurado na receita [`windows/native/dev-tools.cmd`](../windows/native/dev-tools.cmd).
 - **Stack Python Completa (TUI/GUI/Visão/Docs/Ollama):** Provisionada em [`windows/native/languages/python.cmd`](../windows/native/languages/python.cmd) e no subsistema UCRT64 via [`windows/msys2/languages.sh`](../windows/msys2/languages.sh).
 
@@ -57,7 +57,7 @@ Para compilação de shaders e gamedev no Windows:
 
 ## ⚡ 2. Subsistema MSYS2 UCRT64 (`windows/msys2/`)
 
-O **MSYS2 UCRT64** provê um ambiente de desenvolvimento POSIX completo que compila código nativo Win32/x86*64 utilizando o \_Universal C Runtime* moderno da Microsoft:
+O **MSYS2 UCRT64** provê um ambiente de desenvolvimento POSIX completo que compila código nativo Win32/x86_64 utilizando o _Universal C Runtime_ moderno da Microsoft:
 
 - **Por que UCRT64?** Elimina os problemas de compatibilidade do antigo `MSVCRT.dll` e fornece suporte completo a UTF-8, C17/C23, C++23 e toolchains LLVM/Clang modernas.
 - **Zero Overhead:** Os binários gerados pelo MSYS2 rodam nativamente no Windows sem camadas de emulação ou dependência de daemons.
