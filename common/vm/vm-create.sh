@@ -124,7 +124,7 @@ case "${DETECTED_OS}" in
 		_tmp_dir="$(mktemp -d)"
 		_ci_iso="${_tmp_dir}/cidata.iso"
 		[ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] && _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}" || _ci_iso=""
-		_ps_exe="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps_exe="powershell.exe"
+		_ps_exe="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps_exe="pwsh"
 		_win_ps="$(cygpath -w "${_setup_root}/common/vm/backend-hyperv.ps1" 2> "/dev/null" || echo "${_setup_root}/common/vm/backend-hyperv.ps1")"
 		"${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" create "${_vm_name}" \
 			-GuestId "${_guest_id}" -ImagePath "${_img_path}" -IsoPath "${_ci_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"

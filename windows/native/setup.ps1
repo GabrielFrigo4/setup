@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------
-# Recipe: Windows PowerShell Modules, Emacs Daemon & Ollama
+# Recipe: PowerShell (pwsh) Modules, Emacs Daemon & Ollama
 # ----------------------------------------------------------------
 [CmdletBinding()]
 param ()
@@ -142,4 +142,4 @@ if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe
 	}
 }
 
-Write-Host "[V] Configuracao Windows PowerShell finalizada com sucesso!" -ForegroundColor Green
+Write-Host "[V] Configuracao PowerShell (pwsh) finalizada com sucesso!" -ForegroundColor Green

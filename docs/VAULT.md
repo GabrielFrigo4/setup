@@ -46,7 +46,7 @@ O Vault provê carregadores nativos para todos os ambientes do ecossistema:
 | :------------------------ | :---------------------------------------- |
 | **`vault.sh`**            | POSIX `sh`, Bash, Zsh                     |
 | **`vault.fish`**          | Fish Shell                                |
-| **`vault.ps1`**           | PowerShell Core e Windows PowerShell      |
+| **`vault.ps1`**           | PowerShell (`pwsh`)                       |
 | **`vault.cmd`**           | Prompt de Comando (CMD Batch)             |
 | **`vault.lua`**           | Clink / Lua (CMD Avançado)                |
 | **`vault.nu`**            | NuShell                                   |
