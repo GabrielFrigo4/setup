@@ -20,7 +20,7 @@ while [ "$#" -gt 0 ]; do
 		-f|--format)  [ "$#" -ge 2 ] || { _ui_err "Opção -f requer raw ou qcow2."; exit 1; }; _fmt="$2"; shift 2 ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] <lx|fb|ob|nb|il>
+				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] <lx|fb|ob|nb>
 			EOF
 			exit 0
 			;;
@@ -29,7 +29,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
-[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob, nb ou il."; exit 1; }
+[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob ou nb."; exit 1; }
 [ -n "${_dest_dir}" ] || _dest_dir="$(_vm_image_cache_dir)"
 _arch="$(_vm_host_arch)"
 _fetch_regex() { curl -sL "$1" 2> "/dev/null" | grep -oE "$2" | tail -n 1 || true; }
@@ -83,16 +83,8 @@ _resolve_vm_image() {
 			_alt_chk_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
 			_alg="sha512"
 			;;
-		il)
-			_base="https://downloads.omnios.org/media/stable"
-			_il_name="$(_fetch_regex "${_base}/" 'omnios-r[0-9]+\.cloud\.raw\.zst')"
-			_img_name="${_il_name:-omnios-r151060.cloud.raw.zst}"
-			_img_url="${_base}/${_img_name}"
-			_chk_url="${_img_url}.sha256"
-			_alg="sha256"
-			;;
 		*)
-			_ui_err "Guest desconhecido: $1 (use lx, fb, ob, nb ou il)."
+			_ui_err "Guest desconhecido: $1 (use lx, fb, ob ou nb)."
 			exit 1
 			;;
 	esac
@@ -101,7 +93,6 @@ _resolve_vm_image() {
 _resolve_vm_image "${_guest}"
 _final_name="${_img_name%.xz}"
 _final_name="${_final_name%.gz}"
-_final_name="${_final_name%.zst}"
 _final_path="${_dest_dir}/${_final_name}"
 _dl_path="${_dest_dir}/${_img_name}"
 
@@ -135,7 +126,7 @@ if ! curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3
 fi
 
 if [ -n "${_chk_url}" ]; then
-	_sum="$(curl -sL --connect-timeout 10 "${_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") || NF == 1 { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	_sum="$(curl -sL --connect-timeout 10 "${_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
 	if [ -z "${_sum}" ] && [ -n "${_alt_chk_url}" ]; then
 		_sum="$(curl -sL --connect-timeout 10 "${_alt_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" '$NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
 	fi
@@ -153,9 +144,8 @@ mv -f "${_part_path}" "${_dl_path}"
 trap - EXIT INT TERM
 
 case "${_dl_path}" in
-	*.xz)  unxz -f "${_dl_path}" ;;
-	*.gz)  gzip -df "${_dl_path}" ;;
-	*.zst) zstd -df --rm "${_dl_path}" > "/dev/null" 2>&1 || unzstd -f --rm "${_dl_path}" ;;
+	*.xz) unxz -f "${_dl_path}" ;;
+	*.gz) gzip -df "${_dl_path}" ;;
 esac
 
 _ui_ok "Imagem pronta em: ${_final_path}" >&2

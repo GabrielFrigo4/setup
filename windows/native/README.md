@@ -58,3 +58,7 @@ windows\native\pkg\scoop.cmd
 powershell -ExecutionPolicy Bypass -File windows\native\setup.ps1
 powershell -ExecutionPolicy Bypass -File windows\native\workspace.ps1
 ```
+
+## Higiene de `PATH` e Shims MSYS2 (`setup.ps1`)
+
+O `setup.ps1` garante a ordem canônica do `PATH` do usuário (`C:\msys64\ucrt64\bin` → `C:\msys64\usr\local\bin` → `C:\msys64\usr\bin` antes de `scoop\shims` e `GnuWin32`, com deduplicação em `REG_EXPAND_SZ`) para que `make.exe` e `sh.exe` do MSYS2 não sejam sombreados por BusyBox/Scoop, e endurece o shim `/ucrt64/bin/prettier` para invocar `node.exe` diretamente.

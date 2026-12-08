@@ -144,7 +144,7 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf"
 			${ELEVATE} rm -f "${_vm_dir}/install.img"
 			${ELEVATE} vm start "${_vm_name}"
-		elif [ "${_guest_id}" = "nb" ] || [ "${_guest_id}" = "il" ]; then
+		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
@@ -164,7 +164,7 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 			EOF
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
+				--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
 				vm console -w "${_vm_name}" &
 			_spid=$!
 			${ELEVATE} vm start "${_vm_name}"
@@ -217,7 +217,6 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 				FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 				NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
-				OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"

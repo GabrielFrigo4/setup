@@ -160,26 +160,3 @@ jobs:
                       find netbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=netbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
-
-    illumos:
-        name: ☀️ illumos (OmniOS) Matrix
-        runs-on: ubuntu-24.04
-        steps:
-            - name: Checkout Code
-              uses: actions/checkout@v7
-
-            - name: Refresh APT Package Index
-              run: sudo apt update
-
-            - name: Verify Detection, Syntax & Dry-Run Profiles in OmniOS
-              uses: vmactions/omnios-vm@v1
-              with:
-                  usesh: true
-                  envs: "CI GITHUB_ACTIONS"
-                  run: |
-                      . ./core/detect.sh
-                      echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
-                      [ "${DETECTED_OS}" = "illumos" ] || exit 1
-                      find illumos common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
-                      sh setup.sh --profile=server --dry-run
-                      sh setup.sh --profile=base --dry-run

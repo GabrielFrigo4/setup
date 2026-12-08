@@ -57,7 +57,7 @@ Para compilação de shaders e gamedev no Windows:
 
 ## ⚡ 2. Subsistema MSYS2 UCRT64 (`windows/msys2/`)
 
-O **MSYS2 UCRT64** provê um ambiente de desenvolvimento POSIX completo que compila código nativo Win32/x86_64 utilizando o _Universal C Runtime_ moderno da Microsoft:
+O **MSYS2 UCRT64** provê um ambiente de desenvolvimento POSIX completo que compila código nativo Win32/x86*64 utilizando o \_Universal C Runtime* moderno da Microsoft:
 
 - **Por que UCRT64?** Elimina os problemas de compatibilidade do antigo `MSVCRT.dll` e fornece suporte completo a UTF-8, C17/C23, C++23 e toolchains LLVM/Clang modernas.
 - **Zero Overhead:** Os binários gerados pelo MSYS2 rodam nativamente no Windows sem camadas de emulação ou dependência de daemons.

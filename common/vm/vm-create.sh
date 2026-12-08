@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -21,8 +21,7 @@ case "${_guest_id}" in
 	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
 	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
 	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-	il) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
-	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb ou il."; exit 1 ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob ou nb."; exit 1 ;;
 esac
 
 _vm_user="$(_vm_default_user "${_guest_id}")"
@@ -46,7 +45,7 @@ while [ "$#" -gt 0 ]; do
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: vm-create.sh <lx|fb|ob|nb|il> [opções]
+				Uso: vm-create.sh <lx|fb|ob|nb> [opções]
 				  --name NOME          Nome da VM
 				  --ram 2G             Memória RAM alocada
 				  --cpus 2             Número de vCPUs

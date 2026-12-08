@@ -94,4 +94,52 @@ if (Test-Path $OllamaAppPath) {
 	Write-Warning "Ollama nao foi encontrado em '$OllamaAppPath'. Atalhos ignorados."
 }
 
+### ================================
+### CANONICAL PATH & MSYS2 SHIMS
+### ================================
+Write-Host "[*] Normalizando ordem do PATH do usuario (MSYS2 antes de Scoop/GnuWin32)..." -ForegroundColor Cyan
+
+$RegUser = 'HKCU:\Environment'
+$RawUserPath = (Get-Item -LiteralPath $RegUser).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
+	$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
+	$MsysUsrBin = Join-Path $MsysRoot 'usr\bin'
+	$MsysLocalBin = Join-Path $MsysRoot 'usr\local\bin'
+	$UserParts = $RawUserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+	$Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+	$Clean = [System.Collections.Generic.List[string]]::new()
+	$InsertedUsrBin = $false
+
+	foreach ($Part in $UserParts) {
+		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
+		if ($Norm -ieq $MsysUsrBin) { continue }
+		if ($Seen.Add($Norm)) {
+			$Clean.Add($Part)
+			if ($Norm -ieq $MsysLocalBin -and -not $InsertedUsrBin -and (Test-Path -LiteralPath $MsysUsrBin)) {
+				if ($Seen.Add($MsysUsrBin)) {
+					$Clean.Add($MsysUsrBin)
+					$InsertedUsrBin = $true
+				}
+			}
+		}
+	}
+	if (-not $InsertedUsrBin -and (Test-Path -LiteralPath $MsysUsrBin) -and $Seen.Add($MsysUsrBin)) {
+		$Clean.Insert(0, $MsysUsrBin)
+	}
+	$NewUserPath = $Clean -join ';'
+	if ($NewUserPath -ne $RawUserPath) {
+		[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Environment', 'Path', $NewUserPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+	}
+}
+
+$PrettierShim = Join-Path (if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }) 'ucrt64\bin\prettier'
+$NodeExe = Join-Path (if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }) 'ucrt64\bin\node.exe'
+if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe)) {
+	$ShimContent = Get-Content -LiteralPath $PrettierShim -Raw
+	if ($ShimContent -match '\$basedir/node"') {
+		$FixedShim = ($ShimContent -replace '\$basedir/node"', '$basedir/node.exe"') -replace "`r`n", "`n"
+		[System.IO.File]::WriteAllText($PrettierShim, $FixedShim, [System.Text.UTF8Encoding]::new($false))
+	}
+}
+
 Write-Host "[V] Configuracao Windows PowerShell finalizada com sucesso!" -ForegroundColor Green

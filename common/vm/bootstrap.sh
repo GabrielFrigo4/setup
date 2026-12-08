@@ -6,13 +6,12 @@ set -eu
 
 _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
-. "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
 _vm_user="${2:-}"
 _vm_ip="${3:-}"
-[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--nfs|--no-nfs]"; exit 1; }
+[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--nfs|--no-nfs]"; exit 1; }
 
 _ssh_port=22
 _host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
@@ -134,7 +133,7 @@ _hhome="$9"
 shift 9
 _nip="${1:-192.168.8.1}"
 if [ "$(id -u)" -ne 0 ]; then
-	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v pfexec > "/dev/null" 2>&1; then _elev="pfexec"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
+	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
 else
 	_elev=""
 fi
@@ -151,18 +150,12 @@ if [ -n "${_pkgs}" ]; then
 			if command -v pkgin > "/dev/null" 2>&1; then
 				${_elev} pkgin -y update && ${_elev} pkgin -y install ${_pkgs} || true
 			else
-				_nb_ver="$(uname -r | cut -d_ -f1)"; _nb_arch="$(uname -m)"
-				${_elev} env PKG_PATH="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All" pkg_add ${_pkgs} || true
-			fi ;;
-		il) ${_elev} pkg install -q ${_pkgs} || true ;;
-	esac
-fi
-if [ "${_vault}" -eq 1 ] && ! command -v git-crypt > "/dev/null" 2>&1; then
-	case "${_gid}" in
-		lx) ${_elev} apt-get install -y git-crypt > "/dev/null" 2>&1 || true ;;
-		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y security/git-crypt > "/dev/null" 2>&1 || true ;;
-		ob) ${_elev} pkg_add -I git-crypt > "/dev/null" 2>&1 || true ;;
-		nb) command -v pkgin > "/dev/null" 2>&1 && ${_elev} pkgin -y install git-crypt > "/dev/null" 2>&1 || true ;;
+				_nb_ver="$(uname -r | cut -d_ -f1)"
+				_nb_arch="$(uname -m)"
+				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
+			fi
+			;;
 	esac
 fi
 if [ "${_p_sh}" -eq 1 ]; then
@@ -187,10 +180,8 @@ if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && 
 				;;
 			nb)
 				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount_nfs -3 -o rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2 ;;
-			il)
-				grep -q "${_hhome}" /etc/vfstab 2> "/dev/null" || echo "${_nip}:${_hhome} - ${_hhome} nfs - yes vers=3,rw,soft,intr" | ${_elev} tee -a /etc/vfstab > "/dev/null"
-				${_elev} mount -F nfs -o vers=3,rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2 ;;
+				${_elev} mount_nfs -3 -o rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
+				;;
 		esac
 	elif [ "${_hos}" = "Linux" ]; then
 		case "${_gid}" in
@@ -219,7 +210,6 @@ fi
 if [ "${_vault}" -eq 1 ]; then
 	_vdst="${HOME}/.local/share/vault"
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
-	[ -d "${_vdst}" ] && chmod 0700 "${_vdst}" 2> "/dev/null" || true
 fi
 [ "${_p_sh}" -eq 1 ] && { SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2; }
 if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
@@ -241,9 +231,5 @@ if [ -n "${_pkgs}" ]; then
 	esac
 fi
 EOF
-
-if [ "${_use_vault}" -eq 1 ]; then
-	_vm_push_vault_key "${_ssh_base}" "${_vm_user}@${_vm_ip}" "\${HOME}/.local/share/vault"
-fi
 
 _ui_ok "Environment provisionado com sucesso na VM (${_guest_id})!"

@@ -65,17 +65,11 @@ format: prettier
 prettier:
 	echo "🎨 Formatando documentações e configurações com Prettier..."
 	if command -v prettier > "/dev/null" 2>&1; then \
-		find . -type f \( -name "*.md" -o -name "*.json" -o -name "*.jsonc" -o -name "*.yml" -o -name "*.yaml" -o -name "*.html" -o -name "*.css" \) \
-			! -path "*/OSS/*" ! -path "*/.git/*" ! -path "*/.venv/*" ! -path "*/node_modules/*" \
-			! -path "*/var/*" ! -path "*/tmp/*" ! -path "*/build/*" ! -path "*/dist/*" \
-			! -path "*/target/*" ! -path "*/.cache/*" \
-			-exec prettier --write {} + 2> "/dev/null" || true; \
+		prettier --write --ignore-unknown .; \
 	elif command -v npx > "/dev/null" 2>&1; then \
-		find . -type f \( -name "*.md" -o -name "*.json" -o -name "*.jsonc" -o -name "*.yml" -o -name "*.yaml" -o -name "*.html" -o -name "*.css" \) \
-			! -path "*/OSS/*" ! -path "*/.git/*" ! -path "*/.venv/*" ! -path "*/node_modules/*" \
-			! -path "*/var/*" ! -path "*/tmp/*" ! -path "*/build/*" ! -path "*/dist/*" \
-			! -path "*/target/*" ! -path "*/.cache/*" \
-			-exec npx --yes prettier --write {} + 2> "/dev/null" || true; \
+		npx --yes prettier --write --ignore-unknown .; \
+	else \
+		echo "⚠️ Prettier não encontrado no PATH."; \
 	fi
 
 fix-banners:

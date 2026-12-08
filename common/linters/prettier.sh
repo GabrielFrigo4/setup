@@ -43,4 +43,18 @@ if ! command -v prettier > "/dev/null" 2>&1 && command -v npm > "/dev/null" 2>&1
 	${ELEVATE} npm install --global prettier
 fi
 
+case "$(uname -s 2> "/dev/null" || echo "")" in
+	MINGW*|MSYS*|CYGWIN*)
+		_prettier_bin="${MINGW_PREFIX:-/ucrt64}/bin/prettier"
+		if [ -f "${_prettier_bin}" ] && [ -f "${MINGW_PREFIX:-/ucrt64}/bin/node.exe" ]; then
+			if grep -q '\$basedir/node"' "${_prettier_bin}" 2> "/dev/null"; then
+				_prettier_tmp="$(mktemp 2> "/dev/null" || printf '%s/prettier.%s' "${TMPDIR:-/tmp}" "$$")"
+				sed 's|\$basedir/node"|$basedir/node.exe"|g' "${_prettier_bin}" > "${_prettier_tmp}" && mv -f "${_prettier_tmp}" "${_prettier_bin}"
+				chmod +x "${_prettier_bin}" 2> "/dev/null" || true
+			fi
+		fi
+		unset _prettier_bin _prettier_tmp
+		;;
+esac
+
 _ui_ok "Prettier configurado com sucesso!"
