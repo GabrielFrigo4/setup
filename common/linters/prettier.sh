@@ -50,7 +50,7 @@ case "$(uname -s 2> "/dev/null" || echo "")" in
 			if grep -q '\$basedir/node"' "${_prettier_bin}" 2> "/dev/null"; then
 				_prettier_tmp="$(mktemp 2> "/dev/null" || printf '%s/prettier.%s' "${TMPDIR:-/tmp}" "$$")"
 				sed 's|\$basedir/node"|$basedir/node.exe"|g' "${_prettier_bin}" > "${_prettier_tmp}" && mv -f "${_prettier_tmp}" "${_prettier_bin}"
-				chmod +x "${_prettier_bin}" 2> "/dev/null" || true
+				chmod 0755 "${_prettier_bin}" 2> "/dev/null" || true
 			fi
 		fi
 		unset _prettier_bin _prettier_tmp
