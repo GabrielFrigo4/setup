@@ -32,9 +32,9 @@ help:
 	cmd "workspace"      "Cria ~/Workspace e clona repositórios hub com make clone"; \
 	cmd "clean"          "Remove artefatos temporários, caches e ambientes virtuais (.venv)"; \
 	echo ""
-	@printf "  \033[1;32m%-16s\033[0m %s\n" "actions" "Exibe o status dos últimos runs do GitHub Actions (gh)"
-	@printf "  \033[1;32m%-16s\033[0m %s\n" "actions-logs" "Exibe os logs de falha dos últimos runs no GitHub Actions"
-	@printf "  \033[1;32m%-16s\033[0m %s\n" "actions-rerun" "Re-executa apenas jobs falhos/cancelados no GitHub Actions"
+	@printf "  %-16s %s\n" "actions" "Exibe o status dos últimos runs do GitHub Actions (gh)"
+	@printf "  %-16s %s\n" "actions-logs" "Exibe os logs de falha dos últimos runs no GitHub Actions"
+	@printf "  %-16s %s\n" "actions-rerun" "Re-executa apenas jobs falhos/cancelados no GitHub Actions"
 
 ### ================================
 ### GIT HOOKS & PERMISSIONS
