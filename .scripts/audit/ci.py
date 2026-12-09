@@ -14,13 +14,13 @@ except ImportError:
     sys.exit(0)
 
 CANONICAL_OS_ORDER = [
-    ("linux", "🐧 Linux (Ubuntu) Matrix"),
-    ("freebsd", "😈 FreeBSD Matrix"),
-    ("openbsd", "🐡 OpenBSD Matrix"),
-    ("netbsd", "🚩 NetBSD Matrix"),
-    ("illumos", "☀️ illumos (OmniOS) Matrix"),
-    ("macos", "🍎 macOS (Darwin) Matrix"),
-    ("windows", "🪟 Windows (MSYS2 UCRT64) Matrix"),
+    ("linux", "🐧 Linux (Ubuntu)"),
+    ("freebsd", "😈 FreeBSD"),
+    ("openbsd", "🐡 OpenBSD"),
+    ("netbsd", "🚩 NetBSD"),
+    ("illumos", "☀️ illumos (OmniOS)"),
+    ("macos", "🍎 macOS (Darwin)"),
+    ("windows", "🪟 Windows (MSYS2)"),
 ]
 CANONICAL_OS_MAP = dict(CANONICAL_OS_ORDER)
 CANONICAL_OS_IDS = [k for k, _ in CANONICAL_OS_ORDER]
@@ -69,6 +69,13 @@ def audit_workflow(path, rel_path, errors):
     os_jobs = [j for j in job_ids if j in CANONICAL_OS_MAP]
     if not os_jobs:
         return
+
+    extra_jobs = [j for j in job_ids if j not in CANONICAL_OS_MAP]
+    if extra_jobs:
+        errors.append(
+            f"{rel_path}: jobs fora da matriz canônica de 7 SOs: {', '.join(extra_jobs)} "
+            f"(mova auditorias estáticas para ci.yml ou para dentro do job linux)"
+        )
 
     missing = [j for j in CANONICAL_OS_IDS if j not in os_jobs]
     if missing:

@@ -16,7 +16,7 @@ env:
 
 jobs:
     linux:
-        name: 🐧 Linux (Ubuntu) Matrix
+        name: 🐧 Linux (Ubuntu)
         runs-on: ubuntu-latest
         steps:
             - name: Checkout Code
@@ -47,7 +47,7 @@ jobs:
                   sh setup.sh --profile=dev-host --dry-run
 
     freebsd:
-        name: 😈 FreeBSD Matrix
+        name: 😈 FreeBSD
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
@@ -68,7 +68,7 @@ jobs:
                       sh setup.sh --profile=dev-host --dry-run
 
     openbsd:
-        name: 🐡 OpenBSD Matrix
+        name: 🐡 OpenBSD
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
@@ -89,7 +89,7 @@ jobs:
                       sh setup.sh --profile=base --dry-run
 
     netbsd:
-        name: 🚩 NetBSD Matrix
+        name: 🚩 NetBSD
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
@@ -110,7 +110,7 @@ jobs:
                       sh setup.sh --profile=base --dry-run
 
     illumos:
-        name: ☀️ illumos (OmniOS) Matrix
+        name: ☀️ illumos (OmniOS)
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
@@ -130,7 +130,7 @@ jobs:
                       sh ./setup.sh --dry-run base
 
     macos:
-        name: 🍎 macOS (Darwin) Matrix
+        name: 🍎 macOS (Darwin)
         runs-on: macos-latest
         steps:
             - name: Checkout Code
@@ -147,7 +147,7 @@ jobs:
                   sh setup.sh --profile=base --dry-run
 
     windows:
-        name: 🪟 Windows (MSYS2 UCRT64) Matrix
+        name: 🪟 Windows (MSYS2)
         runs-on: windows-latest
         steps:
             - name: Checkout Code
