@@ -18,6 +18,7 @@ SCRIPTS = [
     ("formats.py", ".scripts/audit/formats.py", "Validação de Formatos (JSON, YAML, PS1, REG)"),
     ("skills.py", ".scripts/audit/skills.py", "Orçamento e Integridade de Skills (17-128-256)"),
     ("tone.py", ".scripts/audit/tone.py", "Tom Técnico, Economia de Tokens & Escapes ANSI"),
+    ("ci.py", ".scripts/audit/ci.py", "Padronização CI/CD & Matriz Canônica (7 OSes)"),
 ]
 
 

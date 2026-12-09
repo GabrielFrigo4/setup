@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# template:sync
+# ----------------------------------------------------------------
+# Audit: CI/CD Workflow Symmetry, OS Matrix Order & Runner Standards
+# ----------------------------------------------------------------
+
+import os
+import sys
+
+try:
+    import yaml
+except ImportError:
+    print("AVISO: PyYAML ausente; pulando auditoria de CI/CD.")
+    sys.exit(0)
+
+CANONICAL_OS_ORDER = [
+    ("linux", "🐧 Linux (Ubuntu) Matrix"),
+    ("freebsd", "😈 FreeBSD Matrix"),
+    ("openbsd", "🐡 OpenBSD Matrix"),
+    ("netbsd", "🚩 NetBSD Matrix"),
+    ("illumos", "☀️ illumos (OmniOS) Matrix"),
+    ("macos", "🍎 macOS (Darwin) Matrix"),
+    ("windows", "🪟 Windows (MSYS2 UCRT64) Matrix"),
+]
+CANONICAL_OS_MAP = dict(CANONICAL_OS_ORDER)
+CANONICAL_OS_IDS = [k for k, _ in CANONICAL_OS_ORDER]
+LEGACY_OS_IDS = {"test-omnios", "omnios", "ubuntu", "win", "darwin"}
+FORBIDDEN_VM_KEYS = {"release", "mem", "cpu"}
+
+
+def audit_workflow(path, rel_path, errors):
+    with open(path, "r", encoding="utf-8") as fp:
+        data = yaml.safe_load(fp)
+    if not isinstance(data, dict):
+        return
+
+    fname = os.path.basename(path)
+    jobs = data.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return
+
+    if fname == "test.yml" and data.get("name") != "Tests":
+        errors.append(f"{rel_path}: workflow name deve ser 'Tests' (atual: {data.get('name')!r})")
+
+    for jid, jcfg in jobs.items():
+        if not isinstance(jcfg, dict):
+            continue
+        for step in jcfg.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            if uses.startswith("actions/checkout@v") and not uses.endswith(("@v7", "@v6", "@v5")):
+                errors.append(f"{rel_path} [{jid}]: checkout desatualizado ({uses}); use actions/checkout@v7")
+            if uses.startswith("vmactions/"):
+                w = step.get("with") or {}
+                if isinstance(w, dict):
+                    bad = sorted(FORBIDDEN_VM_KEYS.intersection(w.keys()))
+                    if bad:
+                        errors.append(f"{rel_path} [{jid}]: chaves hardcoded proibidas em {uses}: {', '.join(bad)}")
+
+    if fname not in ("test.yml", "test-matrix.yml"):
+        return
+
+    job_ids = list(jobs.keys())
+    legacy_found = [j for j in job_ids if j in LEGACY_OS_IDS]
+    for j in legacy_found:
+        errors.append(f"{rel_path}: job_id legado '{j}' (use taxonomia canônica: {', '.join(CANONICAL_OS_IDS)})")
+
+    os_jobs = [j for j in job_ids if j in CANONICAL_OS_MAP]
+    if not os_jobs:
+        return
+
+    missing = [j for j in CANONICAL_OS_IDS if j not in os_jobs]
+    if missing:
+        errors.append(f"{rel_path}: matriz multi-OS incompleta; faltam: {', '.join(missing)}")
+
+    if os_jobs != [j for j in CANONICAL_OS_IDS if j in os_jobs]:
+        errors.append(
+            f"{rel_path}: ordem dos jobs fora do padrão "
+            f"(esperado: {' -> '.join(CANONICAL_OS_IDS)}; atual: {' -> '.join(os_jobs)})"
+        )
+
+    for jid in os_jobs:
+        expected_name = CANONICAL_OS_MAP[jid]
+        actual_name = (jobs.get(jid) or {}).get("name")
+        if actual_name != expected_name:
+            errors.append(f"{rel_path} [{jid}]: name fora do padrão (esperado: {expected_name!r}; atual: {actual_name!r})")
+
+
+def main():
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    wf_dir = os.path.join(repo_root, ".github", "workflows")
+    errors = []
+
+    if os.path.isdir(wf_dir):
+        for fname in sorted(os.listdir(wf_dir)):
+            if fname.endswith((".yml", ".yaml")):
+                full = os.path.join(wf_dir, fname)
+                audit_workflow(full, f".github/workflows/{fname}", errors)
+
+    if errors:
+        print("❌ ERROS DE PADRONIZAÇÃO CI/CD DETECTADOS:")
+        for err in errors:
+            print(f"  - {err}")
+        sys.exit(1)
+
+    print("✅ CI/CD workflows em conformidade com a taxonomia e ordem canônica.")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

@@ -46,48 +46,6 @@ jobs:
                   sh setup.sh --profile=base --dry-run
                   sh setup.sh --profile=dev-host --dry-run
 
-    macos:
-        name: 🍎 macOS Matrix
-        runs-on: macos-latest
-        steps:
-            - name: Checkout Code
-              uses: actions/checkout@v7
-
-            - name: Verify Detection, Syntax & Dry-Run Profiles
-              run: |
-                  . ./core/detect.sh
-                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
-                  [ "${DETECTED_OS}" = "macos" ] || exit 1
-                  [ "${DETECTED_DISTRO_FAMILY}" = "macos" ] || exit 1
-                  find macos common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
-                  sh setup.sh --profile=macos-desktop --dry-run
-                  sh setup.sh --profile=base --dry-run
-
-    windows:
-        name: 🪟 Windows (MSYS2) Matrix
-        runs-on: windows-latest
-        steps:
-            - name: Checkout Code
-              uses: actions/checkout@v7
-
-            - name: Setup MSYS2
-              uses: msys2/setup-msys2@v2
-              with:
-                  msystem: UCRT64
-                  update: true
-
-            - name: Verify Detection, Syntax & Dry-Run Profile
-              shell: msys2 {0}
-              run: |
-                  . ./core/detect.sh
-                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
-                  [ "${DETECTED_OS}" = "windows" ] || exit 1
-                  [ "${DETECTED_DISTRO_FAMILY}" = "msys2" ] || exit 1
-                  for _f in windows/msys2/*.sh setup.sh; do
-                    sh -n "${_f}" || exit 1
-                  done
-                  sh setup.sh --profile=base --dry-run
-
     freebsd:
         name: 😈 FreeBSD Matrix
         runs-on: ubuntu-24.04
@@ -151,12 +109,12 @@ jobs:
                       sh setup.sh --profile=netbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
 
-    test-omnios:
-        name: ☀️ OmniOS (illumos) Matrix
+    illumos:
+        name: ☀️ illumos (OmniOS) Matrix
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Verify Detection & Dry-Run Profiles in OmniOS
               uses: vmactions/omnios-vm@v1
@@ -170,3 +128,45 @@ jobs:
                       echo "DETECTED_OS=${DETECTED_OS}"
                       [ "${DETECTED_OS}" = "illumos" ]
                       sh ./setup.sh --dry-run base
+
+    macos:
+        name: 🍎 macOS (Darwin) Matrix
+        runs-on: macos-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Verify Detection, Syntax & Dry-Run Profiles
+              run: |
+                  . ./core/detect.sh
+                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                  [ "${DETECTED_OS}" = "macos" ] || exit 1
+                  [ "${DETECTED_DISTRO_FAMILY}" = "macos" ] || exit 1
+                  find macos common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                  sh setup.sh --profile=macos-desktop --dry-run
+                  sh setup.sh --profile=base --dry-run
+
+    windows:
+        name: 🪟 Windows (MSYS2 UCRT64) Matrix
+        runs-on: windows-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v7
+
+            - name: Setup MSYS2
+              uses: msys2/setup-msys2@v2
+              with:
+                  msystem: UCRT64
+                  update: true
+
+            - name: Verify Detection, Syntax & Dry-Run Profile
+              shell: msys2 {0}
+              run: |
+                  . ./core/detect.sh
+                  echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
+                  [ "${DETECTED_OS}" = "windows" ] || exit 1
+                  [ "${DETECTED_DISTRO_FAMILY}" = "msys2" ] || exit 1
+                  for _f in windows/msys2/*.sh setup.sh; do
+                    sh -n "${_f}" || exit 1
+                  done
+                  sh setup.sh --profile=base --dry-run
