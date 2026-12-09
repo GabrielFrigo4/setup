@@ -89,7 +89,7 @@ jobs:
                   sh setup.sh --profile=base --dry-run
 
     freebsd:
-        name: 😈 FreeBSD (15.x) Matrix
+        name: 😈 FreeBSD Matrix
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout Code
@@ -98,7 +98,6 @@ jobs:
             - name: Verify Detection & Dry-Run Profiles in FreeBSD
               uses: vmactions/freebsd-vm@v1
               with:
-                  release: "15"
                   usesh: true
                   envs: "CI GITHUB_ACTIONS"
                   run: |
