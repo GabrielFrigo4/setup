@@ -52,6 +52,14 @@ _ui_banner "Universal Setup Orchestrator"
 _ui_info "Sistema detectado: ${DETECTED_OS} (${DETECTED_DISTRO} / ${DETECTED_DISTRO_FAMILY}) | Raiz: ${_repo_root}"
 [ "${_dry_run}" -eq 1 ] && _ui_warn "Modo DRY-RUN ativado (nenhuma receita será executada)."
 
+if [ "${_dry_run}" -eq 0 ] && [ "${DETECTED_OS}" = "freebsd" ] && [ "${DETECTED_VIRT_ENV:-bare-metal}" = "bare-metal" ]; then
+	case "${_profile}" in
+		base|desktop|freebsd-desktop|virtualization|host|server)
+			[ -f "${_repo_root}/freebsd/common/system/restore.sh" ] && sh "${_repo_root}/freebsd/common/system/restore.sh" checkpoint agent || true
+			;;
+	esac
+fi
+
 if [ -z "${_profile}" ]; then
 	_ui_step "Selecione o perfil de provisionamento:"
 	_ui_sub "1) base            (Clean Host portátil)"
