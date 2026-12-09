@@ -150,3 +150,23 @@ jobs:
                       find netbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=netbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
+
+    test-omnios:
+        name: ☀️ OmniOS (illumos) Matrix
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v4
+
+            - name: Verify Detection & Dry-Run Profiles in OmniOS
+              uses: vmactions/omnios-vm@v1
+              with:
+                  usesh: true
+                  run: |
+                      set -e
+                      export PATH="/usr/gnu/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
+                      sh -n setup.sh core/*.sh common/vm/*.sh illumos/server/base.sh
+                      . ./core/detect.sh
+                      echo "DETECTED_OS=${DETECTED_OS}"
+                      [ "${DETECTED_OS}" = "illumos" ]
+                      sh ./setup.sh --dry-run base

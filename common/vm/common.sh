@@ -37,10 +37,11 @@ _vm_find_ssh_pubkey() {
 
 _vm_default_user() {
 	case "$1" in
-		lx) echo "${LINUX_HOST_USER:-${USER:-debian}}" ;;
+		lx) echo "${LINUX_HOST_USER:-debian}" ;;
 		fb) echo "${FREEBSD_HOST_USER:-${FREEBSD_USER:-freebsd}}" ;;
 		ob) echo "${OPENBSD_HOST_USER:-${OPENBSD_USER:-openbsd}}" ;;
 		nb) echo "${NETBSD_HOST_USER:-${NETBSD_USER:-netbsd}}" ;;
+		il) echo "${ILLUMOS_HOST_USER:-${OMNIOS_USER:-omnios}}" ;;
 		*)  echo "${USER:-admin}" ;;
 	esac
 }
@@ -51,8 +52,38 @@ _vm_default_ip() {
 		fb) echo "${FREEBSD_HOST_IP:-${FREEBSD_IP:-192.168.8.3}}" ;;
 		ob) echo "${OPENBSD_HOST_IP:-${OPENBSD_IP:-192.168.8.4}}" ;;
 		nb) echo "${NETBSD_HOST_IP:-${NETBSD_IP:-192.168.8.5}}" ;;
+		il) echo "${ILLUMOS_HOST_IP:-${OMNIOS_IP:-192.168.8.6}}" ;;
 		*)  echo "" ;;
 	esac
+}
+
+_vm_find_vault_key() {
+	_k=""
+	for _k in \
+		"${VAULT_KEY_PATH:-}" \
+		"${HOME}/.config/vault/vault.key" \
+		"${HOME}/.local/share/vault.key" \
+		"${HOME}/.ssh/vault.key" \
+		"${HOME}/vault.key"; do
+		if [ -n "${_k}" ] && [ -r "${_k}" ]; then
+			printf '%s\n' "${_k}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+_vm_validate_share_dir() {
+	_sdir="${1:-}"
+	_smode="${2:-rw}"
+	[ -n "${_sdir}" ] || _sdir="${HOME:-}"
+	_sdir="${_sdir%/}"
+	[ -z "${_sdir}" ] && _sdir="/"
+	if [ "${_sdir}" = "/" ] && [ "${_smode}" != "ro" ]; then
+		_ui_err "Montagem em escrita da raiz '/' do host bloqueada por segurança. Use --share <dir> ou --share-ro <dir>."
+		return 1
+	fi
+	printf '%s\n' "${_sdir}"
 }
 
 _vm_default_gw() {

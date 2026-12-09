@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 _dry_run=0; _guest=""; _dest_dir=""
 _fmt="qcow2"
-[ "${DETECTED_OS}" = "freebsd" ] && _fmt="raw"
+{ [ "${DETECTED_OS}" = "freebsd" ] || [ "${DETECTED_OS}" = "illumos" ]; } && _fmt="raw"
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
@@ -20,7 +20,7 @@ while [ "$#" -gt 0 ]; do
 		-f|--format)  [ "$#" -ge 2 ] || { _ui_err "Opção -f requer raw ou qcow2."; exit 1; }; _fmt="$2"; shift 2 ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] <lx|fb|ob|nb>
+				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] <lx|fb|ob|nb|il>
 			EOF
 			exit 0
 			;;
@@ -29,7 +29,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
-[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob ou nb."; exit 1; }
+[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob, nb ou il."; exit 1; }
 [ -n "${_dest_dir}" ] || _dest_dir="$(_vm_image_cache_dir)"
 _arch="$(_vm_host_arch)"
 _fetch_regex() { curl -sL "$1" 2> "/dev/null" | grep -oE "$2" | tail -n 1 || true; }
@@ -83,8 +83,18 @@ _resolve_vm_image() {
 			_alt_chk_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
 			_alg="sha512"
 			;;
+		il)
+			_m="https://downloads.omnios.org/media/stable"
+			_il_name="$(_fetch_regex "${_m}/" 'omnios-r[0-9]+[a-z]*\.cloud\.raw\.xz')"
+			[ -n "${_il_name}" ] || _il_name="$(_fetch_regex "${_m}/" 'omnios-r[0-9]+[a-z]*\.cloud\.zfs\.xz')"
+			[ -n "${_il_name}" ] || _il_name="omnios-r151054.cloud.raw.xz"
+			_img_name="${_il_name}"
+			_img_url="${_m}/${_img_name}"
+			_chk_url="${_m}/${_img_name}.sha256"
+			_alg="sha256"
+			;;
 		*)
-			_ui_err "Guest desconhecido: $1 (use lx, fb, ob ou nb)."
+			_ui_err "Guest desconhecido: $1 (use lx, fb, ob, nb ou il)."
 			exit 1
 			;;
 	esac

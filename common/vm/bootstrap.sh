@@ -6,12 +6,13 @@ set -eu
 
 _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
+. "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
 _vm_user="${2:-}"
 _vm_ip="${3:-}"
-[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--nfs|--no-nfs]"; exit 1; }
+[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
 
 _ssh_port=22
 _host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
@@ -35,10 +36,15 @@ done
 
 _use_vault="${_prov_vault}"
 _use_share=0
+_share_mode="${_prov_share_mode:-rw}"
+[ -n "${_prov_share_dir:-}" ] && _host_home="${_prov_share_dir}"
 if [ "${_prov_share}" -ge 0 ]; then
 	_use_share="${_prov_share}"
-elif [ "${_host_os}" = "FreeBSD" ] || [ "${_host_os}" = "Linux" ]; then
+elif [ "${_host_os}" = "FreeBSD" ] || [ "${_host_os}" = "Linux" ] || [ "${_host_os}" = "SunOS" ]; then
 	[ "${_prov_profile}" -eq 1 ] || [ "${_prov_setup_clone}" -eq 1 ] && _use_share=1 || true
+fi
+if [ "${_use_share}" -eq 1 ]; then
+	_host_home="$(_vm_validate_share_dir "${_host_home}" "${_share_mode}")" || exit 1
 fi
 
 if [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
@@ -118,7 +124,7 @@ fi
 
 _ui_step "Provisionando (${_prov_preset}) em ${_vm_user}@${_vm_ip}..."
 _setup_run_arg="${_prov_setup_run:-none}"
-${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" << 'EOF'
+${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" "${_share_mode}" << 'EOF'
 set -eu
 export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
 _gid="$1"
@@ -132,8 +138,9 @@ _share="$8"
 _hhome="$9"
 shift 9
 _nip="${1:-192.168.8.1}"
+_smode="${2:-rw}"
 if [ "$(id -u)" -ne 0 ]; then
-	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
+	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v pfexec > "/dev/null" 2>&1; then _elev="pfexec"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
 else
 	_elev=""
 fi
@@ -141,6 +148,7 @@ _pkgs=""
 [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ] || [ "${_vault}" -eq 1 ] && _pkgs="git"
 if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _pkgs="${_pkgs:+${_pkgs} }curl"; fi
 [ "${_p_sh}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }zsh"
+[ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
 		lx) ${_elev} apt-get update && ${_elev} apt-get install -y ${_pkgs} ;;
@@ -156,6 +164,7 @@ if [ -n "${_pkgs}" ]; then
 				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
 			fi
 			;;
+		il) ${_elev} pkg install ${_pkgs} || true ;;
 	esac
 fi
 if [ "${_p_sh}" -eq 1 ]; then
@@ -168,30 +177,33 @@ if [ "${_p_sh}" -eq 1 ]; then
 fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
 	${_elev} mkdir -p "${_hhome}" 2> "/dev/null" || true
-	if [ "${_hos}" = "FreeBSD" ]; then
+	if [ "${_hos}" = "FreeBSD" ] || [ "${_hos}" = "SunOS" ]; then
 		case "${_gid}" in
 			fb)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,nolockd,nfsv3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount_nfs -o nfsv3,rw,soft,intr,nolockd "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
+				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs ${_smode},soft,intr,nolockd,nfsv3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				${_elev} mount_nfs -o nfsv3,${_smode},soft,intr,nolockd "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
 				;;
 			ob)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount -t nfs -o rw,soft,intr,-3 "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2
+				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs ${_smode},soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				${_elev} mount -t nfs -o ${_smode},soft,intr,-3 "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2
 				;;
 			nb)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs rw,soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount_nfs -3 -o rw,soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
+				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs ${_smode},soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				${_elev} mount_nfs -3 -o ${_smode},soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
+				;;
+			il)
+				${_elev} mount -F nfs -o vers=3,${_smode},soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2
 				;;
 		esac
 	elif [ "${_hos}" = "Linux" ]; then
 		case "${_gid}" in
 			lx)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "hosthome ${_hhome} 9p trans=virtio,version=9p2000.L,rw,nofail 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount -t 9p -o trans=virtio,version=9p2000.L,rw hosthome "${_hhome}" > "/dev/null" 2>&1 || true
+				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "hosthome ${_hhome} 9p trans=virtio,version=9p2000.L,${_smode},nofail 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				${_elev} mount -t 9p -o trans=virtio,version=9p2000.L,${_smode} hosthome "${_hhome}" > "/dev/null" 2>&1 || true
 				;;
 			fb)
 				${_elev} kldload virtio_p9fs > "/dev/null" 2>&1 || true
-				${_elev} mount -t p9fs hosthome "${_hhome}" > "/dev/null" 2>&1 || true
+				${_elev} mount -t p9fs -o ${_smode} hosthome "${_hhome}" > "/dev/null" 2>&1 || true
 				;;
 		esac
 	fi
@@ -231,5 +243,13 @@ if [ -n "${_pkgs}" ]; then
 	esac
 fi
 EOF
+
+if [ "${_use_vault}" -eq 1 ]; then
+	_vkey="$(_vm_find_vault_key || true)"
+	if [ -n "${_vkey}" ]; then
+		_ui_sub "Transferindo vault.key (0700/0600) e destravando Vault com git-crypt..."
+		${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -c 'set -eu; umask 077; mkdir -p "${HOME}/.config/vault"; chmod 0700 "${HOME}/.config/vault"; cat > "${HOME}/.config/vault/vault.key"; chmod 0600 "${HOME}/.config/vault/vault.key"; if [ -d "${HOME}/.local/share/vault/.git" ] && command -v git-crypt > "/dev/null" 2>&1; then (cd "${HOME}/.local/share/vault" && git-crypt unlock "${HOME}/.config/vault/vault.key") > "/dev/null" 2>&1 || true; fi' < "${_vkey}"
+	fi
+fi
 
 _ui_ok "Environment provisionado com sucesso na VM (${_guest_id})!"

@@ -217,6 +217,7 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 				FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 				NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
+				OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"

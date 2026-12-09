@@ -35,7 +35,7 @@ _qemu_accel() {
 
 _default_port() {
 	case "${1:-lx}" in
-		lx) echo "2222" ;; fb) echo "2223" ;; ob) echo "2224" ;; nb) echo "2225" ;; *) echo "2229" ;;
+		lx) echo "2222" ;; fb) echo "2223" ;; ob) echo "2224" ;; nb) echo "2225" ;; il) echo "2226" ;; *) echo "2229" ;;
 	esac
 }
 

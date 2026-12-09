@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -21,7 +21,8 @@ case "${_guest_id}" in
 	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
 	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
 	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob ou nb."; exit 1 ;;
+	il) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb ou il."; exit 1 ;;
 esac
 
 _vm_user="$(_vm_default_user "${_guest_id}")"
@@ -45,7 +46,7 @@ while [ "$#" -gt 0 ]; do
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: vm-create.sh <lx|fb|ob|nb> [opções]
+				Uso: vm-create.sh <lx|fb|ob|nb|il> [opções]
 				  --name NOME          Nome da VM
 				  --ram 2G             Memória RAM alocada
 				  --cpus 2             Número de vCPUs
@@ -59,7 +60,9 @@ while [ "$#" -gt 0 ]; do
 				  --setup [PERFIL]     Clona e executa setup.sh <base|server|dev-host|desktop>
 				  --with CAMADAS       Composição livre: shell,profile,setup,setup:X,vault,nfs,all
 				  --vault              Clona Vault privado via ssh -A (opt-in)
-				  --nfs / --no-nfs     Força/desabilita espelhamento NFS/9p do host
+				  --share [DIR]        Espelha $HOME (ou DIR) em leitura/escrita (alias: --nfs)
+				  --share-ro [DIR]     Espelha $HOME (ou DIR) em somente-leitura
+				  --no-share           Desabilita espelhamento do host (alias: --no-nfs)
 				  --keep-image         Preserva imagem base em cache após criação
 				  --no-bootstrap       Alias de --virgin
 				  -n, --dry-run        Valida URL de imagem e parâmetros sem criar VM
@@ -78,7 +81,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 _img_fmt="qcow2"
-[ "${DETECTED_OS}" = "freebsd" ] && _img_fmt="raw"
+{ [ "${DETECTED_OS}" = "freebsd" ] || [ "${DETECTED_OS}" = "illumos" ]; } && _img_fmt="raw"
 
 if [ "${_dry_run}" -eq 1 ]; then
 	sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" --dry-run "${_guest_id}"
@@ -105,6 +108,10 @@ case "${DETECTED_OS}" in
 		sh "${_setup_root}/common/vm/backend-bhyve.sh" create "${_vm_name}" \
 			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
 		;;
+	illumos)
+		sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" \
+			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
+		;;
 	linux)
 		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" \
 			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
@@ -123,7 +130,7 @@ case "${DETECTED_OS}" in
 	windows)
 		_tmp_dir="$(mktemp -d)"
 		_ci_iso="${_tmp_dir}/cidata.iso"
-		[ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] && _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}" || _ci_iso=""
+		{ [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; } && _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}" || _ci_iso=""
 		_ps_exe="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps_exe="pwsh"
 		_win_ps="$(cygpath -w "${_setup_root}/common/vm/backend-hyperv.ps1" 2> "/dev/null" || echo "${_setup_root}/common/vm/backend-hyperv.ps1")"
 		"${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" create "${_vm_name}" \

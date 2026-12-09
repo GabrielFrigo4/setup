@@ -103,28 +103,22 @@ $RegUser = 'HKCU:\Environment'
 $RawUserPath = (Get-Item -LiteralPath $RegUser).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 	$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
-	$MsysUsrBin = Join-Path $MsysRoot 'usr\bin'
-	$MsysLocalBin = Join-Path $MsysRoot 'usr\local\bin'
+	$CanonicalPrefix = @(
+		(Join-Path $MsysRoot 'ucrt64\bin'),
+		(Join-Path $MsysRoot 'usr\local\bin'),
+		(Join-Path $MsysRoot 'usr\bin')
+	) | Where-Object { Test-Path -LiteralPath $_ }
 	$UserParts = $RawUserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
 	$Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 	$Clean = [System.Collections.Generic.List[string]]::new()
-	$InsertedUsrBin = $false
 
+	foreach ($Dir in $CanonicalPrefix) {
+		$Norm = $Dir.TrimEnd('\')
+		if ($Seen.Add($Norm)) { $Clean.Add($Dir) }
+	}
 	foreach ($Part in $UserParts) {
 		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
-		if ($Norm -ieq $MsysUsrBin) { continue }
-		if ($Seen.Add($Norm)) {
-			$Clean.Add($Part)
-			if ($Norm -ieq $MsysLocalBin -and -not $InsertedUsrBin -and (Test-Path -LiteralPath $MsysUsrBin)) {
-				if ($Seen.Add($MsysUsrBin)) {
-					$Clean.Add($MsysUsrBin)
-					$InsertedUsrBin = $true
-				}
-			}
-		}
-	}
-	if (-not $InsertedUsrBin -and (Test-Path -LiteralPath $MsysUsrBin) -and $Seen.Add($MsysUsrBin)) {
-		$Clean.Insert(0, $MsysUsrBin)
+		if ($Seen.Add($Norm)) { $Clean.Add($Part) }
 	}
 	$NewUserPath = $Clean -join ';'
 	if ($NewUserPath -ne $RawUserPath) {
