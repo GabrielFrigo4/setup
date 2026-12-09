@@ -95,7 +95,6 @@ jobs:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-
             - name: Verify Detection & Dry-Run Profiles in FreeBSD
               uses: vmactions/freebsd-vm@v1
               with:
@@ -118,7 +117,6 @@ jobs:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-
             - name: Verify Detection, Syntax & Dry-Run Profiles in OpenBSD
               uses: vmactions/openbsd-vm@v1
               with:
@@ -139,7 +137,6 @@ jobs:
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
-
 
             - name: Verify Detection, Syntax & Dry-Run Profiles in NetBSD
               uses: vmactions/netbsd-vm@v1
