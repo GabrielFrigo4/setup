@@ -90,6 +90,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
+			_ci_type="ahci-cd"
+			[ "${_guest_id}" = "il" ] && _ci_type="virtio-blk"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -99,7 +101,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				network0_switch="public"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
-				disk1_type="ahci-cd"
+				disk1_type="${_ci_type}"
 				disk1_name="cidata.iso"
 				utctime="yes"
 			EOF
