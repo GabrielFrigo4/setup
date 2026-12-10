@@ -12,8 +12,8 @@ _prov_reset() {
 
 _prov_valid_setup_profile() {
 	case "${1:-}" in
-		base|server|dev-host|desktop|dev|contest) return 0 ;;
-		*) _ui_err "Perfil de setup inválido: '${1:-}' (use base, server, dev-host, desktop, dev ou contest)."; return 1 ;;
+		base|shells|server|dev-host|desktop|dev|contest) return 0 ;;
+		*) _ui_err "Perfil de setup inválido: '${1:-}' (use base, shells, server, dev-host, desktop, dev ou contest)."; return 1 ;;
 	esac
 }
 

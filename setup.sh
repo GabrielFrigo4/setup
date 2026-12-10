@@ -27,13 +27,13 @@ for _arg in "$@"; do
 		--dry-run) _dry_run=1 ;;
 		--profile=*) _profile="${_arg#*=}" ;;
 		--host=*) HOST_PROFILE="${_arg#*=}" ;;
-		base|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|contest|workspace|host|server|doctor) _profile="${_arg}" ;;
+		base|shells|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|contest|workspace|host|server|doctor) _profile="${_arg}" ;;
 		audit) PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${HOME}/.cache/pycache}" PYTHONDONTWRITEBYTECODE=1 python3 "${_repo_root}/.scripts/audit/all.py"; exit 0 ;;
 		test) find "${_repo_root}" -name "*.sh" -not -path "*/.git/*" -exec sh -n {} +; _ui_ok "Todas as receitas POSIX estão válidas!"; exit 0 ;;
 		--help|-h|help)
 			_ui_banner "Universal Setup Orchestrator"
 			_ui_info "Uso: $0 [perfil] [--dry-run] [--profile=<perfil>] [--host=<nome>]"
-			_ui_info "Perfis: base, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, openbsd-desktop, netbsd-desktop, macos-desktop, virtualization, dev-host, contest, workspace, host, server, doctor, audit, test"
+			_ui_info "Perfis: base, shells, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, openbsd-desktop, netbsd-desktop, macos-desktop, virtualization, dev-host, contest, workspace, host, server, doctor, audit, test"
 			exit 0 ;;
 		*) _ui_err "Argumento desconhecido: ${_arg}"; exit 1 ;;
 	esac
@@ -86,9 +86,9 @@ fi
 case "${_profile}" in
 	base)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
-			for _r in common/cli/core.sh common/vcs/tools.sh; do _run_recipe "${_repo_root}/${_r}"; done
+			for _r in common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh; do _run_recipe "${_repo_root}/${_r}"; done
 		else
-			for _r in common/system/nopass.sh common/cli/core.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
+			for _r in common/system/nopass.sh common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
 			case "${DETECTED_OS}" in
 				freebsd)
 					for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
@@ -162,6 +162,7 @@ case "${_profile}" in
 				_run_recipe "${_repo_root}/${_r}"
 			done
 		fi ;;
+	shells) _run_recipe "${_repo_root}/common/cli/shells.sh" ;;
 	contest) _run_recipe "${_repo_root}/common/languages/contest.sh" ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
 	host)
@@ -175,14 +176,14 @@ case "${_profile}" in
 		else _ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: $(ls "${_repo_root}/hosts/"*.sh 2> "/dev/null" | xargs -n1 basename 2> "/dev/null" || echo nenhum)"; fi ;;
 	server)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
-			_run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			_run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
 			case "${DETECTED_OS}" in
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
 				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
 				illumos) _run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 			esac
 		else
-			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
 			case "${DETECTED_OS}" in
 				freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;

@@ -135,7 +135,6 @@ fi
 _pkgs=""
 [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ] || [ "${_vault}" -eq 1 ] && _pkgs="git"
 if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _pkgs="${_pkgs:+${_pkgs} }curl"; fi
-[ "${_p_sh}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }zsh"
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
@@ -154,14 +153,6 @@ if [ -n "${_pkgs}" ]; then
 			;;
 		il) ${_elev} pkg update || true; ${_elev} pkg install ${_pkgs} || true ;;
 	esac
-fi
-if [ "${_p_sh}" -eq 1 ]; then
-	_zsh_bin="$(command -v zsh 2> "/dev/null" || true)"
-	if [ -n "${_zsh_bin}" ]; then
-		grep -qx "${_zsh_bin}" /etc/shells 2> "/dev/null" || echo "${_zsh_bin}" | ${_elev} tee -a /etc/shells > "/dev/null" 2>&1 || true
-		_u_me="$(id -un)"
-		${_elev} chsh -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} usermod -s "${_zsh_bin}" "${_u_me}" > "/dev/null" 2>&1 || ${_elev} pw usermod "${_u_me}" -s "${_zsh_bin}" > "/dev/null" 2>&1 || true
-	fi
 fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
 	${_elev} mkdir -p "${_hhome}" 2> "/dev/null" || true
@@ -215,7 +206,18 @@ if [ "${_vault}" -eq 1 ]; then
 	_vdst="${HOME}/.local/share/vault"
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
 fi
-[ "${_p_sh}" -eq 1 ] && { SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2; }
+if [ "${_p_sh}" -eq 1 ]; then
+	if [ -f "${HOME}/.local/share/setup/setup.sh" ]; then
+		sh "${HOME}/.local/share/setup/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
+	else
+		_tmp_setup="$(mktemp -d)"
+		if git clone --depth 1 "https://github.com/GabrielFrigo4/setup.git" "${_tmp_setup}"; then
+			sh "${_tmp_setup}/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
+		fi
+		rm -rf "${_tmp_setup}"
+	fi
+	SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
+fi
 if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
 	sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2
 fi
