@@ -21,7 +21,7 @@ Automatizar a obtenção de mídias oficiais sem codificar versões estáticas. 
 | `alpine`           | Alpine Linux Virt   | `https://dl-cdn.alpinelinux.org/alpine/latest-stable/`       | SHA256 (`.iso.sha256`)     |
 | `arch`             | Arch Linux Live     | `https://geo.mirror.pkgbuild.com/iso/latest/`                | SHA256 (`sha256sums.txt`)  |
 | `debian`           | Debian GNU/Linux    | `https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/` | SHA256 (`SHA256SUMS`)      |
-| `devuan`           | Devuan GNU+Linux    | `https://files.devuan.org/devuan_daedalus/installer-iso/`    | SHA256 (`SHA256SUMS.txt`)  |
+| `devuan`           | Devuan GNU+Linux    | `https://files.devuan.org/devuan_<stable>/installer-iso/`    | SHA256 (`SHA256SUMS.txt`)  |
 | `dragonfly`        | DragonFly BSD       | `https://mirror-master.dragonflybsd.org/iso-images/`         | MD5 (`md5.txt`)            |
 | `fedora`           | Fedora Server       | `https://fedoraproject.org/server/download`                  | SHA256 (`CHECKSUM`)        |
 | `freebsd`          | FreeBSD             | `https://download.freebsd.org/releases/amd64/amd64/`         | SHA256 (`CHECKSUM.SHA256`) |

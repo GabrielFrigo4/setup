@@ -27,7 +27,7 @@
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/vm-create.sh" lx
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/vm-create.sh" fb --fs zfs --ram 2G --cpus 2
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/vm-create.sh" il --ram 4G
-sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/images.sh" --dry-run ob --version 7.8 --format raw
+sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/images.sh" --dry-run ob --version <X.Y> --format raw
 ```
 
 ### Política Zero-Vestígio & Compartilhamento

@@ -31,7 +31,7 @@ Não instalamos dependências de desenvolvimento no host FreeBSD. Em vez disso:
 
 ### 3. Hypervisors (bhyve)
 
-Para executar código que exige um kernel Linux ou para virtualizar outras instâncias, tiramos proveito do **bhyve**, o hypervisor nativo do FreeBSD. Em conjunto com ZVOLs (discos virtuais baseados em ZFS), criamos máquinas virtuais de altíssima performance para complementar nosso ambiente _Clean Host_. O dimensionamento de memória segue a fórmula proporcional de 16 partes: 2/16 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB e teto 4 GB), 4/16 para o ZFS ARC (4 GB em host de 16 GB, piso 1 GB e teto 4 GB) e 10/16 livres para o Host e aceleração GPU DRM (10 GB). Veja a documentação de [Hypervisors](HYPERVISORS.md).
+Para executar código que exige um kernel Linux ou para virtualizar outras instâncias, tiramos proveito do **bhyve**, o hypervisor nativo do FreeBSD. Em conjunto com ZVOLs (discos virtuais baseados em ZFS), criamos máquinas virtuais de altíssima performance para complementar nosso ambiente _Clean Host_. O dimensionamento de memória segue a fórmula proporcional de 8 partes: 3/8 para o ZFS ARC (6 GB em host de 16 GB, piso 1 GB), 1/8 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB) e 4/8 livres para o Host e aceleração GPU DRM (8 GB). Veja a documentação de [Hypervisors](HYPERVISORS.md).
 
 ### 4. Perfis Unificados do Konsole (Linux & FreeBSD)
 
@@ -167,12 +167,12 @@ Para restabelecer estabilidade imediata e determinística em hardware Intel Alde
     Os parâmetros dinâmicos de ZFS ARC (`vfs.zfs.arc.max`, `vfs.zfs.arc.min` e `vfs.zfs.txg.timeout`) **não** pertencem ao `/boot/loader.conf`, sendo persistidos em `/etc/sysctl.conf` pela receita [`freebsd/desktop/system/zfs-arc.sh`](../freebsd/desktop/system/zfs-arc.sh):
 
     ```ini
-    vfs.zfs.arc.max=4294967296
+    vfs.zfs.arc.max=6442450944
     vfs.zfs.arc.min=1073741824
     vfs.zfs.txg.timeout=10
     ```
 
-5. **Proporção Canônica de Memória de 16 Partes (Host 16 GB):**
+5. **Proporção Canônica de Memória em 8 Partes (Host 16 GB):**
     - **1/8 VM Bhyve:** 2 GB reservados para convidados virtuais sob demanda em 16 GB (piso 1 GB).
     - **3/8 ZFS ARC:** 6 GB configurados no ARC em 16 GB (`vfs.zfs.arc.max="6442450944"`), preservando memória contra saturação.
     - **4/8 Host & DRM:** 8 GB disponíveis para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.

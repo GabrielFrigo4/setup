@@ -30,7 +30,7 @@ Receitas em `freebsd/` e `linux/` pertencem ao domínio portátil e devem funcio
 O **ZFS** é adotado como fundação de storage no FreeBSD e via OpenZFS no Linux sempre que aplicável:
 
 - **Snapshots & Boot Environments (`bectl`):** Pontos de restauração instantâneos antes de upgrades de driver ou kernel.
-- **Integração com Containers/VMs:** Datasets dedicados para Jails (`Bastille`) e volumes de bloco ZVOL para convidados `Bhyve` com dimensionamento proporcional de ARC (`4/16` RAM) e VM (`2/16` RAM).
+- **Integração com Containers/VMs:** Datasets dedicados para Jails (`Bastille`) e volumes de bloco ZVOL para convidados `Bhyve` com dimensionamento proporcional de ARC (`3/8` RAM), Host (`4/8` RAM) e VM (`1/8` RAM).
 
 ---
 

@@ -48,8 +48,11 @@ _resolve_iso() {
 			_dl="$(_fetch "${_m}/" 'debian-[0-9.]+-amd64-netinst\.iso')"
 			_iso_url="${_m}/${_dl}"; _chk_url="${_m}/SHA256SUMS"; _chk_mode="col1" ;;
 		devuan)
-			_m="https://files.devuan.org/devuan_daedalus/installer-iso"
-			_dl="$(_fetch "${_m}/" 'devuan_daedalus_[0-9.]+_amd64_netinstall\.iso')"
+			_s="$(curl -fsSL --max-time 15 "http://deb.devuan.org/merged/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
+			[ -n "${_s}" ] || _s="$(curl -fsSL --max-time 15 "https://pkgmaster.devuan.org/merged/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
+			_s="${_s:-excalibur}"
+			_m="https://files.devuan.org/devuan_${_s}/installer-iso"
+			_dl="$(_fetch "${_m}/" "devuan_${_s}_[0-9.]+_amd64_netinstall\.iso")"
 			_iso_url="${_m}/${_dl}"; _chk_url="${_m}/SHA256SUMS.txt"; _chk_mode="col1" ;;
 		dragonfly)
 			_m="https://mirror-master.dragonflybsd.org/iso-images"
