@@ -68,7 +68,7 @@ if [ "${_guest_id}" = "lx" ]; then
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true"
 fi
 
-if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share}" -eq 1 ]; then
+if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share}" -eq 1 ] && ${_ssh_base} "${_vm_user}@${_vm_ip}" "test -f /etc/debian_version" 2> "/dev/null"; then
 	_ui_step "Aplicando espelhamento NFS + UID 1001 no guest Debian..."
 	_bhyve_guest="${_setup_root}/linux/desktop/debian/bhyve-guest.sh"
 	if [ -f "${_bhyve_guest}" ]; then

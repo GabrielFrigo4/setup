@@ -79,13 +79,13 @@ O **Setup** provê a fundação do sistema operacional com privilégios administ
 
 Todo componente deste ecossistema (`Shell`, `Setup`, `Profile`, `Vault`, `Template` e a suíte de editores) nasce para funcionar **out-of-the-box**, sem micro-configurações manuais:
 
-- **Provisionamento completo em um comando:** `lx`, `fb`, `ob`, `nb`, `il` (VMs) e `fbc`, `lxc`, `ilc` (containers) auto-instalam dependências de host ausentes, baixam imagens oficiais verificadas, aplicam o perfil escolhido (`--env`, `--server`, `--dev`) e transferem/destravam `vault.key` automaticamente quando `--vault` é solicitado.
+- **Provisionamento completo em um comando:** `lx`, `fb`, `ob`, `nb`, `il` (VMs) e `fbc`, `lxc`, `ilc` (containers) auto-instalam dependências de host ausentes, baixam imagens oficiais verificadas, aplicam o perfil escolhido (`--env`, `--server`, `--dev`, `--icpc`, `--contest`, `--distro debian|rocky|devuan|alpine`) e transferem/destravam `vault.key` automaticamente quando `--vault` é solicitado.
 - **Compatibilidade Linux pronta para daemons:** no FreeBSD (Linuxulator) e no OmniOS (LX-branded Zones), `lxc` provisiona **Devuan + OpenRC** com bloqueio preventivo contra `systemd`, garantindo que bancos de dados e serviços (`postgresql`, `mariadb`, `mongodb`, `nginx`) subam redondos de primeira via `rc-service`.
 
 ## 📂 Estrutura do Projeto
 
 - **[`bootstrap.sh`](bootstrap.sh)** — **Bootstrap Soberano:** Clona/atualiza o repositório em `~/.local/share/setup` e executa `setup.sh`.
-- **[`setup.sh`](setup.sh)** — **Orquestrador em Camadas:** Executa perfis (`base`, `desktop`, `virtualization`, `dev-host`, `host`, `server`), além de `doctor`, `audit` e `test`.
+- **[`setup.sh`](setup.sh)** — **Orquestrador em Camadas:** Executa perfis (`base`, `shells`, `desktop`, `virtualization`, `dev-host`, `icpc`, `contest`, `host`, `server`), além de `doctor`, `audit` e `test`.
 - **[`core/`](core/README.md)** — **Biblioteca de Fundação:** Detecção de plataforma (`detect.sh`), elevação (`elevate.sh`), pacotes (`pkg.sh`), permissões (`perms.sh`) e interface TUI (`ui.sh`).
 - **[`hosts/`](hosts/README.md)** — **Perfis de Hardware Opt-In:** Quirks específicos por máquina física (`vostro3520-freebsd.sh`).
 - **[`common/`](common/README.md)** — **Receitas Multiplataforma:** CLI, editores, fontes, gráficos/shaders, Python, Java 25, Git/Got (`got.sh`), linters, escritório, ISOs e segurança.

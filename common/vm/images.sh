@@ -9,7 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 
-_dry_run=0; _guest=""; _dest_dir=""; _req_ver=""; _req_fs="ufs"; _verify=1
+_dry_run=0; _guest=""; _dest_dir=""; _req_ver=""; _req_fs="ufs"; _req_distro="debian"; _verify=1
 _fmt="qcow2"
 { [ "${DETECTED_OS}" = "freebsd" ] || [ "${DETECTED_OS}" = "illumos" ]; } && _fmt="raw"
 
@@ -20,10 +20,11 @@ while [ "$#" -gt 0 ]; do
 		-f|--format)  [ "$#" -ge 2 ] || { _ui_err "Opção -f requer raw ou qcow2."; exit 1; }; _fmt="$2"; shift 2 ;;
 		--version)    [ "$#" -ge 2 ] || { _ui_err "Opção --version requer versão."; exit 1; }; _req_ver="$2"; shift 2 ;;
 		--fs)         [ "$#" -ge 2 ] || { _ui_err "Opção --fs requer ufs ou zfs."; exit 1; }; _req_fs="$2"; shift 2 ;;
+		--distro)     [ "$#" -ge 2 ] || { _ui_err "Opção --distro requer debian ou rocky."; exit 1; }; _req_distro="$2"; shift 2 ;;
 		--no-verify)  _verify=0; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] [--fs ufs|zfs] [--no-verify] <lx|fb|ob|nb|il>
+				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] [--fs ufs|zfs] [--distro debian|rocky] [--no-verify] <lx|fb|ob|nb|il>
 			EOF
 			exit 0
 			;;
@@ -42,17 +43,32 @@ _resolve_vm_image() {
 	_img_name=""; _img_url=""; _chk_url=""; _alt_url=""; _alt_chk_url=""; _alg="sha256"
 	case "$1" in
 		lx)
-			_suite="${_req_ver}"
-			if [ -z "${_suite}" ]; then
-				_suite="$(curl -sL --connect-timeout 10 "https://deb.debian.org/debian/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
-				: "${_suite:=trixie}"
+			if [ "${_req_distro}" = "rocky" ]; then
+				_rver="${_req_ver}"
+				if [ -z "${_rver}" ]; then
+					_rver="$(curl -sL --connect-timeout 10 "https://dl.rockylinux.org/pub/rocky/" 2> "/dev/null" | sed -n 's/.*href="\([0-9][0-9]*\)\/".*/\1/p' | sort -V | tail -n 1 || true)"
+					: "${_rver:=9}"
+				fi
+				_rarch="x86_64"
+				[ "${_arch}" = "arm64" ] && _rarch="aarch64"
+				_base="https://dl.rockylinux.org/pub/rocky/${_rver}/images/${_rarch}"
+				_img_name="Rocky-${_rver}-GenericCloud-Base.latest.${_rarch}.qcow2"
+				_img_url="${_base}/${_img_name}"
+				_chk_url="${_base}/CHECKSUM"
+				_alg="sha256"
+			else
+				_suite="${_req_ver}"
+				if [ -z "${_suite}" ]; then
+					_suite="$(curl -sL --connect-timeout 10 "https://deb.debian.org/debian/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
+					: "${_suite:=trixie}"
+				fi
+				_base="https://cloud.debian.org/images/cloud/${_suite}/latest"
+				_deb_name="$(_fetch_regex "${_base}/" "debian-[0-9]+-generic-${_arch}\.${_fmt}")"
+				_img_name="${_deb_name:-debian-13-generic-${_arch}.${_fmt}}"
+				_img_url="${_base}/${_img_name}"
+				_chk_url="${_base}/SHA512SUMS"
+				_alg="sha512"
 			fi
-			_base="https://cloud.debian.org/images/cloud/${_suite}/latest"
-			_deb_name="$(_fetch_regex "${_base}/" "debian-[0-9]+-generic-${_arch}\.${_fmt}")"
-			_img_name="${_deb_name:-debian-13-generic-${_arch}.${_fmt}}"
-			_img_url="${_base}/${_img_name}"
-			_chk_url="${_base}/SHA512SUMS"
-			_alg="sha512"
 			;;
 		fb)
 			_rel_base="https://download.freebsd.org/releases/VM-IMAGES"

@@ -15,7 +15,7 @@ _guest_id="${1:-}"
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
-_vm_name=""
+_vm_name=""; _vm_name_explicit=0; _vm_user_explicit=0; _req_distro=""
 case "${_guest_id}" in
 	lx) _vm_name="${LINUX_VM_NAME:-debian}" ;;
 	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
@@ -40,14 +40,15 @@ _prov_reset
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-		--name)       [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; shift 2 ;;
+		--name)       [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; _vm_name_explicit=1; shift 2 ;;
 		--ram)        [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
 		--cpus)       [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
 		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
-		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
+		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; _vm_user_explicit=1; shift 2 ;;
 		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; _vm_ip_explicit=1; shift 2 ;;
 		--version)    [ "$#" -ge 2 ] || exit 1; _req_ver="$2"; shift 2 ;;
 		--fs)         [ "$#" -ge 2 ] || exit 1; _req_fs="$2"; shift 2 ;;
+		--distro)     [ "$#" -ge 2 ] || exit 1; _req_distro="$2"; shift 2 ;;
 		--no-verify)  _no_verify=1; shift ;;
 		--keep-image) _keep_image=1; shift ;;
 		-n|--dry-run) _dry_run=1; shift ;;
@@ -61,6 +62,9 @@ while [ "$#" -gt 0 ]; do
 				  --ip IP              IP estático (Bhyve)
 				  --version VER        Versão específica da imagem (padrão: mais recente)
 				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
+				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
+				  --icpc               Ambiente oficial SBC/ICPC (C/C++/Java/Python/PyPy/Kotlin + Vim cru)
+				  --contest            Ambiente Contest poliglota (ICPC + Rust/Go/Haskell/Node/TS/Lua)
 				  --no-verify          Ignora verificação de checksum (não recomendado)
 				  --virgin             Sistema puro sem Zsh, dotfiles ou NFS
 				  --shell              Apenas Zsh + Universal Shell
@@ -90,6 +94,11 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
+if [ "${_guest_id}" = "lx" ] && [ "${_req_distro}" = "rocky" ]; then
+	[ "${_vm_name_explicit}" -eq 0 ] && _vm_name="${ROCKY_VM_NAME:-rocky}"
+	[ "${_vm_user_explicit}" -eq 0 ] && _vm_user="${ROCKY_HOST_USER:-rocky}"
+fi
+
 if [ "${_vm_ip_explicit}" -eq 0 ] || [ -z "${_vm_ip}" ]; then
 	_vm_ip="$(_vm_alloc_ip "${_guest_id}" "${_vm_name}")"
 fi
@@ -99,6 +108,7 @@ _img_fmt="qcow2"
 
 _img_args="--format ${_img_fmt} --fs ${_req_fs}"
 [ -n "${_req_ver}" ] && _img_args="${_img_args} --version ${_req_ver}"
+[ -n "${_req_distro}" ] && _img_args="${_img_args} --distro ${_req_distro}"
 [ "${_no_verify}" -eq 1 ] && _img_args="${_img_args} --no-verify"
 
 if [ "${_dry_run}" -eq 1 ]; then
