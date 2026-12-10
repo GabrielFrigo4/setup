@@ -94,6 +94,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				loader="uefi"
 				cpu=${_cpus}
 				memory=${_ram}
+				bhyve_options="-w"
 				network0_type="virtio-net"
 				network0_switch="public"
 				disk0_type="virtio-blk"
@@ -153,6 +154,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
+			_vm_patch_netbsd_serial "${_disk_img}"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}

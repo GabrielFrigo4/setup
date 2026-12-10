@@ -200,7 +200,7 @@ def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total
                 sys.stdout.flush()
                 buf = (buf + text)[-4096:]
                 last_rx = time.time()
-                if guest == "nb" and not st["logged_in"] and st["nb_phase"] == "" and re.search(r"Drop to boot prompt|Choose an option", buf, re.I):
+                if guest == "nb" and not st["logged_in"] and st["nb_phase"] == "" and re.search(r"Drop to boot prompt|Choose an option|[1-9]\s+seconds\.", buf, re.I):
                     st["nb_phase"] = "prompt"
                     os.write(master_fd, b"3")
                     buf = ""

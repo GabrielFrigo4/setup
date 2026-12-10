@@ -160,3 +160,25 @@ _vm_build_cidata_iso() {
 	rm -rf "${_tmp_dir}"
 	trap - EXIT INT TERM
 }
+
+_vm_patch_netbsd_serial() {
+	_nb_img="$1"
+	command -v mdconfig > "/dev/null" 2>&1 || return 0
+	_nb_md="$(${ELEVATE} mdconfig -a -t vnode -f "${_nb_img}" 2> "/dev/null" || true)"
+	[ -n "${_nb_md}" ] || return 0
+	_nb_mnt="$(mktemp -d)"
+	for _nb_part in "/dev/${_nb_md}p2" "/dev/${_nb_md}p1" "/dev/${_nb_md}s1a" "/dev/${_nb_md}"; do
+		[ -e "${_nb_part}" ] || continue
+		if ${ELEVATE} mount -t ufs "${_nb_part}" "${_nb_mnt}" > "/dev/null" 2>&1 || ${ELEVATE} mount -t msdosfs "${_nb_part}" "${_nb_mnt}" > "/dev/null" 2>&1; then
+			if [ -f "${_nb_mnt}/boot.cfg" ]; then
+				${ELEVATE} sed -i '' -e '/^consdev=/d' -e 's/^timeout=.*/timeout=1/' "${_nb_mnt}/boot.cfg" 2> "/dev/null" || true
+				printf 'consdev=com0,115200\n' | ${ELEVATE} tee -a "${_nb_mnt}/boot.cfg" > "/dev/null"
+				${ELEVATE} umount "${_nb_mnt}" > "/dev/null" 2>&1 || true
+				break
+			fi
+			${ELEVATE} umount "${_nb_mnt}" > "/dev/null" 2>&1 || true
+		fi
+	done
+	${ELEVATE} mdconfig -d -u "${_nb_md}" > "/dev/null" 2>&1 || true
+	rmdir "${_nb_mnt}" 2> "/dev/null" || true
+}
