@@ -1,0 +1,162 @@
+#!/usr/bin/env sh
+# ----------------------------------------------------------------
+# Library: Cloud-Init NoCloud ISO Builder (lx, fb, il)
+# ----------------------------------------------------------------
+set -eu
+
+_vm_pack_iso() {
+	_src_dir="$1"
+	_out_iso="$2"
+	_label="${3:-cidata}"
+	if command -v makefs > "/dev/null" 2>&1; then
+		makefs -t cd9660 -o "rockridge,label=${_label}" "${_out_iso}" "${_src_dir}" > "/dev/null" 2>&1
+	elif command -v xorriso > "/dev/null" 2>&1; then
+		xorriso -as genisoimage -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
+	elif command -v genisoimage > "/dev/null" 2>&1; then
+		genisoimage -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
+	elif command -v mkisofs > "/dev/null" 2>&1; then
+		mkisofs -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
+	elif command -v hdiutil > "/dev/null" 2>&1; then
+		hdiutil makehybrid -o "${_out_iso}" -hfs -joliet -iso -default-volume-name "${_label}" "${_src_dir}" > "/dev/null" 2>&1
+	else
+		return 1
+	fi
+}
+
+_vm_build_cidata_iso() {
+	_guest_id="$1"
+	_vm_name="$2"
+	_vm_user="$3"
+	_vm_ip="$4"
+	_gw_ip="$5"
+	_out_iso="$6"
+	_pubkey="$(_vm_find_ssh_pubkey || true)"
+	[ -n "${_pubkey}" ] || { _ui_err "Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada."; return 1; }
+
+	_tmp_dir="$(mktemp -d)"
+	trap 'rm -rf "${_tmp_dir}"' EXIT INT TERM
+	cat <<- EOF >| "${_tmp_dir}/meta-data"
+		instance-id: ${_vm_name}-$(date +%s 2> "/dev/null" || echo 1)
+		local-hostname: ${_vm_name}
+	EOF
+
+	_uid_line=""
+	[ "${_guest_id}" = "lx" ] && _uid_line="    uid: '1001'"
+
+	printf '%s%s\n' '#' 'cloud-config' >| "${_tmp_dir}/user-data"
+	if [ "${_guest_id}" = "fb" ]; then
+		cat <<- EOF >> "${_tmp_dir}/user-data"
+			hostname: ${_vm_name}
+			users:
+			  - name: ${_vm_user}
+			    groups: wheel
+			    shell: /bin/sh
+			    sudo: ALL=(ALL) NOPASSWD:ALL
+			    ssh_authorized_keys:
+			      - ${_pubkey}
+			runcmd:
+			  - "echo 'nameserver 1.1.1.1' > /etc/resolv.conf && echo 'nameserver 9.9.9.9' >> /etc/resolv.conf"
+			  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo '${_pubkey}' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"
+			  - "sysrc sshd_enable=YES"
+			  - "grep -q '^PermitRootLogin' /etc/ssh/sshd_config || echo 'PermitRootLogin prohibit-password' >> /etc/ssh/sshd_config"
+			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || echo 'AcceptEnv HOST_OS LC_RAW_TTY' >> /etc/ssh/sshd_config"
+			  - "service sshd restart || service sshd start"
+		EOF
+	elif [ "${_guest_id}" = "il" ]; then
+		cat <<- EOF >> "${_tmp_dir}/user-data"
+			hostname: ${_vm_name}
+			users:
+			  - name: ${_vm_user}
+			    shell: /bin/sh
+			    sudo: ALL=(ALL) NOPASSWD:ALL
+			    ssh_authorized_keys:
+			      - ${_pubkey}
+			runcmd:
+			  - "ipadm delete-if vioif0 2> '/dev/null' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a ${_vm_ip}/24 vioif0/v4"
+			  - "route -p add default ${_gw_ip} 2> '/dev/null' || route add default ${_gw_ip} || true"
+			  - "printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf"
+			  - "cp /etc/nsswitch.dns /etc/nsswitch.conf 2> '/dev/null' || true"
+			  - "usermod -P 'Primary Administrator' ${_vm_user} 2> '/dev/null' || true"
+			  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo '${_pubkey}' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"
+			  - "grep -q '^PermitRootLogin' /etc/ssh/sshd_config || echo 'PermitRootLogin prohibit-password' >> /etc/ssh/sshd_config"
+			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || echo 'AcceptEnv HOST_OS LC_RAW_TTY' >> /etc/ssh/sshd_config"
+			  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"
+		EOF
+	else
+		cat <<- EOF >> "${_tmp_dir}/user-data"
+			hostname: ${_vm_name}
+			manage_etc_hosts: true
+			users:
+			  - name: ${_vm_user}
+			    groups: [sudo]
+			    shell: /bin/bash
+			${_uid_line}
+			    sudo: ALL=(ALL) NOPASSWD:ALL
+			    ssh_authorized_keys:
+			      - ${_pubkey}
+			runcmd:
+			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config"
+			  - "systemctl restart ssh || systemctl restart sshd || true"
+		EOF
+	fi
+
+	if [ -n "${_vm_ip}" ] && [ -n "${_gw_ip}" ]; then
+		if [ "${_guest_id}" = "fb" ]; then
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      name: "vtnet0"
+				    addresses:
+				      - ${_vm_ip}/24
+				    gateway4: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
+		elif [ "${_guest_id}" = "il" ]; then
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      name: "vioif0"
+				    addresses:
+				      - ${_vm_ip}/24
+				    gateway4: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
+		else
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      name: "en*"
+				    addresses:
+				      - ${_vm_ip}/24
+				    routes:
+				      - to: default
+				        via: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
+		fi
+	fi
+
+	if ! _vm_pack_iso "${_tmp_dir}" "${_out_iso}" "cidata"; then
+		rm -rf "${_tmp_dir}"
+		trap - EXIT INT TERM
+		_ui_err "Nenhum criador de ISO encontrado (makefs/xorriso/genisoimage/hdiutil)."
+		return 1
+	fi
+	rm -rf "${_tmp_dir}"
+	trap - EXIT INT TERM
+}

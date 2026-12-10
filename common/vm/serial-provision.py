@@ -127,7 +127,7 @@ def match_netbsd(tail, st, user, pubkey, ip_addr, gw_addr):
         return "3"
     if not st["logged_in"] and st["nb_phase"] == "prompt" and re.search(r"(?m)^>\s*$", tail):
         st["nb_phase"] = "tty"
-        return "consdev com0\n"
+        return "consdev com0,115200\n"
     if not st["logged_in"] and st["nb_phase"] == "tty" and re.search(r"(?m)^>\s*$", tail):
         st["nb_phase"] = "booting"
         return "boot\n"
@@ -155,6 +155,7 @@ def match_netbsd(tail, st, user, pubkey, ip_addr, gw_addr):
             f"mkdir -p /home/{user}/.ssh && chmod 0700 /home/{user}/.ssh; "
             f"printf '%s\\n' '{pubkey}' > /home/{user}/.ssh/authorized_keys; "
             f"chown -R {user} /home/{user}/.ssh && chmod 0600 /home/{user}/.ssh/authorized_keys; "
+            "grep -q '^consdev=' /boot.cfg 2>/dev/null || echo 'consdev=com0,115200' >> /boot.cfg; "
             "printf 'PermitRootLogin prohibit-password\\nAcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config; "
             "shutdown -p now\n"
         )
@@ -199,6 +200,10 @@ def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total
                 sys.stdout.flush()
                 buf = (buf + text)[-4096:]
                 last_rx = time.time()
+                if guest == "nb" and not st["logged_in"] and st["nb_phase"] == "" and re.search(r"Drop to boot prompt|Choose an option", buf, re.I):
+                    st["nb_phase"] = "prompt"
+                    os.write(master_fd, b"3")
+                    buf = ""
                 if st["halted"] and re.search(r"The operating system has halted|powering down|System halted|acpi0: entering state S5", buf, re.I):
                     time.sleep(1)
                     break
