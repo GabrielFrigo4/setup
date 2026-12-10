@@ -109,8 +109,9 @@ set -eu
 _u="$1"
 export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
 _nb_ver="$(uname -r | cut -d_ -f1)"
+_nb_maj="${_nb_ver%%.*}"
 _nb_arch="$(uname -m)"
-export PKG_PATH="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+export PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All"
 pkg_add doas pkgin || pkg_add doas
 mkdir -p /usr/pkg/etc/pkgin
 echo "https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All" > /usr/pkg/etc/pkgin/repositories.conf
