@@ -57,6 +57,8 @@ _vm_default_ip() {
 	esac
 }
 
+. "${_setup_root}/common/vm/state.sh"
+
 _vm_find_vault_key() {
 	_k=""
 	for _k in \

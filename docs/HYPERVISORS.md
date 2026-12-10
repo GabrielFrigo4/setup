@@ -28,18 +28,18 @@ Em vez de usar arquivos de imagem soltos (`.qcow2`, `.vmdk`, `.raw`), todas as n
 
 ## 🛠️ Tecnologias por Plataforma (Matriz 6 SOs & Anti-Nesting)
 
-Todas as plataformas bare-metal compartilham os comandos unificados `lx` (Linux), `fb` (FreeBSD), `ob` (OpenBSD) e `nb` (NetBSD), com provisionamento zero-touch via [`common/vm/vm-create.sh`](../common/vm/vm-create.sh). Por invariante estrita de arquitetura, **VMs, WSL e Containers são bloqueados de gerenciar VMs** (validação `_detect_virt_env` == `bare-metal`).
+Todas as plataformas bare-metal compartilham os comandos unificados `virt`, `lx` (Linux), `fb` (FreeBSD), `ob` (OpenBSD), `nb` (NetBSD) e `il` (OmniOS/illumos), com suporte de primeira linha a múltiplas instâncias via `-n <nome>` / `--name <nome>`, com provisionamento zero-touch via [`common/vm/vm-create.sh`](../common/vm/vm-create.sh). Por invariante estrita de arquitetura, **VMs, WSL e Containers são bloqueados de gerenciar VMs** (validação `_detect_virt_env` == `bare-metal`).
 
 ### 1. 😈 FreeBSD: bhyve
 
 - **O que é:** Hypervisor _Type-2_ nativo construído dentro do kernel do FreeBSD, ultraleve e sem bloatware.
-- **Uso Principal:** Provisionar as VMs `lx` (`192.168.8.2`), `fb` (`192.168.8.3`), `ob` (`192.168.8.4`) e `nb` (`192.168.8.5`), além de hospedar o guest Alpine do Wifibox.
-- **Gerenciamento de Recursos & Autostart Desativado (`vm_list=""`):** A alocação de memória segue a regra estrita de 16 partes: 2/16 para a VM Bhyve (2 GB em host de 16 GB, piso 1 GB e teto 4 GB), 4/16 para o ZFS ARC (4 GB, piso 1 GB e teto 4 GB) e 10/16 (10 GB) livres para o host e buffers gráficos GPU DRM. O autostart no boot é explicitamente desabilitado no `/etc/rc.conf` via `vm_list=""`, economizando 2 GB de memória RAM física cabeada (_wired_) durante a inicialização do host FreeBSD.
+- **Uso Principal:** Provisionar as VMs padrão `lx` (`192.168.8.2`), `fb` (`192.168.8.3`), `ob` (`192.168.8.4`), `nb` (`192.168.8.5`) e `il` (`192.168.8.6`), além de instâncias adicionais (`-n <nome>`) com alocação automática e livre de colisão no pool `192.168.8.10`..`250` (registradas em `~/.local/state/shell/vms/<nome>.env`), além de hospedar o guest Alpine do Wifibox.
+- **Gerenciamento de Recursos & Autostart Desativado (`vm_list=""`):** A alocação de memória segue a regra de 8 partes: 1/8 para a VM, 3/8 para o ZFS ARC (6 GB em 16 GB) e 4/8 para o Host.
 
 ### 2. 🐧 Linux: KVM / Libvirt
 
 - **O que é:** Virtualização _Type-1_ acelerada por hardware integrada ao kernel Linux.
-- **Uso Principal:** Provisionar `lx`, `fb`, `ob` e `nb` via `virt-install` e `virsh`, mantendo `lxc` dedicado ao Incus para containers.
+- **Uso Principal:** Provisionar `lx`, `fb`, `ob`, `nb` e `il` (incluindo múltiplas instâncias com `-n <nome>`) via `virt-install` e `virsh` com `virtiofs` automático, mantendo `lxc` dedicado ao Incus para containers.
 
 ### 3. 🪟 Windows: Hyper-V
 

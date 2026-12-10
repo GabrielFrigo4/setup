@@ -214,6 +214,9 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		fi
 		[ -d "${_vm_root}/${_vm_name}" ] && ${ELEVATE} rm -rf "${_vm_root}/${_vm_name}" 2> "/dev/null" || true
 		if [ -z "${_clean_ip}" ]; then
+			_clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
+		fi
+		if [ -z "${_clean_ip}" ]; then
 			case "${_vm_name}" in
 				debian)  _clean_ip="$(_vm_default_ip lx)" ;;
 				FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
@@ -223,6 +226,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"
+		_vm_state_delete "${_vm_name}"
 		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
 		;;
 	snapshot)

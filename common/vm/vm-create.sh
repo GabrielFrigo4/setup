@@ -26,7 +26,8 @@ case "${_guest_id}" in
 esac
 
 _vm_user="$(_vm_default_user "${_guest_id}")"
-_vm_ip="$(_vm_default_ip "${_guest_id}")"
+_vm_ip=""
+_vm_ip_explicit=0
 _ram="${VM_RAM:-2G}"
 _cpus="${VM_CPUS:-2}"
 _disk="${VM_DISK:-20G}"
@@ -44,7 +45,7 @@ while [ "$#" -gt 0 ]; do
 		--cpus)       [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
 		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
 		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
-		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; shift 2 ;;
+		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; _vm_ip_explicit=1; shift 2 ;;
 		--version)    [ "$#" -ge 2 ] || exit 1; _req_ver="$2"; shift 2 ;;
 		--fs)         [ "$#" -ge 2 ] || exit 1; _req_fs="$2"; shift 2 ;;
 		--no-verify)  _no_verify=1; shift ;;
@@ -88,6 +89,10 @@ while [ "$#" -gt 0 ]; do
 			;;
 	esac
 done
+
+if [ "${_vm_ip_explicit}" -eq 0 ] || [ -z "${_vm_ip}" ]; then
+	_vm_ip="$(_vm_alloc_ip "${_guest_id}" "${_vm_name}")"
+fi
 
 _img_fmt="qcow2"
 { [ "${DETECTED_OS}" = "freebsd" ] || [ "${DETECTED_OS}" = "illumos" ]; } && _img_fmt="raw"
@@ -159,6 +164,8 @@ case "${DETECTED_OS}" in
 		exit 1
 		;;
 esac
+
+_vm_state_save "${_vm_name}" "${_guest_id}" "${_vm_user}" "${_vm_ip}" "${_ssh_port:-22}" "${DETECTED_OS}"
 
 if ! _prov_is_virgin && [ -n "${_vm_ip}" ]; then
 	_boot_flags="$(_prov_to_boot_flags)"

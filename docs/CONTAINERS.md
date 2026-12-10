@@ -55,3 +55,9 @@ Tanto no FreeBSD quanto no Linux, os diretórios base dos containers (Incus e Ba
 > - Precisa de um banco de dados Postgres para um teste rápido? `podman run --rm -d postgres`
 > - Precisa de um ambiente de desenvolvimento completo com compiladores e bibliotecas? Suba um container de sistema no **Incus** (Linux) ou no **Bastille** (FreeBSD).
 > - **O Host permanece sempre limpo e intocado.**
+
+### Múltiplas Instâncias e Rede Isolada no FreeBSD (`fbc` e `lxc`)
+
+- Tanto `fbc` (Bastille Jail) quanto `lxc` (Linuxulator Devuan + OpenRC) suportam múltiplas instâncias de primeira linha via `-n <nome>` / `--name <nome>`.
+- Quando a interface `bastille0` (`192.168.10.0/24`) está ativa no host FreeBSD, cada container recebe automaticamente um IP livre em `192.168.10.10`..`250` (evitando colisões de porta entre instâncias e permitindo acesso direto do browser do host via `http://192.168.10.X:<porta>`).
+- No `lxc`, o bootstrap do Devuan instala **OpenRC** out-of-the-box e bloqueia `systemd` via pinagem APT.

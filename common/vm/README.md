@@ -36,3 +36,5 @@ sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/images.sh" --dry-run 
 - Verificação criptográfica de checksum (`SHA256`/`SHA512`) opera em modo **fail-closed** por padrão (desabilitável explicitamente via `--no-verify`).
 - Compartilhamento host-guest usa **`virtiofs`** automaticamente para guests Linux em Linux KVM (com fallback transparente para `9p`) e **NFSv3** idempotente no FreeBSD Bhyve (`--share <dir>`).
 - O comando `destroy` remove disco/dataset ZFS, registros temporários e entradas correspondentes em `~/.ssh/known_hosts`.
+
+- **Múltiplas instâncias (`-n`/`--name`):** cada VM adicional recebe um IP livre automaticamente no pool `192.168.8.10`..`250` e registra seus metadados (`VM_NAME`, `VM_GUEST_ID`, `VM_USER`, `VM_IP`, `VM_SSH_PORT`) em `${XDG_STATE_HOME:-$HOME/.local/state}/shell/vms/<nome>.env`.

@@ -173,9 +173,9 @@ Para restabelecer estabilidade imediata e determinística em hardware Intel Alde
     ```
 
 5. **Proporção Canônica de Memória de 16 Partes (Host 16 GB):**
-    - **2/16 VM Bhyve / NetBSD:** 2 GB reservados para convidados virtuais sob demanda (piso 1 GB, teto 4 GB).
-    - **4/16 ZFS ARC:** 4 GB fixados no ARC (`vfs.zfs.arc.max="4294967296"`), preservando memória contra saturação.
-    - **10/16 Host & DRM:** ~10 GB disponíveis exclusivamente para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.
+    - **1/8 VM Bhyve:** 2 GB reservados para convidados virtuais sob demanda em 16 GB (piso 1 GB).
+    - **3/8 ZFS ARC:** 6 GB configurados no ARC em 16 GB (`vfs.zfs.arc.max="6442450944"`), preservando memória contra saturação.
+    - **4/8 Host & DRM:** 8 GB disponíveis para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.
 
 6. **Runbook de Verificação e Auditoria Pós-Reboot:**
     ```sh
