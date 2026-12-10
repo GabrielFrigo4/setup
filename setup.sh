@@ -27,13 +27,13 @@ for _arg in "$@"; do
 		--dry-run) _dry_run=1 ;;
 		--profile=*) _profile="${_arg#*=}" ;;
 		--host=*) HOST_PROFILE="${_arg#*=}" ;;
-		base|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|workspace|host|server|doctor) _profile="${_arg}" ;;
+		base|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|contest|workspace|host|server|doctor) _profile="${_arg}" ;;
 		audit) PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${HOME}/.cache/pycache}" PYTHONDONTWRITEBYTECODE=1 python3 "${_repo_root}/.scripts/audit/all.py"; exit 0 ;;
 		test) find "${_repo_root}" -name "*.sh" -not -path "*/.git/*" -exec sh -n {} +; _ui_ok "Todas as receitas POSIX estão válidas!"; exit 0 ;;
 		--help|-h|help)
 			_ui_banner "Universal Setup Orchestrator"
 			_ui_info "Uso: $0 [perfil] [--dry-run] [--profile=<perfil>] [--host=<nome>]"
-			_ui_info "Perfis: base, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, openbsd-desktop, netbsd-desktop, macos-desktop, virtualization, dev-host, workspace, host, server, doctor, audit, test"
+			_ui_info "Perfis: base, desktop, fedora-desktop, arch-desktop, debian-desktop, freebsd-desktop, openbsd-desktop, netbsd-desktop, macos-desktop, virtualization, dev-host, contest, workspace, host, server, doctor, audit, test"
 			exit 0 ;;
 		*) _ui_err "Argumento desconhecido: ${_arg}"; exit 1 ;;
 	esac
@@ -162,6 +162,7 @@ case "${_profile}" in
 				_run_recipe "${_repo_root}/${_r}"
 			done
 		fi ;;
+	contest) _run_recipe "${_repo_root}/common/languages/contest.sh" ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
 	host)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then

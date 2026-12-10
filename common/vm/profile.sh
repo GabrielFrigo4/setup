@@ -12,8 +12,8 @@ _prov_reset() {
 
 _prov_valid_setup_profile() {
 	case "${1:-}" in
-		base|server|dev-host|desktop|dev) return 0 ;;
-		*) _ui_err "Perfil de setup inválido: '${1:-}' (use base, server, dev-host, desktop ou dev)."; return 1 ;;
+		base|server|dev-host|desktop|dev|contest) return 0 ;;
+		*) _ui_err "Perfil de setup inválido: '${1:-}' (use base, server, dev-host, desktop, dev ou contest)."; return 1 ;;
 	esac
 }
 
@@ -29,9 +29,10 @@ _prov_apply_preset() {
 			;;
 		env)    _prov_preset="env"; _prov_shell=1; _prov_profile=1; _prov_setup_clone=1; _prov_setup_run="" ;;
 		server) _prov_preset="server"; _prov_shell=1; _prov_profile=1; _prov_setup_clone=1; _prov_setup_run="server" ;;
-		dev)    _prov_preset="dev"; _prov_shell=1; _prov_profile=1; _prov_setup_clone=1; _prov_setup_run="dev" ;;
+		dev)     _prov_preset="dev"; _prov_shell=1; _prov_profile=1; _prov_setup_clone=1; _prov_setup_run="dev" ;;
+		contest) _prov_preset="contest"; _prov_shell=1; _prov_profile=0; _prov_setup_clone=1; _prov_setup_run="contest" ;;
 		*)
-			_ui_err "Perfil de provisionamento inválido: '${1:-}' (use virgin, shell, env, server ou dev)."
+			_ui_err "Perfil de provisionamento inválido: '${1:-}' (use virgin, shell, env, server, dev ou contest)."
 			return 1
 			;;
 	esac
@@ -125,7 +126,7 @@ _prov_prompt_interactive() {
 	if ! { [ -t 0 ] && [ -t 1 ]; } && [ "${HYP_FORCE_INTERACTIVE:-0}" != "1" ]; then
 		return 0
 	fi
-	printf 'Perfil (%s) [1:virgin 2:shell 3:env(padrão) 4:server 5:dev]: ' "${1:-guest}"
+	printf 'Perfil (%s) [1:virgin 2:shell 3:env(padrão) 4:server 5:dev 6:contest]: ' "${1:-guest}"
 	read -r _pchoice || _pchoice="3"
 	case "${_pchoice}" in
 		""|3|env)           _prov_apply_preset "env" ;;
@@ -133,6 +134,7 @@ _prov_prompt_interactive() {
 		2|shell)            _prov_apply_preset "shell" ;;
 		4|server)           _prov_apply_preset "server" ;;
 		5|dev)              _prov_apply_preset "dev" ;;
+		6|contest)          _prov_apply_preset "contest" ;;
 		*) _ui_warn "Opção '${_pchoice}' inválida; usando padrão 'env'."; _prov_apply_preset "env" ;;
 	esac
 	if [ "${_prov_preset}" != "virgin" ]; then
@@ -151,6 +153,7 @@ _prov_consume_flag() {
 		--env)                          _prov_apply_preset "env"; _prov_explicit=1 ;;
 		--server)                       _prov_apply_preset "server"; _prov_explicit=1 ;;
 		--dev)                          _prov_apply_preset "dev"; _prov_explicit=1 ;;
+		--contest)                      _prov_apply_preset "contest"; _prov_explicit=1 ;;
 		--preset|--mode)                [ "$#" -ge 2 ] || exit 1; _prov_apply_preset "$2"; _prov_explicit=1; _prov_shift=2 ;;
 		--preset=*|--mode=*)            _prov_apply_preset "${1#*=}"; _prov_explicit=1 ;;
 		--setup)
