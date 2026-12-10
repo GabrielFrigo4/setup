@@ -96,6 +96,8 @@ case "${_profile}" in
 					for _r in openbsd/common/system/doas.sh openbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
 				netbsd)
 					for _r in netbsd/common/system/pkgin.sh netbsd/common/system/doas.sh netbsd/common/system/sysctl.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
+				illumos)
+					_run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 				macos)
 					_run_recipe "${_repo_root}/macos/bootstrap-brew.sh" ;;
 				windows)
@@ -151,9 +153,15 @@ case "${_profile}" in
 			_ui_warn "Perfil virtualization não se aplica diretamente a '${DETECTED_OS}'."
 		fi ;;
 	dev-host)
-		for _r in common/vcs/tools.sh common/vcs/got.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
-			_run_recipe "${_repo_root}/${_r}"
-		done ;;
+		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ] || [ "${SHELL_CONTEXT:-}" = "container" ]; then
+			for _r in common/vcs/tools.sh common/languages/toolchain.sh common/languages/python.sh common/linters/ruff.sh; do
+				_run_recipe "${_repo_root}/${_r}"
+			done
+		else
+			for _r in common/vcs/tools.sh common/vcs/got.sh common/languages/toolchain.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
+				_run_recipe "${_repo_root}/${_r}"
+			done
+		fi ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
 	host)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
@@ -170,6 +178,7 @@ case "${_profile}" in
 			case "${DETECTED_OS}" in
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
 				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
+				illumos) _run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 			esac
 		else
 			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
@@ -177,6 +186,7 @@ case "${_profile}" in
 				freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
 				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
+				illumos) _run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 				linux)
 					[ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh" || true
 					_run_recipe "${_repo_root}/linux/common/security/firewall.sh" ;;

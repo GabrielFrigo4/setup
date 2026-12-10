@@ -138,19 +138,20 @@ if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _p
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) ${_elev} apt-get update && ${_elev} apt-get install -y ${_pkgs} ;;
-		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
+		lx) ${_elev} apt-get update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs} ;;
+		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
 			if command -v pkgin > "/dev/null" 2>&1; then
-				${_elev} pkgin -y update && ${_elev} pkgin -y install ${_pkgs} || true
+				${_elev} pkgin -y update && ${_elev} pkgin -y upgrade || true
+				${_elev} pkgin -y install ${_pkgs} || true
 			else
 				_nb_ver="$(uname -r | cut -d_ -f1)"; _nb_arch="$(uname -m)"
-				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
+				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All"
 				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
 			fi
 			;;
-		il) ${_elev} pkg install ${_pkgs} || true ;;
+		il) ${_elev} pkg update || true; ${_elev} pkg install ${_pkgs} || true ;;
 	esac
 fi
 if [ "${_p_sh}" -eq 1 ]; then
@@ -223,7 +224,7 @@ if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/s
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; ${_elev} rm -rf /var/lib/apt/lists/* > "/dev/null" 2>&1 || true ;;
+		lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true ;;
 		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
 		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
 	esac
