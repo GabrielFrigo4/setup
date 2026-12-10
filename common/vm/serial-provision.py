@@ -184,7 +184,7 @@ def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total
     }
     buf = ""
     last_rx = 0.0
-    sys.stderr.write(f"\n[serial-provision] Aguardando boot do kernel ({args.guest}) e prompt login (20-45s)...\n")
+    sys.stderr.write(f"\n[serial-provision] Aguardando boot do kernel ({guest}) e prompt login (20-45s)...\n")
     sys.stderr.flush()
     deadline = time.time() + timeout_total
     try:
