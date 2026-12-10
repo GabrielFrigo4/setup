@@ -49,11 +49,17 @@ case "${_action}" in
 		fi
 
 		_vm_clean_known_hosts "${_vm_ip}"
-		if [ -f /etc/exports ] && [ -n "${HOME:-}" ] && [ "${HOME}" != "/root" ] && [ -d "${HOME}" ]; then
-			if grep -q "^${HOME}[[:space:]].*-mapall=" /etc/exports 2> "/dev/null" && ! grep -q "^${HOME}[[:space:]].*-network 192\\.168\\.8\\.0" /etc/exports 2> "/dev/null"; then
-				_exp_user="${USER:-$(id -un)}"
-				${ELEVATE} sed -i '' "\|^${HOME}[[:space:]]|c\\
-${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" /etc/exports 2> "/dev/null" || true
+		_exp_dir="${VM_SHARE_DIR:-${HOME:-}}"
+		if [ -n "${_exp_dir}" ] && [ "${_exp_dir}" != "/" ] && [ "${_exp_dir}" != "/root" ] && [ -d "${_exp_dir}" ]; then
+			_exp_user="${USER:-$(id -un)}"
+			if [ -f /etc/exports ] && grep -q "^${_exp_dir}[[:space:]]" /etc/exports 2> "/dev/null"; then
+				if ! grep -q "^${_exp_dir}[[:space:]].*-network 192\\.168\\.8\\.0" /etc/exports 2> "/dev/null"; then
+					${ELEVATE} sed -i '' "\|^${_exp_dir}[[:space:]]|c\\
+${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" /etc/exports 2> "/dev/null" || true
+					${ELEVATE} service mountd reload > "/dev/null" 2>&1 || true
+				fi
+			elif [ -f /etc/exports ]; then
+				printf '%s -alldirs -mapall=%s -network 192.168.8.0 -mask 255.255.255.0\n' "${_exp_dir}" "${_exp_user}" | ${ELEVATE} tee -a /etc/exports > "/dev/null" 2>&1 || true
 				${ELEVATE} service mountd reload > "/dev/null" 2>&1 || true
 			fi
 		fi
@@ -66,7 +72,7 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 		_vm_dir="${_vm_root}/${_vm_name}"
 		_disk_img="${_vm_dir}/disk0.img"
 
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			case "${_img_path}" in
 				*.raw|*.img)
 					${ELEVATE} cp "${_img_path}" "${_disk_img}"
@@ -152,10 +158,6 @@ ${HOME} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255.0" 
 				cpu=${_cpus}
 				memory=${_ram}
 				bhyve_options="-w"
-				graphics="yes"
-				graphics_res="1024x768"
-				graphics_wait="no"
-				xhci_mouse="yes"
 				network0_type="virtio-net"
 				network0_switch="public"
 				disk0_type="virtio-blk"

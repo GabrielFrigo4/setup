@@ -32,6 +32,9 @@ _cpus="${VM_CPUS:-2}"
 _disk="${VM_DISK:-20G}"
 _keep_image=0
 _dry_run=0
+_req_ver=""
+_req_fs="ufs"
+_no_verify=0
 _prov_reset
 
 while [ "$#" -gt 0 ]; do
@@ -42,6 +45,9 @@ while [ "$#" -gt 0 ]; do
 		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
 		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; shift 2 ;;
 		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; shift 2 ;;
+		--version)    [ "$#" -ge 2 ] || exit 1; _req_ver="$2"; shift 2 ;;
+		--fs)         [ "$#" -ge 2 ] || exit 1; _req_fs="$2"; shift 2 ;;
+		--no-verify)  _no_verify=1; shift ;;
 		--keep-image) _keep_image=1; shift ;;
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
@@ -52,6 +58,9 @@ while [ "$#" -gt 0 ]; do
 				  --cpus 2             Número de vCPUs
 				  --disk 20G           Tamanho do disco
 				  --ip IP              IP estático (Bhyve)
+				  --version VER        Versão específica da imagem (padrão: mais recente)
+				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
+				  --no-verify          Ignora verificação de checksum (não recomendado)
 				  --virgin             Sistema puro sem Zsh, dotfiles ou NFS
 				  --shell              Apenas Zsh + Universal Shell
 				  --env                Shell + Profile + Setup clonado parado (padrão)
@@ -83,15 +92,22 @@ done
 _img_fmt="qcow2"
 { [ "${DETECTED_OS}" = "freebsd" ] || [ "${DETECTED_OS}" = "illumos" ]; } && _img_fmt="raw"
 
+_img_args="--format ${_img_fmt} --fs ${_req_fs}"
+[ -n "${_req_ver}" ] && _img_args="${_img_args} --version ${_req_ver}"
+[ "${_no_verify}" -eq 1 ] && _img_args="${_img_args} --no-verify"
+
 if [ "${_dry_run}" -eq 1 ]; then
-	sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" --dry-run "${_guest_id}"
-	_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, perfil=$(_prov_summary))."
+	# shellcheck disable=SC2086
+	sh "${_setup_root}/common/vm/images.sh" ${_img_args} --dry-run "${_guest_id}"
+	_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, fs=${_req_fs}, host=${DETECTED_OS}, perfil=$(_prov_summary))."
 	exit 0
 fi
 
 _prov_prompt_interactive "${_vm_name} (${_guest_id})"
+[ -n "${_prov_share_dir:-}" ] && export VM_SHARE_DIR="${_prov_share_dir}"
 
-_img_path="$(sh "${_setup_root}/common/vm/images.sh" --format "${_img_fmt}" "${_guest_id}")"
+# shellcheck disable=SC2086
+_img_path="$(sh "${_setup_root}/common/vm/images.sh" ${_img_args} "${_guest_id}")"
 _cleanup_vm_cache() {
 	if [ "${_keep_image}" -eq 0 ] && [ -n "${_img_path:-}" ] && [ -f "${_img_path}" ]; then
 		rm -f "${_img_path}" 2> "/dev/null" || true

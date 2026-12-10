@@ -33,12 +33,21 @@ case "${_action}" in
 		fi
 
 		_disk_qcow="${_pool_dir}/${_vm_name}.qcow2"
+		_share_src="${VM_SHARE_DIR:-${HOME:-}}"
 		_fs_arg=""
-		[ -n "${HOME:-}" ] && [ -d "${HOME}" ] && _fs_arg="--filesystem type=mount,accessmode=mapped,source=${HOME},target=hosthome"
+		_mem_arg=""
+		if [ -n "${_share_src}" ] && [ -d "${_share_src}" ]; then
+			if [ "${_guest_id}" = "lx" ] && { command -v virtiofsd > "/dev/null" 2>&1 || [ -x /usr/libexec/virtiofsd ] || [ -x /usr/lib/qemu/virtiofsd ]; }; then
+				_mem_arg="--memorybacking source.type=memfd,access.mode=shared"
+				_fs_arg="--filesystem type=mount,driver.type=virtiofs,source=${_share_src},target=hosthome"
+			else
+				_fs_arg="--filesystem type=mount,accessmode=mapped,source=${_share_src},target=hosthome"
+			fi
+		fi
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no KVM..."
 		${ELEVATE} mkdir -p "${_pool_dir}"
 
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
 			_ci_iso="${_pool_dir}/${_vm_name}-cidata.iso"
@@ -49,7 +58,7 @@ case "${_action}" in
 			rm -rf "${_tmp_dir}"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot uefi \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--disk "path=${_ci_iso},device=cdrom" \
 				--network network=default,model=virtio \

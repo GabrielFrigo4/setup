@@ -9,10 +9,8 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
 
-_guest_id="${1:-}"
-_vm_user="${2:-}"
-_vm_ip="${3:-}"
-[ "$#" -ge 3 ] && shift 3 || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+_guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22
 _host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
@@ -127,22 +125,11 @@ _setup_run_arg="${_prov_setup_run:-none}"
 ${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" "${_share_mode}" << 'EOF'
 set -eu
 export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
-_gid="$1"
-_p_sh="$2"
-_p_pr="$3"
-_p_sc="$4"
-_p_sr="$5"
-_vault="$6"
-_hos="$7"
-_share="$8"
-_hhome="$9"
-shift 9
-_nip="${1:-192.168.8.1}"
-_smode="${2:-rw}"
+_gid="$1"; _p_sh="$2"; _p_pr="$3"; _p_sc="$4"; _p_sr="$5"; _vault="$6"; _hos="$7"; _share="$8"; _hhome="$9"
+shift 9; _nip="${1:-192.168.8.1}"; _smode="${2:-rw}"
+_elev=""
 if [ "$(id -u)" -ne 0 ]; then
-	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v pfexec > "/dev/null" 2>&1; then _elev="pfexec"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; else _elev=""; fi
-else
-	_elev=""
+	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v pfexec > "/dev/null" 2>&1; then _elev="pfexec"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; fi
 fi
 _pkgs=""
 [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ] || [ "${_vault}" -eq 1 ] && _pkgs="git"
@@ -158,8 +145,7 @@ if [ -n "${_pkgs}" ]; then
 			if command -v pkgin > "/dev/null" 2>&1; then
 				${_elev} pkgin -y update && ${_elev} pkgin -y install ${_pkgs} || true
 			else
-				_nb_ver="$(uname -r | cut -d_ -f1)"
-				_nb_arch="$(uname -m)"
+				_nb_ver="$(uname -r | cut -d_ -f1)"; _nb_arch="$(uname -m)"
 				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/11.0/All"
 				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
 			fi
@@ -198,8 +184,12 @@ if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && 
 	elif [ "${_hos}" = "Linux" ]; then
 		case "${_gid}" in
 			lx)
-				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "hosthome ${_hhome} 9p trans=virtio,version=9p2000.L,${_smode},nofail 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
-				${_elev} mount -t 9p -o trans=virtio,version=9p2000.L,${_smode} hosthome "${_hhome}" > "/dev/null" 2>&1 || true
+				if ${_elev} mount -t virtiofs -o "${_smode}" hosthome "${_hhome}" > "/dev/null" 2>&1; then
+					grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "hosthome ${_hhome} virtiofs ${_smode},nofail 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+				else
+					grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "hosthome ${_hhome} 9p trans=virtio,version=9p2000.L,${_smode},nofail 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
+					${_elev} mount -t 9p -o trans=virtio,version=9p2000.L,${_smode} hosthome "${_hhome}" > "/dev/null" 2>&1 || true
+				fi
 				;;
 			fb)
 				${_elev} kldload virtio_p9fs > "/dev/null" 2>&1 || true
@@ -228,12 +218,8 @@ if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; the
 	sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2
 fi
 if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/setup/setup.sh" ]; then
-	if [ "${_p_sr}" = "dev" ]; then
-		sh "${HOME}/.local/share/setup/setup.sh" base
-		sh "${HOME}/.local/share/setup/setup.sh" dev-host
-	else
-		sh "${HOME}/.local/share/setup/setup.sh" "${_p_sr}"
-	fi
+	if [ "${_p_sr}" = "dev" ]; then sh "${HOME}/.local/share/setup/setup.sh" base; sh "${HOME}/.local/share/setup/setup.sh" dev-host
+	else sh "${HOME}/.local/share/setup/setup.sh" "${_p_sr}"; fi
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
