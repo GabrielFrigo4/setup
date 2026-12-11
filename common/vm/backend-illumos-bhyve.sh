@@ -75,7 +75,7 @@ case "${_action}" in
 		fi
 
 		_cdrom_json=""
-		[ -n "${_ci_iso}" ] && [ -f "${_ci_iso}" ] && _cdrom_json=", "cdrom": "${_ci_iso}""
+		[ -n "${_ci_iso}" ] && [ -f "${_ci_iso}" ] && _cdrom_json=", \"cdrom\": \"${_ci_iso}\""
 
 		if _zadm_available; then
 			_cfg="$(mktemp)"
@@ -130,6 +130,15 @@ case "${_action}" in
 			rm -f "${_zcfg}"
 			${_elev} zoneadm -z "${_vm_name}" install
 			${_elev} zoneadm -z "${_vm_name}" boot
+		fi
+		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then
+			_pubkey="$(_vm_find_ssh_pubkey)"
+			if _zadm_available; then
+				${_elev} python3 "${_setup_root}/common/vm/serial-provision.py" --guest "${_guest_id}" --user "${_vm_user}" --ip "${_vm_ip}" --gw "${_gw_ip}" --pubkey "${_pubkey}" -- zadm console "${_vm_name}" || true
+			else
+				${_elev} python3 "${_setup_root}/common/vm/serial-provision.py" --guest "${_guest_id}" --user "${_vm_user}" --ip "${_vm_ip}" --gw "${_gw_ip}" --pubkey "${_pubkey}" -- zlogin -C "${_vm_name}" || true
+			fi
+			[ "${_guest_id}" = "ob" ] && { _vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true; }
 		fi
 		_ui_ok "VM bhyve '${_vm_name}' criada no OmniOS/illumos!"
 		;;

@@ -28,7 +28,7 @@ case "${_action}" in
 		_disk_img="${_vmm_dir}/${_vm_name}/disk.qcow2"
 		if [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}" 2> "/dev/null" || ${ELEVATE} dd if="${_img_path}" of="${_disk_img}" bs=1m
-		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg_add -I qemu
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} qemu-img resize "${_disk_img}" "${_disk}" > "/dev/null"
@@ -41,14 +41,14 @@ case "${_action}" in
 			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}"
 		fi
 		[ -f "/etc/vm.conf" ] || ${ELEVATE} touch "/etc/vm.conf"
+		_vmm_cdrom=""
+		[ -f "${_vmm_dir}/${_vm_name}/cidata.iso" ] && _vmm_cdrom="cdrom \"${_vmm_dir}/${_vm_name}/cidata.iso\""
 		if ! grep -q "vm \"${_vm_name}\"" "/etc/vm.conf" 2> "/dev/null"; then
-			cat <<- EOF | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
-				vm "${_vm_name}" {
-					memory ${_ram}
-					disk "${_disk_img}"
-					local interface
-				}
-			EOF
+			{
+				printf 'vm "%s" {\n\tmemory %s\n\tdisk "%s"\n' "${_vm_name}" "${_ram}" "${_disk_img}"
+				[ -n "${_vmm_cdrom}" ] && printf '\t%s\n' "${_vmm_cdrom}"
+				printf '\tlocal interface\n}\n'
+			} | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
 		fi
 		${ELEVATE} vmctl reload
 		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then

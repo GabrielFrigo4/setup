@@ -103,7 +103,7 @@ case "${_action}" in
 			VM_RAM="${_ram}"
 			VM_CPUS="${_cpus}"
 		EOF
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			cp "${_img_path}" "${_vm_dir}/disk0.qcow2"
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_vm_clean_known_hosts "127.0.0.1" "${_port}"
@@ -141,6 +141,7 @@ case "${_action}" in
 				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" -device "virtio-net-pci,netdev=net0" \
 				-nographic
 			_launch_qemu "${_guest_id}"
+			_vm_postboot_openbsd "${_vm_user}" "127.0.0.1" "${_port}" || true
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada via QEMU (127.0.0.1:${_port})!"
 		;;

@@ -34,12 +34,20 @@ switch ($Action) {
 		}
 		New-Item -ItemType Directory -Path $vmDir -Force | Out-Null
 		if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
-			& qemu-img convert -f qcow2 -O vhdx $ImagePath $vhdxPath
+			$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } else { "qcow2" }
+			& qemu-img convert -f $srcFmt -O vhdx $ImagePath $vhdxPath
 		} elseif ($ImagePath -match '\.vhdx?$') {
 			Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
 		} else {
 			Write-Error "Instale qemu-img para converter '$ImagePath' para VHDX."
 			exit 1
+		}
+		$diskBytes = _Parse-ByteSize $DiskSize
+		if (Get-Command Resize-VHD -ErrorAction SilentlyContinue) {
+			try {
+				$curSize = (Get-VHD -Path $vhdxPath -ErrorAction Stop).Size
+				if ($diskBytes -gt $curSize) { Resize-VHD -Path $vhdxPath -SizeBytes $diskBytes | Out-Null }
+			} catch {}
 		}
 		$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
 		$memBytes = _Parse-ByteSize $Memory

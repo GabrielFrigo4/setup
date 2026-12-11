@@ -92,7 +92,16 @@ case "${_action}" in
 			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
 				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" -- \
 				virsh -c "${_uri}" console "${_vm_name}" || true
+			[ "${_guest_id}" = "ob" ] && _virsh detach-disk "${_vm_name}" vdb --config > "/dev/null" 2>&1 || true
 			_virsh start "${_vm_name}" > "/dev/null" 2>&1 || true
+			if [ "${_guest_id}" = "ob" ]; then
+				_w=0
+				while [ "${_w}" -lt 30 ]; do
+					_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+					[ -n "${_k_ip}" ] && { _vm_postboot_openbsd "${_vm_user}" "${_k_ip}" 22 || true; break; }
+					sleep 2; _w=$((_w + 1))
+				done
+			fi
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no KVM!"
 		;;
