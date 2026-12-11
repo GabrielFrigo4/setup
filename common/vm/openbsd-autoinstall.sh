@@ -149,8 +149,10 @@ _ob_pxe_server_start() {
 	_OB_HTTP_PID=$!
 
 	sleep 1
-	if ! kill -0 "${_OB_DNSMASQ_PID}" 2> "/dev/null" || ! kill -0 "${_OB_HTTP_PID}" 2> "/dev/null"; then
+	if ! ${ELEVATE:-} kill -0 "${_OB_DNSMASQ_PID}" 2> "/dev/null" || ! ${ELEVATE:-} kill -0 "${_OB_HTTP_PID}" 2> "/dev/null"; then
 		_ui_err "Falha ao subir servidor PXE/HTTP efêmero em ${_ob_if} (${_ob_gw})."
+		[ -s "${_ob_dir}/dnsmasq.log" ] && cat "${_ob_dir}/dnsmasq.log" >&2 || true
+		[ -s "${_ob_dir}/http.log" ] && cat "${_ob_dir}/http.log" >&2 || true
 		_ob_pxe_server_stop
 		return 1
 	fi

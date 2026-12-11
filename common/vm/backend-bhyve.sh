@@ -86,6 +86,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		fi
 		_vm_dir="${_vm_root}/${_vm_name}"
 		_disk_img="${_vm_dir}/disk0.img"
+		_ip_oct="${_vm_ip##*.}"
+		_vm_mac="$(printf '58:9c:fc:0a:08:%02x' "${_ip_oct:-10}")"
 
 		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			case "${_img_path}" in
@@ -102,7 +104,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_ci_iso="${_vm_dir}/cidata.iso"
 			_tmp_dir="$(mktemp -d)"
 			_tmp_iso="${_tmp_dir}/cidata.iso"
-			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}"
+			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}" "${_vm_mac}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
@@ -112,6 +114,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				bhyve_options="-w"
 				network0_type="virtio-net"
 				network0_switch="public"
+				network0_mac="${_vm_mac}"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
 				disk1_type="ahci-cd"
@@ -131,6 +134,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				bhyve_options="-w"
 				network0_type="virtio-net"
 				network0_switch="public"
+				network0_mac="${_vm_mac}"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
 				utctime="yes"
@@ -150,7 +154,6 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true
 		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
-			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
@@ -159,6 +162,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				bhyve_options="-w"
 				network0_type="virtio-net"
 				network0_switch="public"
+				network0_mac="${_vm_mac}"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
 				utctime="yes"
@@ -167,6 +171,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				_ui_err "Falha ao provisionar NetBSD offline via UFS em ${_disk_img}."
 				exit 1
 			fi
+			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 			_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
 			${ELEVATE} vm start "${_vm_name}"
 			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true

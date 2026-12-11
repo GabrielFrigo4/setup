@@ -30,6 +30,7 @@ _vm_build_cidata_iso() {
 	_vm_ip="$4"
 	_gw_ip="$5"
 	_out_iso="$6"
+	_vm_mac="${7:-}"
 	_pubkey="$(_vm_find_ssh_pubkey || true)"
 	[ -n "${_pubkey}" ] || { _ui_err "Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada."; return 1; }
 
@@ -133,6 +134,24 @@ _vm_build_cidata_iso() {
 				        - 1.1.1.1
 				        - 9.9.9.9
 			EOF
+		elif [ -n "${_vm_mac}" ]; then
+			cat <<- EOF >| "${_tmp_dir}/network-config"
+				version: 2
+				ethernets:
+				  net0:
+				    match:
+				      macaddress: "${_vm_mac}"
+				    dhcp4: false
+				    addresses:
+				      - ${_vm_ip}/24
+				    routes:
+				      - to: default
+				        via: ${_gw_ip}
+				    nameservers:
+				      addresses:
+				        - 1.1.1.1
+				        - 9.9.9.9
+			EOF
 		else
 			cat <<- EOF >| "${_tmp_dir}/network-config"
 				version: 2
@@ -169,10 +188,11 @@ _vm_provision_netbsd_offline() {
 	command -v mdconfig > "/dev/null" 2>&1 || return 1
 	_nb_md="$(${ELEVATE} mdconfig -a -t vnode -f "${_nb_img}" 2> "/dev/null" || true)"
 	[ -n "${_nb_md}" ] || return 1
-	_nb_mnt="$(mktemp -d)"; _nb_ok=0
-	for _nb_part in "/dev/${_nb_md}p2" "/dev/${_nb_md}p1" "/dev/${_nb_md}s1a" "/dev/${_nb_md}"; do
+	${ELEVATE} gpart recover "${_nb_md}" > "/dev/null" 2>&1 || true
+	_nb_mnt="$(mktemp -d)"; _nb_ok=0; _nb_err=""
+	for _nb_part in /dev/"${_nb_md}"p* /dev/"${_nb_md}"s* "/dev/${_nb_md}"; do
 		[ -e "${_nb_part}" ] || continue
-		if ${ELEVATE} mount -t ufs "${_nb_part}" "${_nb_mnt}" > "/dev/null" 2>&1 || ${ELEVATE} mount -t msdosfs "${_nb_part}" "${_nb_mnt}" > "/dev/null" 2>&1; then
+		if ${ELEVATE} mount -t ufs "${_nb_part}" "${_nb_mnt}" 2> "${_nb_mnt}.err" || ${ELEVATE} mount -t ufs -o noclusterr "${_nb_part}" "${_nb_mnt}" 2>> "${_nb_mnt}.err"; then
 			if [ -f "${_nb_mnt}/boot.cfg" ]; then
 				${ELEVATE} sed -i '' -e '/^consdev=/d' -e 's/^timeout=.*/timeout=1/' "${_nb_mnt}/boot.cfg" 2> "/dev/null" || true
 				printf 'consdev=com0,115200\n' | ${ELEVATE} tee -a "${_nb_mnt}/boot.cfg" > "/dev/null"
@@ -207,8 +227,15 @@ _vm_provision_netbsd_offline() {
 				_nb_ok=1
 			fi
 			${ELEVATE} umount "${_nb_mnt}" > "/dev/null" 2>&1 || true
+		else
+			_nb_err="${_nb_err}${_nb_part}: $(tr '\n' ' ' < "${_nb_mnt}.err" 2> "/dev/null" || true) | "
 		fi
+		rm -f "${_nb_mnt}.err" 2> "/dev/null" || true
 	done
+	if [ "${_nb_ok}" -ne 1 ]; then
+		gpart show "${_nb_md}" >&2 2> "/dev/null" || true
+		[ -n "${_nb_err}" ] && _ui_warn "Detalhes UFS NetBSD: ${_nb_err}" >&2
+	fi
 	${ELEVATE} mdconfig -d -u "${_nb_md}" > "/dev/null" 2>&1 || true
 	rmdir "${_nb_mnt}" 2> "/dev/null" || true
 	[ "${_nb_ok}" -eq 1 ]
