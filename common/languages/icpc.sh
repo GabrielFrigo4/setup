@@ -24,29 +24,38 @@ else
 fi
 
 _os="$(uname -s 2> "/dev/null" || echo Unknown)"
+: "${ICPC_WITH_VIM:=1}"
 
-_ui_step "Instalando ambiente oficial SBC/ICPC (${_os}: C/C++, Java, Python 3, PyPy 3, Kotlin, Vim cru)..."
+if [ "${ICPC_WITH_VIM}" = "1" ]; then
+	_ui_step "Instalando ambiente oficial SBC/ICPC (${_os}: C/C++, Java, Python 3, PyPy 3, Kotlin, Vim cru)..."
+else
+	_ui_step "Instalando base de compiladores SBC/ICPC (${_os}: C/C++, Java, Python 3, PyPy 3, Kotlin)..."
+fi
 
 case "${_os}" in
 	Linux)
 		if command -v apt-get > "/dev/null" 2>&1; then
 			${ELEVATE} apt-get update
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
-				build-essential gcc g++ clang gdb make python3 default-jdk-headless vim time
+				build-essential gcc g++ clang gdb make python3 default-jdk-headless time
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y vim || true
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y pypy3 2> "/dev/null" || true
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y kotlin 2> "/dev/null" || true
 		elif command -v dnf > "/dev/null" 2>&1; then
-			${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-latest-openjdk-devel vim-enhanced time || \
-				${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-21-openjdk-devel vim-enhanced time
+			${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-latest-openjdk-devel time || \
+				${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-21-openjdk-devel time
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} dnf install -y vim-enhanced || true
 			${ELEVATE} dnf install -y pypy3 2> "/dev/null" || true
 			${ELEVATE} dnf install -y kotlin 2> "/dev/null" || true
 		elif command -v pacman > "/dev/null" 2>&1; then
-			${ELEVATE} pacman -Sy --needed --noconfirm base-devel gcc clang gdb python jdk-openjdk vim time
+			${ELEVATE} pacman -Sy --needed --noconfirm base-devel gcc clang gdb python jdk-openjdk time
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pacman -S --needed --noconfirm vim || true
 			${ELEVATE} pacman -S --needed --noconfirm pypy3 2> "/dev/null" || true
 			${ELEVATE} pacman -S --needed --noconfirm kotlin 2> "/dev/null" || true
 		elif command -v apk > "/dev/null" 2>&1; then
-			${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk21-jdk vim || \
-				${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk17-jdk vim
+			${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk21-jdk || \
+				${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk17-jdk
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} apk add vim || true
 			${ELEVATE} apk add pypy3 2> "/dev/null" || true
 			${ELEVATE} apk add kotlin 2> "/dev/null" || true
 		else
@@ -54,13 +63,15 @@ case "${_os}" in
 		fi
 		;;
 	FreeBSD)
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 vim gdb gmake openjdk21 || \
-			${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 vim gdb gmake openjdk17 || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake openjdk21 || \
+			${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake openjdk17 || true
+		[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y vim || true
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y pypy3 2> "/dev/null" || true
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y kotlin 2> "/dev/null" || true
 		;;
 	OpenBSD)
-		${ELEVATE} pkg_add -I gcc g++ python3 vim--no_x11 gdb gmake jdk || true
+		${ELEVATE} pkg_add -I gcc g++ python3 gdb gmake jdk || true
+		[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pkg_add -I vim--no_x11 || true
 		${ELEVATE} pkg_add -I pypy3 2> "/dev/null" || true
 		${ELEVATE} pkg_add -I kotlin 2> "/dev/null" || true
 		;;
@@ -68,8 +79,9 @@ case "${_os}" in
 		export PATH="/usr/pkg/bin:/usr/pkg/sbin:${PATH}"
 		if command -v pkgin > "/dev/null" 2>&1; then
 			${ELEVATE} pkgin -y update || true
-			${ELEVATE} pkgin -y install clang python312 vim gdb gmake openjdk17 || \
-				${ELEVATE} pkgin -y install clang vim gdb gmake || true
+			${ELEVATE} pkgin -y install clang python312 gdb gmake openjdk17 || \
+				${ELEVATE} pkgin -y install clang gdb gmake || true
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pkgin -y install vim || true
 			if ! command -v gcc > "/dev/null" 2>&1; then
 				${ELEVATE} pkgin -y install gcc14 || ${ELEVATE} pkgin -y install gcc13 || true
 			fi
@@ -79,12 +91,14 @@ case "${_os}" in
 		;;
 	SunOS)
 		if command -v pkg > "/dev/null" 2>&1; then
-			${ELEVATE} pkg install -q developer/build-essential developer/clang runtime/python-312 runtime/java/openjdk17 editor/vim developer/build/gnu-make || true
+			${ELEVATE} pkg install -q developer/build-essential developer/clang runtime/python-312 runtime/java/openjdk17 developer/build/gnu-make || true
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pkg install -q editor/vim || true
 		fi
 		;;
 	Darwin)
 		if command -v brew > "/dev/null" 2>&1; then
-			brew install gcc llvm python openjdk vim || true
+			brew install gcc llvm python openjdk || true
+			[ "${ICPC_WITH_VIM}" = "1" ] && brew install vim || true
 			brew install pypy3 kotlin 2> "/dev/null" || true
 		fi
 		;;
@@ -93,4 +107,8 @@ case "${_os}" in
 		;;
 esac
 
-_ui_ok "Ambiente oficial SBC/ICPC pronto (C/C++, Java, Python 3, PyPy 3/Kotlin quando disponíveis, Vim cru)!"
+if [ "${ICPC_WITH_VIM}" = "1" ]; then
+	_ui_ok "Ambiente oficial SBC/ICPC pronto (C/C++, Java, Python 3, PyPy 3/Kotlin quando disponíveis, Vim cru)!"
+else
+	_ui_ok "Base de compiladores SBC/ICPC pronta (C/C++, Java, Python 3, PyPy 3/Kotlin quando disponíveis)!"
+fi

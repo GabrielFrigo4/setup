@@ -9,7 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
 
-[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22

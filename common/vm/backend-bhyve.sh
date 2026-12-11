@@ -117,10 +117,6 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				cpu=${_cpus}
 				memory=${_ram}
 				bhyve_options="-w"
-				graphics="yes"
-				graphics_res="1024x768"
-				graphics_wait="no"
-				xhci_mouse="yes"
 				network0_type="virtio-net"
 				network0_switch="public"
 				disk0_type="virtio-blk"
@@ -130,7 +126,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				utctime="yes"
 			EOF
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
+			${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
 				--guest ob --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
 				vm console -w "${_vm_name}" &
 			_spid=$!
@@ -169,7 +165,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				utctime="yes"
 			EOF
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
+			${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
 				--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
 				vm console -w "${_vm_name}" &
 			_spid=$!

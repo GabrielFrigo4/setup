@@ -3,14 +3,9 @@
 # Utility: Unattended Serial Console Provisioner for BSD Guests
 # ----------------------------------------------------------------
 
-import argparse
-import os
-import pty
-import re
-import select
-import subprocess
-import sys
-import time
+import argparse, os, pty, re, select, subprocess, sys, time, tty
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 def match_openbsd(tail, st, user, pubkey, ip_addr, gw_addr):
@@ -164,24 +159,13 @@ def match_netbsd(tail, st, user, pubkey, ip_addr, gw_addr):
 
 def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total=480):
     master_fd, slave_fd = pty.openpty()
-    proc = subprocess.Popen(
-        cmd,
-        stdin=slave_fd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        close_fds=True,
-    )
+    try:
+        tty.setraw(slave_fd)
+    except OSError:
+        pass
+    proc = subprocess.Popen(cmd, stdin=slave_fd, stdout=slave_fd, stderr=slave_fd, close_fds=True)
     os.close(slave_fd)
-    st = {
-        "tty_set": False,
-        "iface_idx": 0,
-        "sets_done": False,
-        "sets_picked": False,
-        "in_shell": False,
-        "nb_phase": "",
-        "logged_in": False,
-        "halted": False,
-    }
+    st = {"tty_set": False, "iface_idx": 0, "sets_done": False, "sets_picked": False, "in_shell": False, "nb_phase": "", "logged_in": False, "halted": False}
     buf = ""
     last_rx = 0.0
     sys.stderr.write(f"\n[serial-provision] Aguardando boot do kernel ({guest}) e prompt login (20-45s)...\n")
@@ -200,8 +184,13 @@ def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total
                 text = data.decode("utf-8", errors="ignore")
                 sys.stdout.write(text)
                 sys.stdout.flush()
-                buf = (buf + text)[-4096:]
+                clean = ANSI_RE.sub("", text)
+                buf = (buf + clean)[-4096:]
                 last_rx = time.time()
+                if guest == "ob" and not st["tty_set"] and re.search(r"boot>\s*$|>>\s*OpenBSD/amd64\s+BOOTX64", buf):
+                    st["tty_set"] = True
+                    os.write(master_fd, b"set tty com0\n")
+                    buf = ""
                 if guest == "nb" and not st["logged_in"] and st["nb_phase"] == "" and re.search(r"Drop to boot prompt|Choose an option|[1-9]\s+seconds\.", buf, re.I):
                     st["nb_phase"] = "prompt"
                     os.write(master_fd, b"3")
@@ -229,6 +218,8 @@ def run_serial_session(cmd, guest, user, pubkey, ip_addr, gw_addr, timeout_total
             os.close(master_fd)
         except OSError:
             pass
+    if not st["halted"]:
+        sys.stderr.write(f"\n[serial-provision] Encerrado sem concluir ({guest}, rc={proc.poll()}, tty_set={st['tty_set']}, in_shell={st['in_shell']}).\n")
     return 0 if st["halted"] else 1
 
 

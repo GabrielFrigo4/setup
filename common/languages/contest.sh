@@ -24,7 +24,7 @@ else
 fi
 
 if [ -f "${_setup_root}/common/languages/icpc.sh" ]; then
-	sh "${_setup_root}/common/languages/icpc.sh"
+	ICPC_WITH_VIM=0 sh "${_setup_root}/common/languages/icpc.sh"
 fi
 
 _os="$(uname -s 2> "/dev/null" || echo Unknown)"
@@ -80,4 +80,4 @@ case "${_os}" in
 		;;
 esac
 
-_ui_ok "Ambiente Contest poliglota pronto (SBC/ICPC + Rust, Go, Haskell, Node/TS e Lua)!"
+_ui_ok "Ambiente Contest poliglota pronto (compiladores SBC/ICPC + Rust, Go, Haskell, Node/TS e Lua; sem Vim)!"

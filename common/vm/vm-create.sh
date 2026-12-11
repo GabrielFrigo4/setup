@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il> [--name N] [--virgin|--shell|--env|--server|--dev] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -63,15 +63,15 @@ while [ "$#" -gt 0 ]; do
 				  --version VER        Versão específica da imagem (padrão: mais recente)
 				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
 				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
-				  --icpc               Ambiente oficial SBC/ICPC (C/C++/Java/Python/PyPy/Kotlin + Vim cru)
-				  --contest            Ambiente Contest poliglota (ICPC + Rust/Go/Haskell/Node/TS/Lua)
 				  --no-verify          Ignora verificação de checksum (não recomendado)
-				  --virgin             Sistema puro sem Zsh, dotfiles ou NFS
-				  --shell              Apenas Zsh + Universal Shell
-				  --env                Shell + Profile + Setup clonado parado (padrão)
-				  --server             Igual --env + executa setup.sh server
-				  --dev                Igual --env + executa setup.sh base e dev-host
-				  --setup [PERFIL]     Clona e executa setup.sh <base|server|dev-host|desktop>
+				  --virgin             1) Sistema puro sem Shell, Profile, Setup ou share
+				  --shell              2) Apenas Universal Shell (sem Profile/Setup)
+				  --env                3) Shell + Profile + Setup clonado parado (padrão)
+				  --server             4) Igual --env + executa setup.sh server
+				  --dev                5) Igual --env + executa setup.sh base e dev-host
+				  --icpc               6) Oficial SBC/ICPC (C/C++/Java/Python/PyPy/Kotlin + Vim cru)
+				  --contest            7) Contest poliglota (ICPC sem Vim + Rust/Go/Haskell/Node/TS/Lua)
+				  --setup [PERFIL]     Clona e executa setup.sh <base|shells|server|dev-host|desktop|dev|icpc|contest>
 				  --with CAMADAS       Composição livre: shell,profile,setup,setup:X,vault,nfs,all
 				  --vault              Clona Vault privado via ssh -A (opt-in)
 				  --share [DIR]        Espelha $HOME (ou DIR) em leitura/escrita (alias: --nfs)
