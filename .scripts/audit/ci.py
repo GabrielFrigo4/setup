@@ -26,6 +26,7 @@ CANONICAL_OS_MAP = dict(CANONICAL_OS_ORDER)
 CANONICAL_OS_IDS = [k for k, _ in CANONICAL_OS_ORDER]
 LEGACY_OS_IDS = {"test-omnios", "omnios", "ubuntu", "win", "darwin"}
 FORBIDDEN_VM_KEYS = {"release", "mem", "cpu"}
+FORBIDDEN_RUNNERS = {"ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04"}
 
 
 def audit_workflow(path, rel_path, errors):
@@ -45,12 +46,26 @@ def audit_workflow(path, rel_path, errors):
     for jid, jcfg in jobs.items():
         if not isinstance(jcfg, dict):
             continue
+        runner = str(jcfg.get("runs-on") or "")
+        if runner in FORBIDDEN_RUNNERS:
+            errors.append(f"{rel_path} [{jid}]: runner fixado ({runner}); use ubuntu-latest")
         for step in jcfg.get("steps") or []:
             if not isinstance(step, dict):
                 continue
             uses = str(step.get("uses") or "")
             if uses.startswith("actions/checkout@v") and not uses.endswith(("@v7", "@v6", "@v5")):
                 errors.append(f"{rel_path} [{jid}]: checkout desatualizado ({uses}); use actions/checkout@v7")
+            w = step.get("with") or {}
+            if isinstance(w, dict):
+                nv = str(w.get("node-version") or "")
+                if nv and nv[0].isdigit() and not nv.endswith(".x"):
+                    errors.append(f"{rel_path} [{jid}]: node-version fixado ({nv}); use 'lts/*'")
+                pv = str(w.get("python-version") or "")
+                if pv and pv[0].isdigit() and not pv.endswith(".x"):
+                    errors.append(f"{rel_path} [{jid}]: python-version fixado ({pv}); use '3.x'")
+                gv = str(w.get("go-version") or "")
+                if gv and gv[0].isdigit() and not gv.endswith(".x"):
+                    errors.append(f"{rel_path} [{jid}]: go-version fixado ({gv}); use 'stable'")
             if uses.startswith("vmactions/"):
                 w = step.get("with") or {}
                 if isinstance(w, dict):

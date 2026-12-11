@@ -34,7 +34,7 @@
 
 ---
 
-## 📌 Backlog & Próximos Passos
+## 📌 Backlog & Próximas Evoluções
 
 - Monitorar estabilização upstream do `drm-612-kmod` no FreeBSD 15.2-RELEASE para validação contínua do ramo `>= 15.2` em `hosts/vostro3520-freebsd.sh`.
 
