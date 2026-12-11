@@ -9,6 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/elevate.sh"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/openbsd-autoinstall.sh"
 
 _vm_require_bare_metal "bhyve" || exit 1
 
@@ -26,8 +27,8 @@ _vm_root="/${_zfs_root}"
 [ -d "${_vm_root}" ] || _vm_root="/zroot/vm"
 
 _wait_bhyve_ssh() {
-	_w_user="$1"; _w_ip="$2"; _w=0
-	while [ "${_w}" -lt 60 ]; do
+	_w_user="$1"; _w_ip="$2"; _w_max="${3:-60}"; _w=0
+	while [ "${_w}" -lt "${_w_max}" ]; do
 		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1; then
 			if ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then
 				return 0
@@ -38,15 +39,29 @@ _wait_bhyve_ssh() {
 	return 1
 }
 
+_cleanup_incomplete_vm() {
+	_ob_pxe_server_stop
+	if [ "${_create_ok:-0}" -eq 0 ] && [ -n "${_vm_name:-}" ]; then
+		${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+		[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+		${ELEVATE} zfs destroy -r "${_zfs_root}/${_vm_name}" 2> "/dev/null" || ${ELEVATE} rm -rf "${_vm_root}/${_vm_name}" 2> "/dev/null" || true
+	fi
+}
+
 case "${_action}" in
 	create)
 		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
 		_gw_ip="$(_vm_default_gw)"
 		command -v vm > "/dev/null" 2>&1 || ${ELEVATE} sh "${_setup_root}/freebsd/container/bhyve.sh"
-		if [ -d "${_vm_root}/${_vm_name}" ]; then
+		if [ -f "${_vm_root}/${_vm_name}/${_vm_name}.conf" ]; then
 			_ui_err "VM '${_vm_name}' já existe em ${_vm_root}/${_vm_name}. Use destroy antes."
 			exit 1
+		elif [ -d "${_vm_root}/${_vm_name}" ]; then
+			_ui_warn "Limpando tentativa anterior incompleta em '${_vm_root}/${_vm_name}'..."
+			${ELEVATE} zfs destroy -r "${_zfs_root}/${_vm_name}" 2> "/dev/null" || ${ELEVATE} rm -rf "${_vm_root}/${_vm_name}" 2> "/dev/null" || true
 		fi
+		_create_ok=0
+		trap '_cleanup_incomplete_vm' EXIT INT TERM
 
 		_vm_clean_known_hosts "${_vm_ip}"
 		_exp_dir="${VM_SHARE_DIR:-${HOME:-}}"
@@ -90,7 +105,6 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
-			_ci_type="ahci-cd"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -100,17 +114,16 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				network0_switch="public"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
-				disk1_type="${_ci_type}"
+				disk1_type="ahci-cd"
 				disk1_name="cidata.iso"
 				utctime="yes"
 			EOF
 			${ELEVATE} vm start "${_vm_name}"
-			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" || true
+			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || true
 			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf" 2> "/dev/null" || true
 			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "ob" ]; then
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
-			${ELEVATE} cp "${_img_path}" "${_vm_dir}/install.img"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -120,37 +133,21 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				network0_switch="public"
 				disk0_type="virtio-blk"
 				disk0_name="disk0.img"
-				disk1_type="virtio-blk"
-				disk1_name="install.img"
 				utctime="yes"
 			EOF
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest ob --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
-				vm console -w "${_vm_name}" &
-			_spid=$!
+			_pxe_dir="$(mktemp -d)"
+			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" "static"
+			_ob_pxe_server_start "${_pxe_dir}" "${_gw_ip}" "${_vm_ip}" "vm-public"
 			${ELEVATE} vm start "${_vm_name}"
-			if ! wait "${_spid}"; then
-				${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
-				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
-				${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-				_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
+			_ui_sub "OpenBSD autoinstall(8) em andamento via PXE/HTTP (zero PTY; aguarde o reboot automático)..."
+			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 210; then
+				_ob_pxe_server_stop
+				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_vm_ip} dentro do tempo limite."
 				exit 1
 			fi
-			${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
-			_w=0
-			while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
-				sleep 1; _w=$((_w + 1))
-			done
-			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
-			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
-			${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf"
-			${ELEVATE} rm -f "${_vm_dir}/install.img"
-			${ELEVATE} vm start "${_vm_name}"
-			if _wait_bhyve_ssh "root" "${_vm_ip}"; then
-				ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${_vm_ip}" 					"printf 'permit nopass %s as root\n' '${_vm_user}' > /etc/doas.conf && chmod 0400 /etc/doas.conf && (grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl restart sshd" > "/dev/null" 2>&1 || true
-			fi
+			_ob_pxe_server_stop
+			_vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true
 		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
@@ -166,34 +163,16 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk0_name="disk0.img"
 				utctime="yes"
 			EOF
-			if _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
-				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
-				${ELEVATE} vm start "${_vm_name}"
-				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" || _wait_bhyve_ssh "root" "${_vm_ip}" || true
-			else
-				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
-					--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
-					vm console -w "${_vm_name}" &
-				_spid=$!
-				${ELEVATE} vm start "${_vm_name}"
-				if ! wait "${_spid}"; then
-					${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
-					[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
-					${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-					_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
-					exit 1
-				fi
-				${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
-				_w=0
-				while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
-					sleep 1; _w=$((_w + 1))
-				done
-				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
-				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
-				${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-				${ELEVATE} vm start "${_vm_name}"
+			if ! _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
+				_ui_err "Falha ao provisionar NetBSD offline via UFS em ${_disk_img}."
+				exit 1
 			fi
+			_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
+			${ELEVATE} vm start "${_vm_name}"
+			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true
 		fi
+		_create_ok=1
+		trap - EXIT INT TERM
 		_ui_ok "VM '${_vm_name}' provisionada no Bhyve (${_vm_ip})!"
 		;;
 	destroy)

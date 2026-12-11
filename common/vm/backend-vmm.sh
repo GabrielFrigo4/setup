@@ -51,16 +51,12 @@ case "${_action}" in
 			} | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
 		fi
 		${ELEVATE} vmctl reload
-		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then
-			_pubkey="$(_vm_find_ssh_pubkey)"
-			_boot_flag=""
-			[ "${_guest_id}" = "ob" ] && _boot_flag="-B net -d ${_img_path}"
-			# shellcheck disable=SC2086
-			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" -- \
-				vmctl start -c ${_boot_flag} -m "${_ram}" -d "${_disk_img}" -L "${_vm_name}" || true
+		if [ "${_guest_id}" = "ob" ] && [ -f "${_img_path}" ]; then
+			${ELEVATE} vmctl start -b "${_img_path}" "${_vm_name}"
+			_ui_sub "OpenBSD vmm(4) iniciado direto com bsd.rd oficial (zero PTY); use 'vmctl console ${_vm_name}' ou autoinstall(8) via dhcpd/httpd."
+		else
+			${ELEVATE} vmctl start "${_vm_name}"
 		fi
-		${ELEVATE} vmctl start "${_vm_name}"
 		${ELEVATE} rm -f "${_vmm_dir}/${_vm_name}/cidata.iso" 2> "/dev/null" || true
 		_ui_ok "VM '${_vm_name}' provisionada no OpenBSD vmm!"
 		;;

@@ -39,8 +39,28 @@ case "${_req_fs}" in ufs|zfs) ;; *) _ui_err "Filesystem inválido '${_req_fs}' (
 _arch="$(_vm_host_arch)"
 _fetch_regex() { curl -sL "$1" 2> "/dev/null" | grep -oE "$2" | sort -V | tail -n 1 || true; }
 
+_verify_checksum() {
+	_vc_file="$1"; _vc_name="$2"; _vc_chk="$3"; _vc_alt="$4"; _vc_alg="$5"
+	[ "${_verify}" -eq 1 ] && [ -n "${_vc_chk}" ] || return 0
+	_sum="$(curl -sL --connect-timeout 10 "${_vc_chk}" 2> "/dev/null" | awk -v f="${_vc_name}" 'NF == 1 && length($1) >= 64 { print $1; exit } $NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	if [ -z "${_sum}" ] && [ -n "${_vc_alt}" ]; then
+		_sum="$(curl -sL --connect-timeout 10 "${_vc_alt}" 2> "/dev/null" | awk -v f="${_vc_name}" 'NF == 1 && length($1) >= 64 { print $1; exit } $NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
+	fi
+	[ -n "${_sum}" ] || { _ui_err "Não foi possível obter o checksum ${_vc_alg} oficial para ${_vc_name} (use --no-verify)." >&2; return 1; }
+	if command -v "${_vc_alg}sum" > "/dev/null" 2>&1; then
+		echo "${_sum}  ${_vc_file}" | "${_vc_alg}sum" -c - > "/dev/null" 2>&1 || { _ui_err "Checksum ${_vc_alg} inválido para ${_vc_name}!"; return 1; }
+	elif command -v "${_vc_alg}" > "/dev/null" 2>&1; then
+		[ "$("${_vc_alg}" -q "${_vc_file}" 2> "/dev/null" || true)" = "${_sum}" ] || { _ui_err "Checksum ${_vc_alg} inválido para ${_vc_name}!"; return 1; }
+	else
+		_ui_err "Utilitário de verificação ${_vc_alg}sum/${_vc_alg} não encontrado (use --no-verify)." >&2
+		return 1
+	fi
+	_ui_ok "Checksum ${_vc_alg} validado (${_vc_name})!" >&2
+}
+
 _resolve_vm_image() {
-	_img_name=""; _img_url=""; _chk_url=""; _alt_url=""; _alt_chk_url=""; _alg="sha256"
+	_img_name=""; _local_name=""; _img_url=""; _chk_url=""; _alt_url=""; _alt_chk_url=""; _alg="sha256"
+	_extra_name=""; _extra_local=""; _extra_url=""
 	case "$1" in
 		lx)
 			if [ "${_req_distro}" = "rocky" ]; then
@@ -55,7 +75,6 @@ _resolve_vm_image() {
 				_img_name="Rocky-${_rver}-GenericCloud-Base.latest.${_rarch}.qcow2"
 				_img_url="${_base}/${_img_name}"
 				_chk_url="${_base}/CHECKSUM"
-				_alg="sha256"
 			else
 				_suite="${_req_ver}"
 				if [ -z "${_suite}" ]; then
@@ -84,25 +103,26 @@ _resolve_vm_image() {
 			_img_name="FreeBSD-${_ver}-${_fb_arch}-BASIC-CLOUDINIT-${_req_fs}.${_fmt}.xz"
 			_img_url="${_dir_url}/${_img_name}"
 			_chk_url="${_dir_url}/CHECKSUM.SHA256"
-			_alg="sha256"
 			;;
 		ob)
 			_m="https://cdn.openbsd.org/pub/OpenBSD"
 			_ob_arch="${_arch}"
+			_efi="BOOTX64.EFI"
+			[ "${_ob_arch}" = "arm64" ] && _efi="BOOTAA64.EFI"
 			_ver="${_req_ver}"
-			if [ -n "${_ver}" ]; then
-				_img_name="$(_fetch_regex "${_m}/${_ver}/${_ob_arch}/" 'install[0-9]+\.img')"
-				[ -n "${_img_name}" ] || _img_name="install$(echo "${_ver}" | tr -d '.').img"
-			else
+			if [ -z "${_ver}" ]; then
 				for _c in $(curl -sL --connect-timeout 10 "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+' | sort -V -r | uniq); do
-					_chk="$(_fetch_regex "${_m}/${_c}/${_ob_arch}/" 'install[0-9]+\.img')"
-					if [ -n "${_chk}" ]; then _ver="${_c}"; _img_name="${_chk}"; break; fi
+					if [ -n "$(_fetch_regex "${_m}/${_c}/${_ob_arch}/" 'bsd\.rd')" ]; then _ver="${_c}"; break; fi
 				done
-				[ -n "${_ver}" ] && [ -n "${_img_name}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do OpenBSD (use --version)." >&2; exit 1; }
+				[ -n "${_ver}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do OpenBSD (use --version)." >&2; exit 1; }
 			fi
-			_img_url="${_m}/${_ver}/${_ob_arch}/${_img_name}"
+			_img_name="bsd.rd"
+			_local_name="openbsd-${_ver}-${_ob_arch}-bsd.rd"
+			_img_url="${_m}/${_ver}/${_ob_arch}/bsd.rd"
 			_chk_url="${_m}/${_ver}/${_ob_arch}/SHA256"
-			_alg="sha256"
+			_extra_name="${_efi}"
+			_extra_local="openbsd-${_ver}-${_ob_arch}-${_efi}"
+			_extra_url="${_m}/${_ver}/${_ob_arch}/${_efi}"
 			;;
 		nb)
 			_m="https://ftp.netbsd.org/pub/NetBSD/images"
@@ -134,21 +154,23 @@ _resolve_vm_image() {
 			_img_name="${_il_name}"
 			_img_url="${_m}/${_img_name}"
 			_chk_url="${_m}/${_img_name}.sha256"
-			_alg="sha256"
 			;;
 		*)
 			_ui_err "Guest desconhecido: $1 (use lx, fb, ob, nb ou il)."
 			exit 1
 			;;
 	esac
+	[ -n "${_local_name}" ] || _local_name="${_img_name}"
 }
 
 _resolve_vm_image "${_guest}"
-_final_name="${_img_name%.xz}"
+_final_name="${_local_name%.xz}"
 _final_name="${_final_name%.gz}"
 _final_name="${_final_name%.zst}"
 _final_path="${_dest_dir}/${_final_name}"
-_dl_path="${_dest_dir}/${_img_name}"
+_dl_path="${_dest_dir}/${_local_name}"
+_extra_path=""
+[ -n "${_extra_local}" ] && _extra_path="${_dest_dir}/${_extra_local}"
 
 if [ "${_dry_run}" -eq 1 ]; then
 	_ui_step "Dry-run imagem '${_guest}' (${_arch}, fs=${_req_fs}): ${_img_url}"
@@ -161,58 +183,46 @@ if [ "${_dry_run}" -eq 1 ]; then
 fi
 
 mkdir -p "${_dest_dir}"
-if [ -f "${_final_path}" ]; then
+if [ -f "${_final_path}" ] && { [ -z "${_extra_path}" ] || [ -f "${_extra_path}" ]; }; then
 	printf '%s\n' "${_final_path}"
 	exit 0
 fi
 
 _part_path="${_dl_path}.part"
-trap 'rm -f "${_part_path}"; rmdir "${_dest_dir}" 2> "/dev/null" || true' EXIT INT TERM
+trap 'rm -f "${_part_path}"; [ -n "${_extra_path}" ] && rm -f "${_extra_path}.part"; rmdir "${_dest_dir}" 2> "/dev/null" || true' EXIT INT TERM
 
-_ui_step "Baixando imagem oficial '${_guest}' (${_img_name})..." >&2
-if ! curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_img_url}"; then
-	if [ -n "${_alt_url}" ]; then
-		rm -f "${_part_path}"
-		curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_alt_url}"
-	else
-		exit 1
+if [ ! -f "${_final_path}" ]; then
+	_ui_step "Baixando imagem oficial '${_guest}' (${_local_name})..." >&2
+	if ! curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_img_url}"; then
+		if [ -n "${_alt_url}" ]; then
+			rm -f "${_part_path}"
+			curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_alt_url}"
+		else
+			exit 1
+		fi
 	fi
+	_verify_checksum "${_part_path}" "${_img_name}" "${_chk_url}" "${_alt_chk_url}" "${_alg}" || exit 1
+	mv -f "${_part_path}" "${_dl_path}"
 fi
 
-if [ "${_verify}" -eq 1 ] && [ -n "${_chk_url}" ]; then
-	_sum="$(curl -sL --connect-timeout 10 "${_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" 'NF == 1 && length($1) >= 64 { print $1; exit } $NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
-	if [ -z "${_sum}" ] && [ -n "${_alt_chk_url}" ]; then
-		_sum="$(curl -sL --connect-timeout 10 "${_alt_chk_url}" 2> "/dev/null" | awk -v f="${_img_name}" 'NF == 1 && length($1) >= 64 { print $1; exit } $NF == f || $0 ~ ("\\(" f "\\)") { for (i=1;i<=NF;i++) if (length($i)>=64) { print $i; exit } }' || true)"
-	fi
-	if [ -z "${_sum}" ]; then
-		_ui_err "Não foi possível obter o checksum ${_alg} oficial para ${_img_name} (use --no-verify para ignorar)." >&2
-		exit 1
-	fi
-	if command -v "${_alg}sum" > "/dev/null" 2>&1; then
-		echo "${_sum}  ${_part_path}" | "${_alg}sum" -c - > "/dev/null" 2>&1 || { _ui_err "Checksum ${_alg} inválido para ${_img_name}!"; exit 1; }
-	elif command -v "${_alg}" > "/dev/null" 2>&1; then
-		[ "$("${_alg}" -q "${_part_path}" 2> "/dev/null" || true)" = "${_sum}" ] || { _ui_err "Checksum ${_alg} inválido!"; exit 1; }
-	else
-		_ui_err "Utilitário de verificação ${_alg}sum/${_alg} não encontrado (use --no-verify para ignorar)." >&2
-		exit 1
-	fi
-	_ui_ok "Checksum ${_alg} validado!" >&2
+if [ -n "${_extra_path}" ] && [ ! -f "${_extra_path}" ]; then
+	_ui_step "Baixando bootloader UEFI oficial '${_guest}' (${_extra_name})..." >&2
+	curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 -o "${_extra_path}.part" "${_extra_url}"
+	_verify_checksum "${_extra_path}.part" "${_extra_name}" "${_chk_url}" "" "${_alg}" || exit 1
+	mv -f "${_extra_path}.part" "${_extra_path}"
 fi
 
-mv -f "${_part_path}" "${_dl_path}"
 trap - EXIT INT TERM
 
 case "${_dl_path}" in
-	*.xz)  unxz -f "${_dl_path}" ;;
-	*.gz)  gzip -df "${_dl_path}" ;;
+	*.xz)  [ -f "${_dl_path}" ] && unxz -f "${_dl_path}" ;;
+	*.gz)  [ -f "${_dl_path}" ] && gzip -df "${_dl_path}" ;;
 	*.zst)
-		if command -v zstd > "/dev/null" 2>&1; then
-			zstd -df --rm "${_dl_path}"
-		elif command -v unzstd > "/dev/null" 2>&1; then
-			unzstd -f --rm "${_dl_path}"
-		else
-			_ui_err "zstd não encontrado para extrair ${_dl_path}." >&2
-			exit 1
+		if [ -f "${_dl_path}" ]; then
+			if command -v zstd > "/dev/null" 2>&1; then zstd -df --rm "${_dl_path}"
+			elif command -v unzstd > "/dev/null" 2>&1; then unzstd -f --rm "${_dl_path}"
+			else _ui_err "zstd não encontrado para extrair ${_dl_path}." >&2; exit 1
+			fi
 		fi
 		;;
 esac

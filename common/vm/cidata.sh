@@ -90,13 +90,13 @@ _vm_build_cidata_iso() {
 			manage_etc_hosts: true
 			users:
 			  - name: ${_vm_user}
-			    groups: [sudo]
 			    shell: /bin/bash
 			${_uid_line}
 			    sudo: ALL=(ALL) NOPASSWD:ALL
 			    ssh_authorized_keys:
 			      - ${_pubkey}
 			runcmd:
+			  - "(getent group sudo > '/dev/null' 2>&1 && usermod -aG sudo ${_vm_user}) || (getent group wheel > '/dev/null' 2>&1 && usermod -aG wheel ${_vm_user}) || true"
 			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config"
 			  - "systemctl restart ssh || systemctl restart sshd || true"
 		EOF
@@ -139,7 +139,8 @@ _vm_build_cidata_iso() {
 				ethernets:
 				  net0:
 				    match:
-				      name: "en*"
+				      name: "e*"
+				    dhcp4: false
 				    addresses:
 				      - ${_vm_ip}/24
 				    routes:

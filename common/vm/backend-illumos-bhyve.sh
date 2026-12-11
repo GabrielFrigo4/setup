@@ -46,7 +46,7 @@ case "${_action}" in
 
 		${_elev} zfs create -p "${_pool}/zones/${_vm_name}" 2> "/dev/null" || true
 		${_elev} zfs create -V "${_disk}" "${_zvol}" 2> "/dev/null" || true
-		if [ -n "${_img_path}" ] && [ -f "${_img_path}" ]; then
+		if [ "${_guest_id}" != "ob" ] && [ -n "${_img_path}" ] && [ -f "${_img_path}" ]; then
 			_ui_sub "Gravando imagem base em /dev/zvol/rdsk/${_zvol}..."
 			${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=4m 2> "/dev/null" || \
 				${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=1048576 2> "/dev/null"
@@ -132,13 +132,7 @@ case "${_action}" in
 			${_elev} zoneadm -z "${_vm_name}" boot
 		fi
 		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then
-			_pubkey="$(_vm_find_ssh_pubkey)"
-			if _zadm_available; then
-				${_elev} python3 "${_setup_root}/common/vm/serial-provision.py" --guest "${_guest_id}" --user "${_vm_user}" --ip "${_vm_ip}" --gw "${_gw_ip}" --pubkey "${_pubkey}" -- zadm console "${_vm_name}" || true
-			else
-				${_elev} python3 "${_setup_root}/common/vm/serial-provision.py" --guest "${_guest_id}" --user "${_vm_user}" --ip "${_vm_ip}" --gw "${_gw_ip}" --pubkey "${_pubkey}" -- zlogin -C "${_vm_name}" || true
-			fi
-			[ "${_guest_id}" = "ob" ] && { _vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true; }
+			_ui_warn "Guest '${_guest_id}' iniciado em bhyve illumos sem PTY; conclua via PXE/autoinstall(8) ou console nativo."
 		fi
 		_ui_ok "VM bhyve '${_vm_name}' criada no OmniOS/illumos!"
 		;;

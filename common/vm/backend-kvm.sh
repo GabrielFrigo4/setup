@@ -9,6 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/elevate.sh"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/openbsd-autoinstall.sh"
 
 _vm_require_bare_metal "kvm" || exit 1
 
@@ -75,33 +76,46 @@ case "${_action}" in
 			done
 			_virsh change-media "${_vm_name}" sda --eject --config > "/dev/null" 2>&1 || true
 			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
-		else
+		elif [ "${_guest_id}" = "ob" ]; then
 			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
-			_extra_disk=""
-			[ "${_guest_id}" = "ob" ] && _extra_disk="--disk path=${_img_path},format=raw,bus=virtio"
-			[ "${_guest_id}" = "nb" ] && ${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}" && ${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_pubkey="$(_vm_find_ssh_pubkey)"
+			_k_gw="$(ip -4 addr show virbr0 2> "/dev/null" | awk '/inet / {print $2; exit}' | cut -d/ -f1 || echo "192.168.122.1")"
+			_pxe_dir="$(mktemp -d)"
+			trap '_ob_pxe_server_stop' EXIT INT TERM
+			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "${_k_gw}" "dhcp"
+			_ob_pxe_server_start "${_pxe_dir}" "${_k_gw}" "${_vm_ip}" "virbr0"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" \
-				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" ${_extra_disk} \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi,hd,network \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
 				--os-variant generic --graphics none --console pty,target_type=serial \
 				--import --noautoconsole
-			_pubkey="$(_vm_find_ssh_pubkey)"
-			${ELEVATE} python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest "${_guest_id}" --user "${_vm_user}" --pubkey "${_pubkey}" -- \
-				virsh -c "${_uri}" console "${_vm_name}" || true
-			[ "${_guest_id}" = "ob" ] && _virsh detach-disk "${_vm_name}" vdb --config > "/dev/null" 2>&1 || true
-			_virsh start "${_vm_name}" > "/dev/null" 2>&1 || true
-			if [ "${_guest_id}" = "ob" ]; then
-				_w=0
-				while [ "${_w}" -lt 30 ]; do
-					_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-					[ -n "${_k_ip}" ] && { _vm_postboot_openbsd "${_vm_user}" "${_k_ip}" 22 || true; break; }
-					sleep 2; _w=$((_w + 1))
-				done
-			fi
+			_w=0
+			while [ "${_w}" -lt 210 ]; do
+				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_k_ip}" true > "/dev/null" 2>&1; then
+					_ob_pxe_server_stop
+					_vm_postboot_openbsd "${_vm_user}" "${_k_ip}" 22 || true
+					break
+				fi
+				sleep 2; _w=$((_w + 1))
+			done
+			_ob_pxe_server_stop
+			trap - EXIT INT TERM
+		else
+			${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}"
+			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			# shellcheck disable=SC2086
+			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
+				--network network=default,model=virtio \
+				${_fs_arg} \
+				--os-variant generic --graphics none --console pty,target_type=serial \
+				--import --noautoconsole
+			_ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}' se o SSH ainda nao estiver ativo."
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no KVM!"
 		;;

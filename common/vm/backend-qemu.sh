@@ -6,8 +6,10 @@ set -eu
 
 _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
+. "${_setup_root}/core/elevate.sh"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/openbsd-autoinstall.sh"
 
 _vm_require_bare_metal "qemu" || exit 1
 
@@ -73,21 +75,33 @@ _launch_qemu() {
 	_mach="q35"
 	_cpu="host"
 	_bios_args=""
-	if [ "${_arch}" = "arm64" ]; then
-		_mach="virt"
+	if [ "${_arch}" = "arm64" ] || [ "${_cfg_guest}" = "ob" ]; then
+		[ "${_arch}" = "arm64" ] && _mach="virt"
 		_ucode="$(_find_uefi_code || true)"
 		[ -n "${_ucode}" ] && _bios_args="-bios ${_ucode}"
 	fi
 	_cd_arg=""
 	[ -f "${_vm_dir}/cidata.iso" ] && _cd_arg="-cdrom ${_vm_dir}/cidata.iso"
+	_net_extra="${2:-}"
 	# shellcheck disable=SC2086
 	"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}" \
 		${_bios_args} \
 		-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" ${_cd_arg} \
-		-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22" \
+		-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" \
 		-device "virtio-net-pci,netdev=net0" \
 		-display none -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" \
 		-pidfile "${_vm_dir}/qemu.pid" -daemonize
+}
+
+_wait_qemu_ssh() {
+	_w_user="$1"; _w_port="$2"; _w_max="${3:-45}"; _w=0
+	while [ "${_w}" -lt "${_w_max}" ]; do
+		if ssh -p "${_w_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@127.0.0.1" true > "/dev/null" 2>&1; then
+			return 0
+		fi
+		sleep 2; _w=$((_w + 1))
+	done
+	return 1
 }
 
 case "${_action}" in
@@ -103,44 +117,38 @@ case "${_action}" in
 			VM_RAM="${_ram}"
 			VM_CPUS="${_cpus}"
 		EOF
+		_vm_clean_known_hosts "127.0.0.1" "${_port}"
 		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
 			cp "${_img_path}" "${_vm_dir}/disk0.qcow2"
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
-			_vm_clean_known_hosts "127.0.0.1" "${_port}"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/cidata.iso"
 			_launch_qemu "${_guest_id}"
-			_w=0
-			while [ "${_w}" -lt 45 ]; do
-				if ssh -p "${_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@127.0.0.1" true > "/dev/null" 2>&1; then
-					break
-				fi
-				sleep 2; _w=$((_w + 1))
-			done
+			_wait_qemu_ssh "${_vm_user}" "${_port}" 45 || true
 			rm -f "${_vm_dir}/cidata.iso" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "nb" ]; then
 			qemu-img convert -f raw -O qcow2 "${_img_path}" "${_vm_dir}/disk0.qcow2"
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
-			_pubkey="$(_vm_find_ssh_pubkey)"
-			_qbin="$(_qemu_bin)"
-			python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" -- \
-				"${_qbin}" -machine "q35,accel=$(_qemu_accel)" -cpu host -smp "${_cpus}" -m "${_ram}" \
-				-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" \
-				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" -device "virtio-net-pci,netdev=net0" \
-				-nographic
 			_launch_qemu "${_guest_id}"
+			_ui_warn "NetBSD iniciado em QEMU sem PTY; conclua o 1o login em 'console' se o SSH ainda nao estiver ativo."
 		else
 			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			_qbin="$(_qemu_bin)"
-			python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest ob --user "${_vm_user}" --pubkey "${_pubkey}" -- \
-				"${_qbin}" -machine "q35,accel=$(_qemu_accel)" -cpu host -smp "${_cpus}" -m "${_ram}" \
-				-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" \
-				-drive "file=${_img_path},format=raw,if=virtio" \
-				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" -device "virtio-net-pci,netdev=net0" \
-				-nographic
-			_launch_qemu "${_guest_id}"
+			_pxe_dir="$(mktemp -d)"
+			trap '_ob_pxe_server_stop' EXIT INT TERM
+			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "" "dhcp"
+			_OB_PXE_DIR="${_pxe_dir}"
+			${ELEVATE:-} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind 127.0.0.1 --directory "$2"' \
+				_ "${_pxe_dir}/http.pid" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
+			_OB_HTTP_PID=$!
+			_launch_qemu "${_guest_id}" ",tftp=${_pxe_dir}/tftp,bootfile=auto_install"
+			_ui_sub "OpenBSD autoinstall(8) em andamento via QEMU TFTP + HTTP (zero PTY)..."
+			if ! _wait_qemu_ssh "root" "${_port}" 210; then
+				_ob_pxe_server_stop
+				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em 127.0.0.1:${_port}."
+				exit 1
+			fi
+			_ob_pxe_server_stop
+			trap - EXIT INT TERM
 			_vm_postboot_openbsd "${_vm_user}" "127.0.0.1" "${_port}" || true
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada via QEMU (127.0.0.1:${_port})!"

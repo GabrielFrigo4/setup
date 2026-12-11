@@ -124,8 +124,13 @@ _prov_prompt_interactive "${_vm_name} (${_guest_id})"
 # shellcheck disable=SC2086
 _img_path="$(sh "${_setup_root}/common/vm/images.sh" ${_img_args} "${_guest_id}")"
 _cleanup_vm_cache() {
-	if [ "${_keep_image}" -eq 0 ] && [ -n "${_img_path:-}" ] && [ -f "${_img_path}" ]; then
-		rm -f "${_img_path}" 2> "/dev/null" || true
+	if [ "${_keep_image}" -eq 0 ] && [ -n "${_img_path:-}" ]; then
+		[ -f "${_img_path}" ] && rm -f "${_img_path}" 2> "/dev/null" || true
+		case "${_img_path}" in
+			*-bsd.rd)
+				rm -f "${_img_path%-bsd.rd}-BOOTX64.EFI" "${_img_path%-bsd.rd}-BOOTAA64.EFI" 2> "/dev/null" || true
+				;;
+		esac
 		_cache_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/vm-images"
 		[ -d "${_cache_dir}" ] && rmdir "${_cache_dir}" 2> "/dev/null" || true
 	fi
