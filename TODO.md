@@ -36,6 +36,7 @@
 
 ## 📌 Backlog & Próximas Evoluções
 
+- Garantir que o bootstrap/upgrade atualize o `prettier` global do host para alinhar o `.githooks/pre-commit` com a versão `latest` usada no CI.
 - Monitorar estabilização upstream do `drm-612-kmod` no FreeBSD 15.2-RELEASE para validação contínua do ramo `>= 15.2` em `hosts/vostro3520-freebsd.sh`.
 
 ---
