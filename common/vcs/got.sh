@@ -42,7 +42,10 @@ _build_got_portable() {
 		return 1
 	fi
 	_tag="$(curl -fsSL "https://api.github.com/repos/gameoftrees/got-portable/releases/latest" 2> "/dev/null" | grep -m 1 '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/' || true)"
-	[ -n "${_tag}" ] || _tag="0.111"
+	if [ -z "${_tag}" ]; then
+		_ui_err "Falha ao resolver dinamicamente a última release oficial de got-portable."
+		return 1
+	fi
 	_ver="${_tag#v}"
 	_tmp_dir="$(mktemp -d "/tmp/got_build.XXXXXX")"
 	trap 'rm -rf "${_tmp_dir}"' EXIT INT TERM

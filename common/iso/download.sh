@@ -50,7 +50,7 @@ _resolve_iso() {
 		devuan)
 			_s="$(curl -fsSL --max-time 15 "http://deb.devuan.org/merged/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
 			[ -n "${_s}" ] || _s="$(curl -fsSL --max-time 15 "https://pkgmaster.devuan.org/merged/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
-			_s="${_s:-excalibur}"
+			[ -n "${_s}" ] || { _ui_err "Falha ao resolver dinamicamente a release stable do Devuan."; exit 1; }
 			_m="https://files.devuan.org/devuan_${_s}/installer-iso"
 			_dl="$(_fetch "${_m}/" "devuan_${_s}_[0-9.]+_amd64_netinstall\.iso")"
 			_iso_url="${_m}/${_dl}"; _chk_url="${_m}/SHA256SUMS.txt"; _chk_mode="col1" ;;

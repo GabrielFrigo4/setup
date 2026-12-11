@@ -114,7 +114,9 @@ elif command -v xbps-install > "/dev/null" 2>&1; then
 elif command -v brew > "/dev/null" 2>&1; then
 	brew install python uv
 elif command -v pkgin > "/dev/null" 2>&1; then
-	for _opt in python312 py312-pip uv; do
+	_nb_py="$(pkgin search '^python3[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(python3[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+	_nb_pip="${_nb_py:+py${_nb_py#python}-pip}"
+	for _opt in ${_nb_py} ${_nb_pip} uv; do
 		${ELEVATE} pkgin -y install "${_opt}" 2> "/dev/null" || true
 	done
 elif command -v pkg_add > "/dev/null" 2>&1; then
@@ -123,7 +125,8 @@ elif command -v pkg_add > "/dev/null" 2>&1; then
 	done
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	if [ -z "${_py_bin}" ]; then
-		winget.exe install --id Python.Python.3.14 --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
+		_wg_py="$(winget.exe search --id Python.Python.3. --source winget 2> "/dev/null" | grep -oE 'Python\.Python\.3\.[0-9]+' | sort -V | tail -n 1 || true)"
+		[ -n "${_wg_py}" ] && winget.exe install --id "${_wg_py}" --exact --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 	fi
 	command -v uv > "/dev/null" 2>&1 || winget.exe install --id astral-sh.uv --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
 elif [ -z "${_py_bin}" ]; then

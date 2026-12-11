@@ -20,7 +20,8 @@ for _pkg in zsh bash git got curl tmux gmake; do
 	${ELEVATE} pkgin -y install "${_pkg}" 2> "/dev/null" || true
 done
 
-for _opt in gh git-lfs wget ripgrep fd-find eza bat zoxide neovim vim emacs python312 python313; do
+_nb_py="$(pkgin search '^python3[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(python3[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+for _opt in gh git-lfs wget ripgrep fd-find eza bat zoxide neovim vim emacs ${_nb_py}; do
 	${ELEVATE} pkgin -y install "${_opt}" 2> "/dev/null" || true
 done
 

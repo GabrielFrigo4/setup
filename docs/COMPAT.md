@@ -12,20 +12,14 @@ Para respeitar a filosofia de **Clean Host**, o Linuxlator no host do FreeBSD at
 - O ambiente base do Linux (`/compat/linux`) é mantido limpo e gerenciado exclusivamente pelo ecossistema de pacotes do FreeBSD.
 - Não usamos o Linuxlator no host para empilhar ambientes de compilação ou servidores complexos; para isso, usamos Jails ou VMs dedicadas.
 
-### Ativação no Host (FreeBSD 14+)
+### Ativação no Host (FreeBSD)
 
-O kernel ativa o suporte nativo via `linux_enable="YES"` na receita [`freebsd/desktop/emulation/compat.sh`](../freebsd/desktop/emulation/compat.sh). No FreeBSD moderno, a base de userland padrão é o **Rocky Linux 9** (`linux_base-rl9`) ou Ubuntu.
+O kernel ativa o suporte nativo via `linux_enable="YES"` na receita [`freebsd/desktop/emulation/compat.sh`](../freebsd/desktop/emulation/compat.sh). No FreeBSD moderno, a base de userland padrão é o **Rocky Linux** (pacote `emulators/linux_base-rl*`) ou Ubuntu.
 
-Ativação via receita do Setup:
+Ativação via receita do Setup (resolve e instala a userland dinamicamente):
 
 ```sh
 sh freebsd/desktop/emulation/compat.sh
-```
-
-Instalação da userland moderna do Linux (Rocky Linux 9):
-
-```sh
-sudo pkg install emulators/linux_base-rl9
 ```
 
 ---

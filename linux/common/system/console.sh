@@ -10,7 +10,6 @@ _setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 
 _target_font="${DETECTED_CONSOLE_FONT:-spleen-12x24}"
-_spleen_version="2.2.0"
 
 _ui_step "Configurando fonte Spleen (${_target_font}) para console TTY Linux..."
 
@@ -20,11 +19,14 @@ for _cd in "/usr/lib/kbd/consolefonts" "/usr/share/kbd/consolefonts" "/usr/share
 done
 
 if [ "${_font_found}" -eq 0 ]; then
-	_ui_sub "Baixando fontes Spleen para console..."
+	_ui_sub "Resolvendo e baixando última release oficial das fontes Spleen..."
+	_spleen_tag="$(curl -fsSL "https://api.github.com/repos/fcambus/spleen/releases/latest" 2> "/dev/null" | grep -m 1 '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+	_spleen_version="${_spleen_tag#v}"
+	[ -n "${_spleen_version}" ] || { _ui_err "Falha ao resolver dinamicamente a última release oficial da fonte Spleen."; exit 1; }
 	_tmp_dir="$(mktemp -d)"
 	_archive="${_tmp_dir}/spleen.tar.gz"
 
-	curl -fsSL -o "${_archive}" "https://github.com/fcambus/spleen/releases/download/${_spleen_version}/spleen-${_spleen_version}.tar.gz"
+	curl -fsSL -o "${_archive}" "https://github.com/fcambus/spleen/releases/download/${_spleen_tag}/spleen-${_spleen_version}.tar.gz"
 	tar -xzf "${_archive}" -C "${_tmp_dir}"
 
 	_primary_dir="/usr/lib/kbd/consolefonts"

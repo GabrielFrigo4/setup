@@ -19,7 +19,6 @@ if %ERRORLEVEL% neq 0 (
 echo [*] Fixando toolchains criticos...
 winget pin add --id MSYS2.MSYS2 >nul 2>&1
 winget pin add --id Nvidia.CUDA >nul 2>&1
-winget pin add --id Python.Python.3.14 >nul 2>&1
 winget pin add --id Microsoft.VisualStudio.Community >nul 2>&1
 winget pin add --id Microsoft.VisualStudio.BuildTools >nul 2>&1
 winget pin add --id ZedIndustries.Zed >nul 2>&1

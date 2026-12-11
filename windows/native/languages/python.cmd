@@ -1,7 +1,7 @@
 @echo off
 setlocal
 rem ----------------------------------------------------------------
-rem Recipe: Windows Python 3.14 Stack (TUI, GUI, Vision & Docs)
+rem Recipe: Windows Python Stack (Dynamic Latest - TUI, GUI & Docs)
 rem ----------------------------------------------------------------
 
 echo [*] Verificando runtime Python e utilitario uv...
@@ -19,8 +19,13 @@ if not defined PY_CMD (
         echo [!] Erro: Python e Winget nao encontrados no PATH do sistema.
         exit /b 1
     )
-    echo [*] Instalando Python 3.14 via Winget...
-    winget install --id Python.Python.3.14 --accept-package-agreements --accept-source-agreements
+    echo [*] Resolvendo dinamicamente ultima versao Python via Winget...
+    for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "(winget search --id Python.Python.3. --source winget | Select-String -Pattern 'Python\.Python\.3\.\d+' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object { [int]($_ -replace '.*\.(\d+)$','$1') } | Select-Object -Last 1)"`) do set "PY_PKG=%%P"
+    if not defined PY_PKG (
+        echo [!] Erro: Falha ao resolver dinamicamente a ultima versao do Python via Winget.
+        exit /b 1
+    )
+    winget install --id "%PY_PKG%" --exact --accept-package-agreements --accept-source-agreements
     set "PY_CMD=py -3"
 )
 

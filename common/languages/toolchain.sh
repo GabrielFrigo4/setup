@@ -61,7 +61,8 @@ case "${_os}" in
 			${ELEVATE} pkgin -y update || true
 			${ELEVATE} pkgin -y install gmake cmake pkgconf gdb || true
 			if ! command -v cc > "/dev/null" 2>&1 && ! command -v gcc > "/dev/null" 2>&1; then
-				${ELEVATE} pkgin -y install gcc14 || ${ELEVATE} pkgin -y install gcc13 || true
+				_nb_gcc="$(pkgin search '^gcc[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(gcc[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+				[ -n "${_nb_gcc}" ] && ${ELEVATE} pkgin -y install "${_nb_gcc}" || true
 			fi
 		else
 			_ui_warn "pkgin ausente no NetBSD; instale o set comp.tgz ou pkgin."

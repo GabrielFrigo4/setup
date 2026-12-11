@@ -42,8 +42,7 @@ case "${_os}" in
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y pypy3 2> "/dev/null" || true
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y kotlin 2> "/dev/null" || true
 		elif command -v dnf > "/dev/null" 2>&1; then
-			${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-latest-openjdk-devel time || \
-				${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-21-openjdk-devel time
+			${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-latest-openjdk-devel time
 			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} dnf install -y vim-enhanced || true
 			${ELEVATE} dnf install -y pypy3 2> "/dev/null" || true
 			${ELEVATE} dnf install -y kotlin 2> "/dev/null" || true
@@ -53,8 +52,8 @@ case "${_os}" in
 			${ELEVATE} pacman -S --needed --noconfirm pypy3 2> "/dev/null" || true
 			${ELEVATE} pacman -S --needed --noconfirm kotlin 2> "/dev/null" || true
 		elif command -v apk > "/dev/null" 2>&1; then
-			${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk21-jdk || \
-				${ELEVATE} apk add build-base gcc g++ clang gdb make python3 openjdk17-jdk
+			_apk_jdk="$(apk search -q 'openjdk*-jdk' 2> "/dev/null" | sed -n 's/^\(openjdk[0-9][0-9]*-jdk\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+			${ELEVATE} apk add build-base gcc g++ clang gdb make python3 ${_apk_jdk}
 			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} apk add vim || true
 			${ELEVATE} apk add pypy3 2> "/dev/null" || true
 			${ELEVATE} apk add kotlin 2> "/dev/null" || true
@@ -63,8 +62,8 @@ case "${_os}" in
 		fi
 		;;
 	FreeBSD)
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake openjdk21 || \
-			${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake openjdk17 || true
+		_fb_jdk="$(pkg search -q '^openjdk[0-9]+$' 2> "/dev/null" | grep -E '^openjdk[0-9]+$' | sort -V | tail -n 1 || true)"
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake ${_fb_jdk} || true
 		[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y vim || true
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y pypy3 2> "/dev/null" || true
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y kotlin 2> "/dev/null" || true
@@ -79,11 +78,13 @@ case "${_os}" in
 		export PATH="/usr/pkg/bin:/usr/pkg/sbin:${PATH}"
 		if command -v pkgin > "/dev/null" 2>&1; then
 			${ELEVATE} pkgin -y update || true
-			${ELEVATE} pkgin -y install clang python312 gdb gmake openjdk17 || \
-				${ELEVATE} pkgin -y install clang gdb gmake || true
+			_nb_py="$(pkgin search '^python3[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(python3[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+			_nb_jdk="$(pkgin search '^openjdk[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(openjdk[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+			${ELEVATE} pkgin -y install clang gdb gmake ${_nb_py} ${_nb_jdk} || true
 			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pkgin -y install vim || true
 			if ! command -v gcc > "/dev/null" 2>&1; then
-				${ELEVATE} pkgin -y install gcc14 || ${ELEVATE} pkgin -y install gcc13 || true
+				_nb_gcc="$(pkgin search '^gcc[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(gcc[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+				[ -n "${_nb_gcc}" ] && ${ELEVATE} pkgin -y install "${_nb_gcc}" || true
 			fi
 		else
 			_ui_warn "pkgin ausente no NetBSD; instale pkgin ou comp.tgz."
@@ -91,7 +92,9 @@ case "${_os}" in
 		;;
 	SunOS)
 		if command -v pkg > "/dev/null" 2>&1; then
-			${ELEVATE} pkg install -q developer/build-essential developer/clang runtime/python-312 runtime/java/openjdk17 developer/build/gnu-make || true
+			_sun_py="$(pkg list -aH 'runtime/python-*' 2> "/dev/null" | awk '{print $1}' | grep -E '^runtime/python-[0-9]+$' | sort -V | tail -n 1 || true)"
+			_sun_jdk="$(pkg list -aH 'runtime/java/openjdk*' 2> "/dev/null" | awk '{print $1}' | grep -E '^runtime/java/openjdk[0-9]+$' | sort -V | tail -n 1 || true)"
+			${ELEVATE} pkg install -q developer/build-essential developer/clang developer/build/gnu-make ${_sun_py} ${_sun_jdk} || true
 			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} pkg install -q editor/vim || true
 		fi
 		;;

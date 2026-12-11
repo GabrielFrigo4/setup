@@ -47,7 +47,7 @@ _resolve_vm_image() {
 				_rver="${_req_ver}"
 				if [ -z "${_rver}" ]; then
 					_rver="$(curl -sL --connect-timeout 10 "https://dl.rockylinux.org/pub/rocky/" 2> "/dev/null" | sed -n 's/.*href="\([0-9][0-9]*\)\/".*/\1/p' | sort -V | tail -n 1 || true)"
-					: "${_rver:=9}"
+					[ -n "${_rver}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do Rocky Linux (use --version)." >&2; exit 1; }
 				fi
 				_rarch="x86_64"
 				[ "${_arch}" = "arm64" ] && _rarch="aarch64"
@@ -60,11 +60,11 @@ _resolve_vm_image() {
 				_suite="${_req_ver}"
 				if [ -z "${_suite}" ]; then
 					_suite="$(curl -sL --connect-timeout 10 "https://deb.debian.org/debian/dists/stable/Release" 2> "/dev/null" | awk '/^Codename:/ { print $2; exit }' || true)"
-					: "${_suite:=trixie}"
+					[ -n "${_suite}" ] || { _ui_err "Falha ao resolver dinamicamente a release stable do Debian (use --version)." >&2; exit 1; }
 				fi
 				_base="https://cloud.debian.org/images/cloud/${_suite}/latest"
-				_deb_name="$(_fetch_regex "${_base}/" "debian-[0-9]+-generic-${_arch}\.${_fmt}")"
-				_img_name="${_deb_name:-debian-13-generic-${_arch}.${_fmt}}"
+				_img_name="$(_fetch_regex "${_base}/" "debian-[0-9]+-generic-${_arch}\.${_fmt}")"
+				[ -n "${_img_name}" ] || { _ui_err "Falha ao resolver dinamicamente a imagem oficial Debian (${_suite}/${_arch}.${_fmt})." >&2; exit 1; }
 				_img_url="${_base}/${_img_name}"
 				_chk_url="${_base}/SHA512SUMS"
 				_alg="sha512"
@@ -74,8 +74,8 @@ _resolve_vm_image() {
 			_rel_base="https://download.freebsd.org/releases/VM-IMAGES"
 			_ver="${_req_ver}"
 			if [ -z "${_ver}" ]; then
-				_ver="$(curl -sL "${_rel_base}/" 2> "/dev/null" | sed -n 's/.*href="\([0-9][0-9]*\.[0-9][0-9]*-RELEASE\)\/".*/\1/p' | sort -V | tail -n 1 || true)"
-				: "${_ver:=15.1-RELEASE}"
+				_ver="$(curl -sL --connect-timeout 10 "${_rel_base}/" 2> "/dev/null" | sed -n 's/.*href="\([0-9][0-9]*\.[0-9][0-9]*-RELEASE\)\/".*/\1/p' | sort -V | tail -n 1 || true)"
+				[ -n "${_ver}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do FreeBSD (use --version)." >&2; exit 1; }
 			fi
 			case "${_ver}" in *-RELEASE) ;; *) _ver="${_ver}-RELEASE" ;; esac
 			_fb_arch="${_arch}"
@@ -94,11 +94,11 @@ _resolve_vm_image() {
 				_img_name="$(_fetch_regex "${_m}/${_ver}/${_ob_arch}/" 'install[0-9]+\.img')"
 				[ -n "${_img_name}" ] || _img_name="install$(echo "${_ver}" | tr -d '.').img"
 			else
-				for _c in $(curl -sL "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+' | sort -V -r | uniq); do
+				for _c in $(curl -sL --connect-timeout 10 "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+' | sort -V -r | uniq); do
 					_chk="$(_fetch_regex "${_m}/${_c}/${_ob_arch}/" 'install[0-9]+\.img')"
 					if [ -n "${_chk}" ]; then _ver="${_c}"; _img_name="${_chk}"; break; fi
 				done
-				[ -n "${_ver}" ] || { _ver="8.0"; _img_name="install80.img"; }
+				[ -n "${_ver}" ] && [ -n "${_img_name}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do OpenBSD (use --version)." >&2; exit 1; }
 			fi
 			_img_url="${_m}/${_ver}/${_ob_arch}/${_img_name}"
 			_chk_url="${_m}/${_ver}/${_ob_arch}/SHA256"
@@ -109,7 +109,8 @@ _resolve_vm_image() {
 			_ver="${_req_ver}"
 			if [ -z "${_ver}" ]; then
 				_ver="$(curl -sL --connect-timeout 10 "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
-				: "${_ver:=11.1}"
+				[ -n "${_ver}" ] || _ver="$(curl -sL --connect-timeout 10 "https://cdn.netbsd.org/pub/NetBSD/images/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
+				[ -n "${_ver}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do NetBSD (use --version)." >&2; exit 1; }
 			fi
 			_nb_arch="${_arch}"
 			[ "${_arch}" = "arm64" ] && _nb_arch="evbarm-aarch64"
@@ -125,12 +126,11 @@ _resolve_vm_image() {
 			[ -n "${_req_ver}" ] && _m="https://downloads.omnios.org/media/${_req_ver}"
 			if [ "${_fmt}" = "qcow2" ]; then
 				_il_name="$(_fetch_regex "${_m}/" 'omnios-r[0-9]+[a-z]*\.cloud\.qcow2')"
-				[ -n "${_il_name}" ] || _il_name="omnios-r151060.cloud.qcow2"
 			else
 				_il_name="$(_fetch_regex "${_m}/" 'omnios-r[0-9]+[a-z]*\.cloud\.raw\.zst')"
 				[ -n "${_il_name}" ] || _il_name="$(_fetch_regex "${_m}/" 'omnios-r[0-9]+[a-z]*\.bhyve\.zst')"
-				[ -n "${_il_name}" ] || _il_name="omnios-r151060.cloud.raw.zst"
 			fi
+			[ -n "${_il_name}" ] || { _ui_err "Falha ao resolver dinamicamente a imagem oficial do OmniOS em ${_m}." >&2; exit 1; }
 			_img_name="${_il_name}"
 			_img_url="${_m}/${_img_name}"
 			_chk_url="${_m}/${_img_name}.sha256"

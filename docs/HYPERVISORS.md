@@ -9,7 +9,7 @@ Enquanto os [Containers (Podman/Incus/Jails)](CONTAINERS.md) são a primeira lin
 No nosso ecossistema dual, as VMs não servem para abstração teórica — elas resolvem a ponte prática entre os dois mundos:
 
 1. **No Linux (Fedora ➔ VM FreeBSD):**
-    - Quando precisamos rodar ferramentas nativas do ecossistema BSD, testar scripts POSIX estritos ou validar arquiteturas do FreeBSD enquanto estamos no Fedora, subimos uma VM FreeBSD via **KVM** (ou diretamente pelo **Incus** com `incus launch images:freebsd/14 ... --vm`).
+    - Quando precisamos rodar ferramentas nativas do ecossistema BSD, testar scripts POSIX estritos ou validar arquiteturas do FreeBSD enquanto estamos no Fedora, subimos uma VM FreeBSD via **KVM** (ou diretamente pelo **Incus** com `incus launch images:freebsd/<versão> ... --vm`).
 2. **No FreeBSD (FreeBSD ➔ VM Linux):**
     - O FreeBSD é lendário para Jails e storage ZFS, mas certas ferramentas de automação e orquestração de nuvem moderna (como o **Incus** e testes com **OpenTofu / Terraform**) dependem estritamente do kernel Linux.
     - No FreeBSD, utilizamos o **bhyve** para subir uma VM Linux completa. Dentro dessa VM Linux, rodamos o Incus e o OpenTofu com desempenho nativo e isolamento total, sem forçar ferramentas incompatíveis no host FreeBSD.

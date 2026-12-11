@@ -18,7 +18,7 @@
 | **macOS (`macos/`)**                 | 🟢 Estável  | `macos/bootstrap-brew.sh` e `macos/all.sh` integrados às receitas universais `common/` e Homebrew                                                                       |
 | **Windows & MSYS2**                  | 🟢 Estável  | `winget.json` declarativo, `scoop.cmd` idempotente, `setup.ps1`, `registry/`, `hyper-v.cmd` e 7 receitas UCRT64 `_ui_*`                                                 |
 | **ISOs Oficiais (`common/iso`)**     | 🟢 Estável  | Motor único `download.sh` com dispatch tabular e verificação criptográfica para 10 sistemas operacionais                                                                |
-| **Stack VCS, Python, Java & Office** | 🟢 Estável  | `common/vcs/got.sh` (`got`/`tog`), `common/languages/{python,java}.sh` (OpenJDK 25), `common/office/office.sh` e `common/linters/`                                      |
+| **Stack VCS, Python, Java & Office** | 🟢 Estável  | `common/vcs/got.sh` (`got`/`tog`), `common/languages/{python,java}.sh` (OpenJDK), `common/office/office.sh` e `common/linters/`                                         |
 | **Quality Gates & Doctor**           | 🟢 Aprovado | 9/9 auditores aprovados (incluindo `links.py`, `comments.py`, `skills.py`) e `doctor.sh` multiplataforma                                                                |
 
 ---

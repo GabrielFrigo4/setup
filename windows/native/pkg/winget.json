@@ -13,8 +13,6 @@
 				{ "PackageIdentifier": "LLVM.LLVM" },
 				{ "PackageIdentifier": "zig.zig" },
 				{ "PackageIdentifier": "GoLang.Go" },
-				{ "PackageIdentifier": "Python.Python.3.14" },
-				{ "PackageIdentifier": "EclipseAdoptium.Temurin.25.JDK" },
 				{ "PackageIdentifier": "astral-sh.uv" },
 				{ "PackageIdentifier": "OpenJS.NodeJS" },
 				{ "PackageIdentifier": "DenoLand.Deno" },

@@ -91,7 +91,6 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
 			_ci_type="ahci-cd"
-			[ "${_guest_id}" = "il" ] && _ci_type="virtio-blk"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -149,10 +148,13 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf"
 			${ELEVATE} rm -f "${_vm_dir}/install.img"
 			${ELEVATE} vm start "${_vm_name}"
+			if _wait_bhyve_ssh "root" "${_vm_ip}"; then
+				ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@${_vm_ip}" 					"printf 'permit nopass %s as root\n' '${_vm_user}' > /etc/doas.conf && chmod 0400 /etc/doas.conf && (grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl restart sshd" > "/dev/null" 2>&1 || true
+			fi
 		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
-			_vm_patch_netbsd_serial "${_disk_img}"
+			_pubkey="$(_vm_find_ssh_pubkey)"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -164,28 +166,33 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk0_name="disk0.img"
 				utctime="yes"
 			EOF
-			_pubkey="$(_vm_find_ssh_pubkey)"
-			${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
-				--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
-				vm console -w "${_vm_name}" &
-			_spid=$!
-			${ELEVATE} vm start "${_vm_name}"
-			if ! wait "${_spid}"; then
-				${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+			if _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
+				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
+				${ELEVATE} vm start "${_vm_name}"
+				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" || _wait_bhyve_ssh "root" "${_vm_ip}" || true
+			else
+				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 "${_setup_root}/common/vm/serial-provision.py" \
+					--guest nb --user "${_vm_user}" --pubkey "${_pubkey}" --ip "${_vm_ip}" --gw "${_gw_ip}" -- \
+					vm console -w "${_vm_name}" &
+				_spid=$!
+				${ELEVATE} vm start "${_vm_name}"
+				if ! wait "${_spid}"; then
+					${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
+					[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
+					${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
+					_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
+					exit 1
+				fi
+				${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
+				_w=0
+				while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
+					sleep 1; _w=$((_w + 1))
+				done
+				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
 				[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
 				${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-				_ui_err "Provisionamento serial da VM '${_vm_name}' (${_guest_id}) falhou."
-				exit 1
+				${ELEVATE} vm start "${_vm_name}"
 			fi
-			${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
-			_w=0
-			while [ -e "/dev/vmm/${_vm_name}" ] && [ "${_w}" -lt 15 ]; do
-				sleep 1; _w=$((_w + 1))
-			done
-			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
-			[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
-			${ELEVATE} rm -f "${_vm_dir}/run.lock" 2> "/dev/null" || true
-			${ELEVATE} vm start "${_vm_name}"
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no Bhyve (${_vm_ip})!"
 		;;

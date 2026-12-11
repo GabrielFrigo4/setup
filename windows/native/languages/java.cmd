@@ -1,46 +1,44 @@
 @echo off
 setlocal
 rem ----------------------------------------------------------------
-rem Recipe: Windows OpenJDK 25 Stack
+rem Recipe: Windows OpenJDK Stack (Dynamic Latest)
 rem ----------------------------------------------------------------
 
-echo [*] Verificando runtime OpenJDK 25...
+echo [*] Verificando runtime OpenJDK...
 
-javac -version 2>&1 | findstr /R /C:" 25\." /C:" 25$" >nul 2>&1
+where javac >nul 2>&1
 if not errorlevel 1 (
-    echo [V] OpenJDK 25 ja instalado.
+    echo [V] OpenJDK ja instalado.
     exit /b 0
 )
 
 rem --------------------------------
 rem PACKAGE MANAGER DISPATCH
 rem --------------------------------
-where winget >nul 2>&1
-if not errorlevel 1 (
-    echo [*] Instalando OpenJDK 25 via Winget...
-    winget install --id EclipseAdoptium.Temurin.25.JDK --exact --accept-package-agreements --accept-source-agreements
-    if not errorlevel 1 (
-        echo [V] OpenJDK 25 instalado com sucesso!
-        exit /b 0
-    )
-    winget install --id Microsoft.OpenJDK.25 --exact --accept-package-agreements --accept-source-agreements
-    if not errorlevel 1 (
-        echo [V] OpenJDK 25 instalado com sucesso!
-        exit /b 0
-    )
-)
-
 where scoop >nul 2>&1
 if not errorlevel 1 (
-    echo [*] Instalando OpenJDK 25 via Scoop...
+    echo [*] Instalando ultima release oficial do OpenJDK via Scoop...
     call scoop bucket add java >nul 2>&1
-    call scoop install openjdk25
+    call scoop install openjdk
     if not errorlevel 1 (
-        echo [V] OpenJDK 25 instalado com sucesso!
+        echo [V] OpenJDK instalado com sucesso!
         exit /b 0
     )
 )
 
-echo [!] Erro: Winget e Scoop nao encontrados ou falha ao instalar OpenJDK 25.
+where winget >nul 2>&1
+if not errorlevel 1 (
+    echo [*] Resolvendo dinamicamente ultima release Temurin JDK via Winget...
+    for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(winget search --id EclipseAdoptium.Temurin. --source winget | Select-String -Pattern 'EclipseAdoptium\.Temurin\.\d+\.JDK' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object { [int]($_ -replace '.*\.(\d+)\.JDK','$1') } | Select-Object -Last 1)"`) do set "JDK_PKG=%%I"
+    if defined JDK_PKG (
+        winget install --id "%JDK_PKG%" --exact --accept-package-agreements --accept-source-agreements
+        if not errorlevel 1 (
+            echo [V] OpenJDK ^(%JDK_PKG%^) instalado com sucesso!
+            exit /b 0
+        )
+    )
+)
+
+echo [!] Erro: Nao foi possivel resolver/instalar o OpenJDK via Scoop ou Winget.
 exit /b 1
 endlocal

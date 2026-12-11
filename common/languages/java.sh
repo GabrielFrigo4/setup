@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # ----------------------------------------------------------------
-# Recipe: Universal OpenJDK 25 Stack
+# Recipe: Universal OpenJDK Stack (Dynamic Latest)
 # ----------------------------------------------------------------
 set -eu
 
@@ -35,90 +35,99 @@ done
 ### --------------------------------
 ### JAVA RUNTIME RESOLUTION
 ### --------------------------------
-_has_jdk25() {
-	for _javac_cand in \
-		"/usr/local/openjdk25/bin/javac" \
-		"/usr/lib/jvm/java-25-openjdk-amd64/bin/javac" \
-		"/usr/lib/jvm/java-25-openjdk-arm64/bin/javac" \
-		"/usr/lib/jvm/java-25-openjdk/bin/javac" \
-		"/usr/lib/jvm/openjdk25/bin/javac" \
-		"/usr/local/jdk-25/bin/javac" \
-		"/usr/pkg/java/openjdk25/bin/javac" \
-		"/opt/homebrew/opt/openjdk@25/bin/javac" \
-		"/usr/local/opt/openjdk@25/bin/javac"; do
-		[ -x "${_javac_cand}" ] && return 0
-	done
-	if command -v javac > "/dev/null" 2>&1 && javac -version 2>&1 | grep -Eq ' 25(\.|$)'; then
+_has_jdk() {
+	if command -v javac > "/dev/null" 2>&1; then
 		return 0
 	fi
+	for _javac_cand in \
+		/usr/local/openjdk*/bin/javac \
+		/usr/lib/jvm/java-*-openjdk*/bin/javac \
+		/usr/lib/jvm/openjdk*/bin/javac \
+		/usr/local/jdk-*/bin/javac \
+		/usr/pkg/java/openjdk*/bin/javac \
+		/opt/homebrew/opt/openjdk*/bin/javac \
+		/usr/local/opt/openjdk*/bin/javac; do
+		[ -x "${_javac_cand}" ] && return 0
+	done
 	return 1
 }
 
-if _has_jdk25; then
-	_ui_ok "OpenJDK 25 já instalado."
+if _has_jdk; then
+	_ui_ok "OpenJDK já instalado."
 	exit 0
 fi
 
-_ui_step "Instalando OpenJDK 25..."
+_ui_step "Resolvendo e instalando última versão disponível do OpenJDK..."
 
 ### --------------------------------
 ### PACKAGE MANAGER DISPATCH
 ### --------------------------------
 if command -v pkg > "/dev/null" 2>&1; then
+	_jdk_pkg="$(pkg search -q '^openjdk[0-9]+$' 2> "/dev/null" | grep -E '^openjdk[0-9]+$' | sort -V | tail -n 1 || true)"
+	[ -n "${_jdk_pkg}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote OpenJDK via pkg."; exit 1; }
 	if [ "${_headless}" = "1" ]; then
-		${ELEVATE} pkg install --yes java/openjdk25-headless || ${ELEVATE} pkg install --yes java/openjdk25
+		${ELEVATE} pkg install --yes "java/${_jdk_pkg}-headless" 2> "/dev/null" || ${ELEVATE} pkg install --yes "java/${_jdk_pkg}"
 	else
-		${ELEVATE} pkg install --yes java/openjdk25 || ${ELEVATE} pkg install --yes java/openjdk25-headless
+		${ELEVATE} pkg install --yes "java/${_jdk_pkg}" || ${ELEVATE} pkg install --yes "java/${_jdk_pkg}-headless"
 	fi
 elif command -v apt > "/dev/null" 2>&1; then
 	${ELEVATE} apt update -qq 2> "/dev/null" || true
+	_jdk_pkg="$(apt-cache pkgnames openjdk- 2> "/dev/null" | grep -E '^openjdk-[0-9]+-jdk$' | sort -V | tail -n 1 || true)"
 	if [ "${_headless}" = "1" ]; then
-		${ELEVATE} apt install --yes openjdk-25-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-21-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk-headless
+		[ -n "${_jdk_pkg}" ] && ${ELEVATE} apt install --yes "${_jdk_pkg}-headless" 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk-headless
 	else
-		${ELEVATE} apt install --yes openjdk-25-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-25-jdk-headless 2> "/dev/null" || ${ELEVATE} apt install --yes openjdk-21-jdk 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk
+		[ -n "${_jdk_pkg}" ] && ${ELEVATE} apt install --yes "${_jdk_pkg}" 2> "/dev/null" || ${ELEVATE} apt install --yes default-jdk
 	fi
 elif command -v dnf > "/dev/null" 2>&1; then
 	if [ "${_headless}" = "1" ]; then
-		${ELEVATE} dnf install --assumeyes java-25-openjdk-headless java-25-openjdk-devel 2> "/dev/null" || ${ELEVATE} dnf install --assumeyes java-25-openjdk-devel
+		${ELEVATE} dnf install --assumeyes java-latest-openjdk-headless java-latest-openjdk-devel 2> "/dev/null" || ${ELEVATE} dnf install --assumeyes java-latest-openjdk-devel
 	else
-		${ELEVATE} dnf install --assumeyes java-25-openjdk-devel
+		${ELEVATE} dnf install --assumeyes java-latest-openjdk-devel
 	fi
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
-		if command -v winget.exe > "/dev/null" 2>&1; then
-			winget.exe install --id EclipseAdoptium.Temurin.25.JDK --exact --accept-package-agreements --accept-source-agreements 2> "/dev/null" || \
-				winget.exe install --id Microsoft.OpenJDK.25 --exact --accept-package-agreements --accept-source-agreements
-		elif command -v scoop > "/dev/null" 2>&1; then
+		if command -v scoop > "/dev/null" 2>&1; then
 			scoop bucket add java > "/dev/null" 2>&1 || true
-			scoop install openjdk25
+			scoop install openjdk
+		elif command -v winget.exe > "/dev/null" 2>&1; then
+			_winget_id="$(winget.exe search --id EclipseAdoptium.Temurin. --source winget 2> "/dev/null" | grep -oE 'EclipseAdoptium\.Temurin\.[0-9]+\.JDK' | sort -V | tail -n 1 || true)"
+			[ -n "${_winget_id}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote Temurin JDK via winget."; exit 1; }
+			winget.exe install --id "${_winget_id}" --exact --accept-package-agreements --accept-source-agreements
 		else
-			_ui_err "Nenhum instalador Windows compatível (winget/scoop) encontrado no MSYS2."
+			_ui_err "Nenhum instalador Windows compatível (scoop/winget) encontrado no MSYS2."
 			exit 1
 		fi
 	else
-		${ELEVATE} pacman -S --needed --noconfirm jdk25-openjdk
+		${ELEVATE} pacman -S --needed --noconfirm jdk-openjdk
 	fi
 elif command -v apk > "/dev/null" 2>&1; then
-	${ELEVATE} apk add --no-cache openjdk25 2> "/dev/null" || ${ELEVATE} apk add --no-cache openjdk25-jdk
+	_jdk_pkg="$(apk search -q 'openjdk*-jdk' 2> "/dev/null" | sed -n 's/^\(openjdk[0-9][0-9]*-jdk\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+	[ -n "${_jdk_pkg}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote OpenJDK via apk."; exit 1; }
+	${ELEVATE} apk add --no-cache "${_jdk_pkg}"
 elif command -v zypper > "/dev/null" 2>&1; then
-	${ELEVATE} zypper --non-interactive install java-25-openjdk-devel
+	${ELEVATE} zypper --non-interactive install java-devel
 elif command -v xbps-install > "/dev/null" 2>&1; then
-	${ELEVATE} xbps-install -Sy openjdk25
+	_jdk_pkg="$(xbps-query -Rs '^openjdk[0-9]+$' 2> "/dev/null" | awk '{print $2}' | sed -n 's/^\(openjdk[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+	[ -n "${_jdk_pkg}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote OpenJDK via xbps."; exit 1; }
+	${ELEVATE} xbps-install -Sy "${_jdk_pkg}"
 elif command -v brew > "/dev/null" 2>&1; then
-	brew install openjdk@25
+	brew install openjdk
 elif command -v pkg_add > "/dev/null" 2>&1; then
-	${ELEVATE} pkg_add jdk-25
+	${ELEVATE} pkg_add jdk
 elif command -v pkgin > "/dev/null" 2>&1; then
-	${ELEVATE} pkgin -y install openjdk25
-elif command -v winget.exe > "/dev/null" 2>&1; then
-	winget.exe install --id EclipseAdoptium.Temurin.25.JDK --exact --accept-package-agreements --accept-source-agreements 2> "/dev/null" || \
-		winget.exe install --id Microsoft.OpenJDK.25 --exact --accept-package-agreements --accept-source-agreements
+	_jdk_pkg="$(pkgin search '^openjdk[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(openjdk[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+	[ -n "${_jdk_pkg}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote OpenJDK via pkgin."; exit 1; }
+	${ELEVATE} pkgin -y install "${_jdk_pkg}"
 elif command -v scoop > "/dev/null" 2>&1; then
 	scoop bucket add java > "/dev/null" 2>&1 || true
-	scoop install openjdk25
+	scoop install openjdk
+elif command -v winget.exe > "/dev/null" 2>&1; then
+	_winget_id="$(winget.exe search --id EclipseAdoptium.Temurin. --source winget 2> "/dev/null" | grep -oE 'EclipseAdoptium\.Temurin\.[0-9]+\.JDK' | sort -V | tail -n 1 || true)"
+	[ -n "${_winget_id}" ] || { _ui_err "Falha ao resolver dinamicamente o pacote Temurin JDK via winget."; exit 1; }
+	winget.exe install --id "${_winget_id}" --exact --accept-package-agreements --accept-source-agreements
 else
 	_ui_err "Gerenciador de pacotes compatível não encontrado."
 	exit 1
 fi
 
-_ui_ok "OpenJDK 25 instalado com sucesso!"
+_ui_ok "OpenJDK instalado com sucesso!"

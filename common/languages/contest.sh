@@ -34,10 +34,11 @@ _ui_step "Expandindo ambiente Contest poliglota (${_os}: Rust, Go, Haskell, Node
 case "${_os}" in
 	Linux)
 		if command -v apt-get > "/dev/null" 2>&1; then
+			_apt_lua="$(apt-cache pkgnames lua5. 2> "/dev/null" | grep -E '^lua5\.[0-9]+$' | sort -V | tail -n 1 || true)"
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
-				rustc cargo golang ghc nodejs npm lua5.4 2> "/dev/null" || \
+				rustc cargo golang ghc nodejs npm ${_apt_lua} 2> "/dev/null" || \
 				${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
-					rustc cargo golang ghc nodejs lua5.4 || true
+					rustc cargo golang ghc nodejs ${_apt_lua} || true
 			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y node-typescript 2> "/dev/null" || true
 		elif command -v dnf > "/dev/null" 2>&1; then
 			${ELEVATE} dnf install -y rust cargo golang ghc nodejs npm lua 2> "/dev/null" || \
@@ -46,14 +47,16 @@ case "${_os}" in
 		elif command -v pacman > "/dev/null" 2>&1; then
 			${ELEVATE} pacman -S --needed --noconfirm rust go ghc nodejs npm typescript lua || true
 		elif command -v apk > "/dev/null" 2>&1; then
-			${ELEVATE} apk add rust cargo go nodejs npm lua5.4 || true
+			_apk_lua="$(apk search -q 'lua5.*' 2> "/dev/null" | sed -n 's/^\(lua5\.[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+			${ELEVATE} apk add rust cargo go nodejs npm ${_apk_lua} || true
 			${ELEVATE} apk add ghc typescript 2> "/dev/null" || true
 		else
 			_ui_warn "Gerenciador de pacotes Linux não reconhecido para perfil contest."
 		fi
 		;;
 	FreeBSD)
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y rust go ghc node npm lua54 || true
+		_fb_lua="$(pkg search -q '^lua[0-9]+$' 2> "/dev/null" | grep -E '^lua[0-9]+$' | sort -V | tail -n 1 || true)"
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y rust go ghc node npm ${_fb_lua} || true
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y node-typescript 2> "/dev/null" || true
 		;;
 	OpenBSD)
@@ -62,7 +65,8 @@ case "${_os}" in
 	NetBSD)
 		export PATH="/usr/pkg/bin:/usr/pkg/sbin:${PATH}"
 		if command -v pkgin > "/dev/null" 2>&1; then
-			${ELEVATE} pkgin -y install rust go ghc nodejs lua54 || true
+			_nb_lua="$(pkgin search '^lua[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(lua[0-9][0-9]*\)-.*/\1/p' | sort -V | tail -n 1 || true)"
+			${ELEVATE} pkgin -y install rust go ghc nodejs ${_nb_lua} || true
 		fi
 		;;
 	SunOS)
