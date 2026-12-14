@@ -30,10 +30,8 @@ _vm_root="/${_zfs_root}"
 _wait_bhyve_ssh() {
 	_w_user="$1"; _w_ip="$2"; _w_max="${3:-60}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
-		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1; then
-			if ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then
-				return 0
-			fi
+		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then
+			return 0
 		fi
 		sleep 2; _w=$((_w + 1))
 	done
@@ -80,11 +78,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			fi
 		fi
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no Bhyve..."
-		if [ "${_is_zfs}" -eq 1 ] && command -v zfs > "/dev/null" 2>&1; then
-			${ELEVATE} zfs create "${_zfs_root}/${_vm_name}" 2> "/dev/null" || ${ELEVATE} mkdir -p "${_vm_root}/${_vm_name}"
-		else
-			${ELEVATE} mkdir -p "${_vm_root}/${_vm_name}"
-		fi
+		if [ "${_is_zfs}" -eq 1 ] && command -v zfs > "/dev/null" 2>&1; then ${ELEVATE} zfs create "${_zfs_root}/${_vm_name}" 2> "/dev/null" || ${ELEVATE} mkdir -p "${_vm_root}/${_vm_name}"; else ${ELEVATE} mkdir -p "${_vm_root}/${_vm_name}"; fi
 		_vm_dir="${_vm_root}/${_vm_name}"
 		_disk_img="${_vm_dir}/disk0.img"
 		_ip_oct="${_vm_ip##*.}"
@@ -128,8 +122,15 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_wait_max=60
 			[ "${_guest_id}" = "il" ] && _wait_max=150
 			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}" || true
-			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf" 2> "/dev/null" || true
-			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
+			if [ "${_guest_id}" = "il" ]; then
+				sleep 4
+				_vm_clean_known_hosts "${_vm_ip}"
+				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 30 || true
+			fi
+			if [ "${_guest_id}" != "il" ]; then
+				${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf" 2> "/dev/null" || true
+				${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
+			fi
 		elif [ "${_guest_id}" = "ob" ]; then
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
@@ -225,9 +226,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		${ELEVATE} rm -f "${_vm_root}/${_vm_name}/run.lock" 2> "/dev/null" || true
 		sleep 1
 		${ELEVATE} vm destroy -f "${_vm_name}" > "/dev/null" 2>&1 || printf 'y\n' | ${ELEVATE} vm destroy "${_vm_name}" > "/dev/null" 2>&1 || true
-		if [ "${_is_zfs}" -eq 1 ] && command -v zfs > "/dev/null" 2>&1 && zfs list -H -o name "${_zfs_root}/${_vm_name}" > "/dev/null" 2>&1; then
-			${ELEVATE} zfs destroy -r "${_zfs_root}/${_vm_name}" 2> "/dev/null" || true
-		fi
+		[ "${_is_zfs}" -eq 1 ] && command -v zfs > "/dev/null" 2>&1 && zfs list -H -o name "${_zfs_root}/${_vm_name}" > "/dev/null" 2>&1 && ${ELEVATE} zfs destroy -r "${_zfs_root}/${_vm_name}" 2> "/dev/null" || true
 		[ -d "${_vm_root}/${_vm_name}" ] && ${ELEVATE} rm -rf "${_vm_root}/${_vm_name}" 2> "/dev/null" || true
 		[ -z "${_clean_ip}" ] && _clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
 		if [ -z "${_clean_ip}" ]; then

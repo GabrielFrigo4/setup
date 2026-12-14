@@ -82,6 +82,7 @@ _vm_build_cidata_iso() {
 			  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo '${_pubkey}' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"
 			  - "grep -q '^PermitRootLogin' /etc/ssh/sshd_config || echo 'PermitRootLogin prohibit-password' >> /etc/ssh/sshd_config"
 			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || echo 'AcceptEnv HOST_OS LC_RAW_TTY' >> /etc/ssh/sshd_config"
+			  - "printf 'datasource_list: [ NoCloud, None ]\\n' > /etc/cloud/cloud.cfg.d/99_nocloud.cfg && touch /etc/cloud/cloud-init.disabled"
 			  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"
 		EOF
 	else
