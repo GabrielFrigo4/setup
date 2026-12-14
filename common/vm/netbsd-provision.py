@@ -13,8 +13,8 @@ import tty
 def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
     if vm_ip and gw_ip and vm_ip != "dhcp":
         net_cfg = (
-            f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\\n'
-            f'defaultroute="{gw_ip}"\\n'
+            f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\n'
+            f'defaultroute="{gw_ip}"\n'
             'dhcpcd=NO'
         )
         net_cmd = "/etc/rc.d/network restart >/dev/null 2>&1 || true"
