@@ -125,7 +125,9 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				utctime="yes"
 			EOF
 			${ELEVATE} vm start "${_vm_name}"
-			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || true
+			_wait_max=60
+			[ "${_guest_id}" = "il" ] && _wait_max=150
+			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}" || true
 			${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf" 2> "/dev/null" || true
 			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "ob" ]; then
@@ -188,9 +190,15 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				${ELEVATE} vm start "${_vm_name}"
 				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true
 			else
-				_ui_warn "Partição netbsd-ffs não montável offline neste host; iniciando NetBSD no Bhyve sem provisionamento offline (use 'nb console' para o 1o login)."
+				_ui_sub "Provisionando NetBSD via console serial (aguarde resize_root e SSH em ${_vm_ip})..."
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 				${ELEVATE} vm start "${_vm_name}"
+				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" \
+					"/dev/nmdm-${_vm_name}.1B" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" 240
+				if ! _wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 45; then
+					_ui_err "NetBSD não respondeu via SSH em ${_vm_ip} após provisionamento."
+					exit 1
+				fi
 			fi
 		fi
 		_create_ok=1
@@ -221,18 +229,13 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			${ELEVATE} zfs destroy -r "${_zfs_root}/${_vm_name}" 2> "/dev/null" || true
 		fi
 		[ -d "${_vm_root}/${_vm_name}" ] && ${ELEVATE} rm -rf "${_vm_root}/${_vm_name}" 2> "/dev/null" || true
-		if [ -z "${_clean_ip}" ]; then
-			_clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
-		fi
+		[ -z "${_clean_ip}" ] && _clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
 		if [ -z "${_clean_ip}" ]; then
 			case "${_vm_name}" in
-				debian)  _clean_ip="$(_vm_default_ip lx)" ;;
-				FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
-				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
-				NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
-				OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
-				Windows) _clean_ip="$(_vm_default_ip wn)" ;;
-				macOS)   _clean_ip="$(_vm_default_ip mo)" ;;
+				debian) _clean_ip="$(_vm_default_ip lx)" ;; FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
+				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;; NetBSD) _clean_ip="$(_vm_default_ip nb)" ;;
+				OmniOS) _clean_ip="$(_vm_default_ip il)" ;; Windows) _clean_ip="$(_vm_default_ip wn)" ;;
+				macOS) _clean_ip="$(_vm_default_ip mo)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"

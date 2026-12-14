@@ -8,14 +8,14 @@ _vm_pack_iso() {
 	_src_dir="$1"
 	_out_iso="$2"
 	_label="${3:-cidata}"
-	if command -v makefs > "/dev/null" 2>&1; then
-		makefs -t cd9660 -o "rockridge,label=${_label}" "${_out_iso}" "${_src_dir}" > "/dev/null" 2>&1
-	elif command -v xorriso > "/dev/null" 2>&1; then
+	if command -v xorriso > "/dev/null" 2>&1; then
 		xorriso -as genisoimage -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
 	elif command -v genisoimage > "/dev/null" 2>&1; then
 		genisoimage -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
 	elif command -v mkisofs > "/dev/null" 2>&1; then
 		mkisofs -output "${_out_iso}" -volid "${_label}" -joliet -rock "${_src_dir}" > "/dev/null" 2>&1
+	elif command -v makefs > "/dev/null" 2>&1; then
+		makefs -t cd9660 -o "rockridge,label=${_label}" "${_out_iso}" "${_src_dir}" > "/dev/null" 2>&1
 	elif command -v hdiutil > "/dev/null" 2>&1; then
 		hdiutil makehybrid -o "${_out_iso}" -hfs -joliet -iso -default-volume-name "${_label}" "${_src_dir}" > "/dev/null" 2>&1
 	else

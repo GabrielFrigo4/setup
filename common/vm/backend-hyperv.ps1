@@ -33,38 +33,64 @@ switch ($Action) {
 			exit 1
 		}
 		New-Item -ItemType Directory -Path $vmDir -Force | Out-Null
-		if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
-			$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } else { "qcow2" }
-			& qemu-img convert -f $srcFmt -O vhdx $ImagePath $vhdxPath
-		} elseif ($ImagePath -match '\.vhdx?$') {
-			Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
-		} else {
-			Write-Error "Instale qemu-img para converter '$ImagePath' para VHDX."
-			exit 1
-		}
 		$diskBytes = _Parse-ByteSize $DiskSize
-		if (Get-Command Resize-VHD -ErrorAction SilentlyContinue) {
-			try {
-				$curSize = (Get-VHD -Path $vhdxPath -ErrorAction Stop).Size
-				if ($diskBytes -gt $curSize) { Resize-VHD -Path $vhdxPath -SizeBytes $diskBytes | Out-Null }
-			} catch {}
-		}
-		$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
 		$memBytes = _Parse-ByteSize $Memory
-		New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
-		Set-VMProcessor -VMName $VmName -Count $Cpus
-		if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
-		if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-			Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+		if ($GuestId -eq "wn" -or $ImagePath -match '\.iso$') {
+			if (Get-Command New-VHD -ErrorAction SilentlyContinue) {
+				New-VHD -Path $vhdxPath -SizeBytes $diskBytes -Dynamic | Out-Null
+			} elseif (Get-Command qemu-img -ErrorAction SilentlyContinue) {
+				& qemu-img create -f vhdx $vhdxPath $DiskSize | Out-Null
+			} else {
+				Write-Error "New-VHD ou qemu-img necessário para criar '$vhdxPath'."
+				exit 1
+			}
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
+			Set-VMProcessor -VMName $VmName -Count $Cpus
+			Set-VMFirmware -VMName $VmName -EnableSecureBoot Off
+			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
+			Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
+			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
+				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+			}
+			Start-VM -Name $VmName | Out-Null
+			for ($i = 0; $i -lt 150; $i++) {
+				$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+				if ($ips) { break }
+				Start-Sleep -Seconds 2
+			}
+			Write-Output "VM Windows '$VmName' iniciada no Hyper-V (instalação unattended em andamento)."
+		} else {
+			if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
+				$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } else { "qcow2" }
+				& qemu-img convert -f $srcFmt -O vhdx $ImagePath $vhdxPath
+			} elseif ($ImagePath -match '\.vhdx?$') {
+				Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
+			} else {
+				Write-Error "Instale qemu-img para converter '$ImagePath' para VHDX."
+				exit 1
+			}
+			if (Get-Command Resize-VHD -ErrorAction SilentlyContinue) {
+				try {
+					$curSize = (Get-VHD -Path $vhdxPath -ErrorAction Stop).Size
+					if ($diskBytes -gt $curSize) { Resize-VHD -Path $vhdxPath -SizeBytes $diskBytes | Out-Null }
+				} catch {}
+			}
+			$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
+			Set-VMProcessor -VMName $VmName -Count $Cpus
+			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
+			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
+				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+			}
+			Start-VM -Name $VmName | Out-Null
+			for ($i = 0; $i -lt 30; $i++) {
+				$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+				if ($ips) { break }
+				Start-Sleep -Seconds 2
+			}
+			Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -ErrorAction SilentlyContinue
+			Write-Output "VM '$VmName' iniciada no Hyper-V."
 		}
-		Start-VM -Name $VmName | Out-Null
-		for ($i = 0; $i -lt 30; $i++) {
-			$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-			if ($ips) { break }
-			Start-Sleep -Seconds 2
-		}
-		Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -ErrorAction SilentlyContinue
-		Write-Output "VM '$VmName' iniciada no Hyper-V."
 	}
 	"start"   { Start-VM -Name $VmName }
 	"ensure"  {

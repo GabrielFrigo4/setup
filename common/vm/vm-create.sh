@@ -133,6 +133,9 @@ if [ "${_guest_id}" = "mo" ]; then
 		_ui_err "Guest 'mo' (macOS VM) é exclusivo de hosts macOS (Virtualization.framework / IPSW automático; SO atual: '${DETECTED_OS}')."
 		exit 1
 	fi
+	[ "${_ram_explicit}" -eq 0 ] && [ -z "${VM_RAM:-}" ] && _ram="4G"
+	[ "${_cpus}" -lt 4 ] 2> "/dev/null" && _cpus="4"
+	[ "${_disk_explicit}" -eq 0 ] && [ -z "${VM_DISK:-}" ] && _disk="40G"
 	if [ "${_dry_run}" -eq 1 ]; then
 		_ui_ok "Dry-run vm-create (mo -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, ipsw=auto, perfil=$(_prov_summary))."
 		exit 0
@@ -160,7 +163,9 @@ fi
 _prov_prompt_interactive "${_vm_name} (${_guest_id})"
 [ -n "${_prov_share_dir:-}" ] && export VM_SHARE_DIR="${_prov_share_dir}"
 
-if [ "${_guest_id}" = "wn" ]; then
+if [ "${_guest_id}" = "mo" ]; then
+	_img_path="ipsw:auto"
+elif [ "${_guest_id}" = "wn" ]; then
 	_img_path="$(_vm_resolve_windows_iso "${_iso_path}" 0)"
 	_virtio_iso="$(_vm_resolve_virtio_win_iso 0)"
 	export VM_VIRTIO_ISO="${_virtio_iso}"
@@ -185,37 +190,42 @@ trap '_cleanup_vm_cache' EXIT INT TERM
 _ssh_port=22
 
 case "${DETECTED_OS}" in
-	freebsd)
-		sh "${_setup_root}/common/vm/backend-bhyve.sh" create "${_vm_name}" \
-			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
-		;;
-	illumos)
-		sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" \
-			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
-		;;
+	freebsd) sh "${_setup_root}/common/vm/backend-bhyve.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
+	illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
 	linux)
-		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" \
-			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
+		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
 		_vm_ip="$(virsh -c "${LIBVIRT_DEFAULT_URI:-qemu:///system}" domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
 		;;
 	macos|netbsd)
-		sh "${_setup_root}/common/vm/backend-qemu.sh" create "${_vm_name}" \
-			"${_guest_id}" "${_img_path}" "${_vm_user}" "127.0.0.1" "${_ram}" "${_cpus}" "${_disk}"
-		_vm_ip="127.0.0.1"
-		_ssh_port="$(sh "${_setup_root}/common/vm/backend-qemu.sh" port "${_vm_name}" "${_guest_id}")"
+		if [ "${_guest_id}" = "mo" ] && [ "${DETECTED_OS}" = "macos" ]; then
+			sh "${_setup_root}/common/vm/backend-macos-vz.sh" create "${_vm_name}" "${_vm_user}" "${_ram}" "${_cpus}" "${_disk}"
+			_vm_ip="$(sh "${_setup_root}/common/vm/backend-macos-vz.sh" ip "${_vm_name}" 2> "/dev/null" || true)"
+		else
+			sh "${_setup_root}/common/vm/backend-qemu.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "127.0.0.1" "${_ram}" "${_cpus}" "${_disk}"
+			_vm_ip="127.0.0.1"
+			_ssh_port="$(sh "${_setup_root}/common/vm/backend-qemu.sh" port "${_vm_name}" "${_guest_id}")"
+		fi
 		;;
-	openbsd)
-		sh "${_setup_root}/common/vm/backend-vmm.sh" create "${_vm_name}" \
-			"${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
-		;;
+	openbsd) sh "${_setup_root}/common/vm/backend-vmm.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
 	windows)
 		_tmp_dir="$(mktemp -d)"
-		_ci_iso="${_tmp_dir}/cidata.iso"
-		{ [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; } && _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}" || _ci_iso=""
+		_ci_iso=""
+		_win_img="${_img_path}"
+		if [ "${_guest_id}" = "wn" ]; then
+			_ci_iso="${_tmp_dir}/autounattend.iso"
+			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}"
+		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+			_ci_iso="${_tmp_dir}/cidata.iso"
+			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}"
+		fi
+		if command -v cygpath > "/dev/null" 2>&1; then
+			[ -n "${_ci_iso}" ] && _ci_iso="$(cygpath -w "${_ci_iso}")"
+			_win_img="$(cygpath -w "${_img_path}")"
+		fi
 		_ps_exe="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps_exe="pwsh"
 		_win_ps="$(cygpath -w "${_setup_root}/common/vm/backend-hyperv.ps1" 2> "/dev/null" || echo "${_setup_root}/common/vm/backend-hyperv.ps1")"
 		"${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" create "${_vm_name}" \
-			-GuestId "${_guest_id}" -ImagePath "${_img_path}" -IsoPath "${_ci_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"
+			-GuestId "${_guest_id}" -ImagePath "${_win_img}" -IsoPath "${_ci_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"
 		rm -rf "${_tmp_dir}"
 		_vm_ip="$("${_ps_exe}" -NoProfile -ExecutionPolicy Bypass -File "${_win_ps}" ip "${_vm_name}" | tr -d '\r' | head -n 1 || true)"
 		;;

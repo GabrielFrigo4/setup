@@ -8,6 +8,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/windows-unattend.sh"
 
 _action="${1:-}"
 _vm_name="${2:-}"
@@ -46,13 +47,14 @@ case "${_action}" in
 
 		${_elev} zfs create -p "${_pool}/zones/${_vm_name}" 2> "/dev/null" || true
 		${_elev} zfs create -V "${_disk}" "${_zvol}" 2> "/dev/null" || true
-		if [ "${_guest_id}" != "ob" ] && [ -n "${_img_path}" ] && [ -f "${_img_path}" ]; then
+		if [ "${_guest_id}" != "ob" ] && [ "${_guest_id}" != "wn" ] && [ -n "${_img_path}" ] && [ -f "${_img_path}" ]; then
 			_ui_sub "Gravando imagem base em /dev/zvol/rdsk/${_zvol}..."
 			${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=4m 2> "/dev/null" || \
 				${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=1048576 2> "/dev/null"
 		fi
 
 		_ci_iso="/zones/${_vm_name}/cidata.iso"
+		_win_bootrom=""
 		${_elev} mkdir -p "/zones/${_vm_name}" 2> "/dev/null" || true
 		case "${_guest_id}" in
 			lx|fb|il)
@@ -63,6 +65,17 @@ case "${_action}" in
 					_ci_iso=""
 				fi
 				rm -rf "${_tmp_ci}"
+				;;
+			wn)
+				_ci_iso="/zones/${_vm_name}/autounattend.iso"
+				_tmp_ci="$(mktemp -d)"
+				if _vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_ci}/autounattend.iso"; then
+					${_elev} mv -f "${_tmp_ci}/autounattend.iso" "${_ci_iso}"
+				else
+					_ci_iso=""
+				fi
+				rm -rf "${_tmp_ci}"
+				_win_bootrom=", \"bootrom\": \"BHYVE_RELEASE\""
 				;;
 			*)
 				_ci_iso=""
@@ -75,7 +88,14 @@ case "${_action}" in
 		fi
 
 		_cdrom_json=""
-		[ -n "${_ci_iso}" ] && [ -f "${_ci_iso}" ] && _cdrom_json=", \"cdrom\": \"${_ci_iso}\""
+		if [ "${_guest_id}" = "wn" ]; then
+			_cdrom_json=", \"cdrom\": [ \"${_img_path}\""
+			[ -n "${VM_VIRTIO_ISO:-}" ] && _cdrom_json="${_cdrom_json}, \"${VM_VIRTIO_ISO}\""
+			[ -n "${_ci_iso}" ] && [ -f "${_ci_iso}" ] && _cdrom_json="${_cdrom_json}, \"${_ci_iso}\""
+			_cdrom_json="${_cdrom_json} ]"
+		elif [ -n "${_ci_iso}" ] && [ -f "${_ci_iso}" ]; then
+			_cdrom_json=", \"cdrom\": \"${_ci_iso}\""
+		fi
 
 		if _zadm_available; then
 			_cfg="$(mktemp)"
@@ -89,7 +109,7 @@ case "${_action}" in
 			  "ram": "${_ram}",
 			  "vcpus": "${_cpus}",
 			  "bootdisk": { "path": "${_zvol}" },
-			  "net": [ { "physical": "${_vnic}", "global-nic": "auto" } ]${_cdrom_json}
+			  "net": [ { "physical": "${_vnic}", "global-nic": "auto" } ]${_win_bootrom}${_cdrom_json}
 			}
 			EOF
 			${_elev} zadm create -b bhyve "${_vm_name}" < "${_cfg}" || true
@@ -165,6 +185,7 @@ case "${_action}" in
 			OpenBSD|ob*) _gid="ob" ;;
 			NetBSD|nb*)  _gid="nb" ;;
 			OmniOS|il*)  _gid="il" ;;
+			Windows|wn*) _gid="wn" ;;
 		esac
 		printf '%s\n' "$(_vm_default_ip "${_gid}")"
 		;;
@@ -187,6 +208,7 @@ case "${_action}" in
 			OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 			NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
 			OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
+			Windows) _clean_ip="$(_vm_default_ip wn)" ;;
 		esac
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}" 22
 		_ui_ok "VM bhyve '${_vm_name}' removida."

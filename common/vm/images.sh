@@ -37,7 +37,7 @@ done
 case "${_req_fs}" in ufs|zfs) ;; *) _ui_err "Filesystem inválido '${_req_fs}' (use ufs ou zfs)."; exit 1 ;; esac
 [ -n "${_dest_dir}" ] || _dest_dir="$(_vm_image_cache_dir)"
 _arch="$(_vm_host_arch)"
-_fetch_regex() { curl -sL "$1" 2> "/dev/null" | grep -oE "$2" | sort -V | tail -n 1 || true; }
+_fetch_regex() { curl -sL --connect-timeout 10 --retry 3 --retry-delay 1 "$1" 2> "/dev/null" | grep -oE "$2" | sort -V | tail -n 1 || true; }
 
 _verify_checksum() {
 	_vc_file="$1"; _vc_name="$2"; _vc_chk="$3"; _vc_alt="$4"; _vc_alg="$5"
