@@ -47,9 +47,9 @@ _install_shells() {
 	elif command -v dnf > "/dev/null" 2>&1; then
 		${ELEVATE} dnf install --assumeyes bash zsh fish
 		${ELEVATE} dnf install --assumeyes nushell 2> "/dev/null" || _install_nu_linux_bin
-	elif command -v apt-get > "/dev/null" 2>&1; then
-		${ELEVATE} apt-get update -qq 2> "/dev/null" || true
-		${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y bash zsh fish
+	elif command -v apt > "/dev/null" 2>&1; then
+		${ELEVATE} apt update -qq 2> "/dev/null" || true
+		${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y bash zsh fish
 		_install_nu_linux_bin
 	elif command -v pacman > "/dev/null" 2>&1; then
 		if [ -n "${MSYSTEM-}" ]; then

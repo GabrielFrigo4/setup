@@ -34,13 +34,13 @@ fi
 
 case "${_os}" in
 	Linux)
-		if command -v apt-get > "/dev/null" 2>&1; then
-			${ELEVATE} apt-get update
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
+		if command -v apt > "/dev/null" 2>&1; then
+			${ELEVATE} apt update
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y \
 				build-essential gcc g++ clang gdb make python3 default-jdk-headless time
-			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y vim || true
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y pypy3 2> "/dev/null" || true
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y kotlin 2> "/dev/null" || true
+			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y vim || true
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y pypy3 2> "/dev/null" || true
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y kotlin 2> "/dev/null" || true
 		elif command -v dnf > "/dev/null" 2>&1; then
 			${ELEVATE} dnf install -y gcc gcc-c++ clang gdb make python3 java-latest-openjdk-devel time
 			[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} dnf install -y vim-enhanced || true

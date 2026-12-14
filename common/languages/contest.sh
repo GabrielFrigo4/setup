@@ -33,13 +33,13 @@ _ui_step "Expandindo ambiente Contest poliglota (${_os}: Rust, Go, Haskell, Node
 
 case "${_os}" in
 	Linux)
-		if command -v apt-get > "/dev/null" 2>&1; then
+		if command -v apt > "/dev/null" 2>&1; then
 			_apt_lua="$(apt-cache pkgnames lua5. 2> "/dev/null" | grep -E '^lua5\.[0-9]+$' | sort -V | tail -n 1 || true)"
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y \
 				rustc cargo golang ghc nodejs npm ${_apt_lua} 2> "/dev/null" || \
-				${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y \
+				${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y \
 					rustc cargo golang ghc nodejs ${_apt_lua} || true
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y node-typescript 2> "/dev/null" || true
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y node-typescript 2> "/dev/null" || true
 		elif command -v dnf > "/dev/null" 2>&1; then
 			${ELEVATE} dnf install -y rust cargo golang ghc nodejs npm lua 2> "/dev/null" || \
 				${ELEVATE} dnf install -y rust cargo golang nodejs lua || true

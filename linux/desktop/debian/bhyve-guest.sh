@@ -79,8 +79,8 @@ elif [ -f "/tmp/agy" ]; then
 	${ELEVATE} chmod 0755 "/usr/local/bin/agy"
 fi
 
-${ELEVATE} apt-get autoremove -y > "/dev/null" 2>&1 || true
-${ELEVATE} apt-get clean > "/dev/null" 2>&1 || true
+${ELEVATE} apt autoremove -y > "/dev/null" 2>&1 || true
+${ELEVATE} apt clean > "/dev/null" 2>&1 || true
 ${ELEVATE} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true
 
 _ui_ok "Configuração concluída com sucesso!"

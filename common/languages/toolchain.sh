@@ -36,9 +36,9 @@ _ui_step "Instalando toolchain C/C++ multiplataforma (${_os})..."
 
 case "${_os}" in
 	Linux)
-		if command -v apt-get > "/dev/null" 2>&1; then
-			${ELEVATE} apt-get update
-			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config gdb
+		if command -v apt > "/dev/null" 2>&1; then
+			${ELEVATE} apt update
+			${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y build-essential cmake pkg-config gdb
 		elif command -v dnf > "/dev/null" 2>&1; then
 			${ELEVATE} dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config gdb
 		elif command -v pacman > "/dev/null" 2>&1; then

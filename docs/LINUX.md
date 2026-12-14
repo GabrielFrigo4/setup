@@ -29,7 +29,7 @@ O repositório **Setup** suporta as três grandes famílias do ecossistema Linux
 ### 3. 🍥 Família Debian (Debian / Devuan / Ubuntu / Mint / Pop!\_OS / Kali)
 
 - **Papel:** Estação clássica de estabilidade (`debian-desktop`), guests headless Bhyve/KVM e base para servidores (incluindo variantes sem systemd como Devuan).
-- **Destaques:** Gerenciador `apt` (sem `apt-get`), repositórios `non-free-firmware`, `got` nativo e drivers de contingência.
+- **Destaques:** Gerenciador `apt` (nativo), repositórios `non-free-firmware`, `got` nativo e drivers de contingência.
 - **Receitas:** [`linux/desktop/debian/`](../linux/desktop/debian/README.md).
 
 ### 4. 🪟🐧 WSL2 (Linux sob Windows)
