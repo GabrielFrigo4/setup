@@ -10,6 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/openbsd-autoinstall.sh"
+. "${_setup_root}/common/vm/windows-unattend.sh"
 
 _vm_require_bare_metal "kvm" || exit 1
 
@@ -41,7 +42,27 @@ case "${_action}" in
 			if [ "${_guest_id}" = "lx" ] && { command -v virtiofsd > "/dev/null" 2>&1 || [ -x /usr/libexec/virtiofsd ] || [ -x /usr/lib/qemu/virtiofsd ]; }; then
 				_mem_arg="--memorybacking source.type=memfd,access.mode=shared"
 				_fs_arg="--filesystem type=mount,driver.type=virtiofs,source=${_share_src},target=hosthome"
-			else
+			elif [ "${_guest_id}" = "wn" ]; then
+			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_virtio_iso="${VM_VIRTIO_ISO:-}"
+			_unattend_iso="${_pool_dir}/${_vm_name}-autounattend.iso"
+			_tmp_dir="$(mktemp -d)"
+			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_tmp_dir}/autounattend.iso"
+			${ELEVATE} mv -f "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
+			rm -rf "${_tmp_dir}"
+			_cd_virtio=""
+			[ -n "${_virtio_iso}" ] && _cd_virtio="--disk path=${_virtio_iso},device=cdrom,readonly=on"
+			# shellcheck disable=SC2086
+			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
+				--disk "path=${_img_path},device=cdrom,readonly=on" \
+				${_cd_virtio} \
+				--disk "path=${_unattend_iso},device=cdrom,readonly=on" \
+				--network network=default,model=virtio \
+				--os-variant win11 --graphics vnc --noautoconsole
+			_ui_sub "Windows unattended em instalação no KVM (conecte via SSH após conclusão)..."
+		else
 				_fs_arg="--filesystem type=mount,accessmode=mapped,source=${_share_src},target=hosthome"
 			fi
 		fi
@@ -104,6 +125,26 @@ case "${_action}" in
 			done
 			_ob_pxe_server_stop
 			trap - EXIT INT TERM
+		elif [ "${_guest_id}" = "wn" ]; then
+			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_virtio_iso="${VM_VIRTIO_ISO:-}"
+			_unattend_iso="${_pool_dir}/${_vm_name}-autounattend.iso"
+			_tmp_dir="$(mktemp -d)"
+			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_tmp_dir}/autounattend.iso"
+			${ELEVATE} mv -f "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
+			rm -rf "${_tmp_dir}"
+			_cd_virtio=""
+			[ -n "${_virtio_iso}" ] && _cd_virtio="--disk path=${_virtio_iso},device=cdrom,readonly=on"
+			# shellcheck disable=SC2086
+			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
+				--disk "path=${_img_path},device=cdrom,readonly=on" \
+				${_cd_virtio} \
+				--disk "path=${_unattend_iso},device=cdrom,readonly=on" \
+				--network network=default,model=virtio \
+				--os-variant win11 --graphics vnc --noautoconsole
+			_ui_sub "Windows unattended em instalação no KVM (conecte via SSH após conclusão)..."
 		else
 			${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"

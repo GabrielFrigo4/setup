@@ -10,6 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/openbsd-autoinstall.sh"
+. "${_setup_root}/common/vm/windows-unattend.sh"
 
 _vm_require_bare_metal "bhyve" || exit 1
 
@@ -107,6 +108,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}" "${_vm_mac}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
+			_d0_type="virtio-blk"
+			[ "${_guest_id}" = "il" ] && _d0_type="ahci-hd"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -115,7 +118,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				network0_type="virtio-net"
 				network0_switch="public"
 				network0_mac="${_vm_mac}"
-				disk0_type="virtio-blk"
+				disk0_type="${_d0_type}"
 				disk0_name="disk0.img"
 				disk1_type="ahci-cd"
 				disk1_name="cidata.iso"
@@ -162,6 +165,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			fi
 			_ob_pxe_server_stop
 			_vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true
+		elif [ "${_guest_id}" = "wn" ]; then
+			_vm_bhyve_create_windows "${_vm_dir}" "${_vm_name}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_vm_mac}" "${_ram}" "${_cpus}" "${_disk}"
 		elif [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			_pubkey="$(_vm_find_ssh_pubkey)"

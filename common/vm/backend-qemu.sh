@@ -10,6 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/openbsd-autoinstall.sh"
+. "${_setup_root}/common/vm/windows-unattend.sh"
 
 _vm_require_bare_metal "qemu" || exit 1
 
@@ -130,6 +131,31 @@ case "${_action}" in
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_launch_qemu "${_guest_id}"
 			_ui_warn "NetBSD iniciado em QEMU sem PTY; conclua o 1o login em 'console' se o SSH ainda nao estiver ativo."
+		elif [ "${_guest_id}" = "wn" ]; then
+			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			_virtio_iso="${VM_VIRTIO_ISO:-}"
+			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/autounattend.iso"
+			_qbin="$(_qemu_bin)"
+			_accel="$(_qemu_accel)"
+			_mach="q35"
+			[ "${_arch}" = "arm64" ] && _mach="virt"
+			_ucode="$(_find_uefi_code || true)"
+			_bios_args=""
+			[ -n "${_ucode}" ] && _bios_args="-bios ${_ucode}"
+			_cd_virtio=""
+			[ -n "${_virtio_iso}" ] && _cd_virtio="-drive file=${_virtio_iso},media=cdrom,readonly=on"
+			# shellcheck disable=SC2086
+			"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu host -smp "${_cfg_cpus:-${_cpus}}" -m "${_cfg_ram:-${_ram}}" \
+				${_bios_args} \
+				-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" \
+				-drive "file=${_img_path},media=cdrom,readonly=on" \
+				${_cd_virtio} \
+				-drive "file=${_vm_dir}/autounattend.iso,media=cdrom,readonly=on" \
+				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" \
+				-device "virtio-net-pci,netdev=net0" \
+				-display none -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" \
+				-pidfile "${_vm_dir}/qemu.pid" -daemonize
+			_ui_sub "Windows unattended em instalação via QEMU (127.0.0.1:${_port})..."
 		else
 			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"

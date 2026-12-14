@@ -9,6 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
+. "${_setup_root}/common/vm/windows-unattend.sh"
 
 _guest_id="${1:-}"
 [ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
@@ -33,6 +34,8 @@ _vm_ip_explicit=0
 _ram="${VM_RAM:-2G}"
 _cpus="${VM_CPUS:-2}"
 _disk="${VM_DISK:-20G}"
+_ram_explicit=0
+_disk_explicit=0
 _keep_image=0
 _dry_run=0
 _req_ver=""
@@ -44,12 +47,12 @@ while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--name)       [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; _vm_name_explicit=1; shift 2 ;;
 		--name=*)     _vm_name="${1#*=}"; _vm_name_explicit=1; shift ;;
-		--ram)        [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
-		--ram=*)      _ram="${1#*=}"; shift ;;
+		--ram)        [ "$#" -ge 2 ] || exit 1; _ram="$2"; _ram_explicit=1; shift 2 ;;
+		--ram=*)      _ram="${1#*=}"; _ram_explicit=1; shift ;;
 		--cpus)       [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
 		--cpus=*)     _cpus="${1#*=}"; shift ;;
-		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
-		--disk=*)     _disk="${1#*=}"; shift ;;
+		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; _disk_explicit=1; shift 2 ;;
+		--disk=*)     _disk="${1#*=}"; _disk_explicit=1; shift ;;
 		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; _vm_user_explicit=1; shift 2 ;;
 		--user=*)     _vm_user="${1#*=}"; _vm_user_explicit=1; shift ;;
 		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; _vm_ip_explicit=1; shift 2 ;;
@@ -76,7 +79,7 @@ while [ "$#" -gt 0 ]; do
 				  --version VER        Versão específica da imagem (padrão: mais recente)
 				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
 				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
-				  --iso CAMINHO        ISO local obrigatória para guest wn (Windows)
+				  --iso CAMINHO        ISO local opcional para guest wn (Windows)
 				  --no-verify          Ignora verificação de checksum (não recomendado)
 				  --virgin             1) Sistema puro sem Shell, Profile, Setup ou share
 				  --shell              2) Apenas Universal Shell (sem Profile/Setup)
@@ -137,13 +140,13 @@ if [ "${_guest_id}" = "mo" ]; then
 fi
 
 if [ "${_guest_id}" = "wn" ]; then
+	[ "${_ram_explicit}" -eq 0 ] && [ -z "${VM_RAM:-}" ] && _ram="4G"
+	[ "${_disk_explicit}" -eq 0 ] && [ -z "${VM_DISK:-}" ] && _disk="40G"
 	if [ "${_dry_run}" -eq 1 ]; then
-		_ui_ok "Dry-run vm-create (wn -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, iso=${_iso_path:-<informar via --iso>}, perfil=$(_prov_summary))."
+		_vm_resolve_windows_iso "${_iso_path}" 1 > "/dev/null"
+		_vm_resolve_virtio_win_iso 1 > "/dev/null"
+		_ui_ok "Dry-run vm-create (wn -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, iso=${_iso_path:-auto}, perfil=$(_prov_summary))."
 		exit 0
-	fi
-	if [ -z "${_iso_path}" ] || [ ! -r "${_iso_path}" ]; then
-		_ui_err "Guest 'wn' requer mídia oficial local via --iso <caminho.iso>."
-		exit 1
 	fi
 fi
 
@@ -157,8 +160,14 @@ fi
 _prov_prompt_interactive "${_vm_name} (${_guest_id})"
 [ -n "${_prov_share_dir:-}" ] && export VM_SHARE_DIR="${_prov_share_dir}"
 
-# shellcheck disable=SC2086
-_img_path="$(sh "${_setup_root}/common/vm/images.sh" ${_img_args} "${_guest_id}")"
+if [ "${_guest_id}" = "wn" ]; then
+	_img_path="$(_vm_resolve_windows_iso "${_iso_path}" 0)"
+	_virtio_iso="$(_vm_resolve_virtio_win_iso 0)"
+	export VM_VIRTIO_ISO="${_virtio_iso}"
+else
+	# shellcheck disable=SC2086
+	_img_path="$(sh "${_setup_root}/common/vm/images.sh" ${_img_args} "${_guest_id}")"
+fi
 _cleanup_vm_cache() {
 	if [ "${_keep_image}" -eq 0 ] && [ -n "${_img_path:-}" ]; then
 		[ -f "${_img_path}" ] && rm -f "${_img_path}" 2> "/dev/null" || true
