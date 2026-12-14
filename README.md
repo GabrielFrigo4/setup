@@ -164,3 +164,9 @@ Após provisionar a máquina hospedeira com o **Setup**:
 1. Instale o motor interativo de terminal com o **[Shell](https://github.com/GabrielFrigo4/shell)**.
 2. Clone seu cofre de credenciais e chaves criptográficas em `~/.local/share/vault` com o **[Vault](https://github.com/GabrielFrigo4/vault)**.
 3. Clone e sincronize seus dotfiles e skills de IA com o **[Profile](https://github.com/GabrielFrigo4/profile)**.
+
+---
+
+## 🌐 Plataformas Suportadas (Out-of-the-Box)
+
+- **7 SOs Cidadãos de Primeira Classe:** `Linux`, `FreeBSD`, `Windows`, `macOS`, `OpenBSD`, `NetBSD` e `illumos` — projetado para operar _out-of-the-box_ imediatamente após `git clone`.

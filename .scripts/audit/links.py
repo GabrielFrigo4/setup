@@ -24,8 +24,6 @@ IGNORE_DIRS = {
     "build",
     "dist",
     "target",
-    "Open Source",
-    "OSS",
 }
 
 
