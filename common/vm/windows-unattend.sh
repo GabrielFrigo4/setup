@@ -49,7 +49,7 @@ _vm_resolve_windows_iso() {
 		_wi_eval_page="https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise"
 		_wi_redir="$(curl -sL --connect-timeout 10 --max-time 15 -A "Mozilla/5.0" "${_wi_eval_page}" 2> "/dev/null" | grep -oE 'https://go\.microsoft\.com/fwlink/p/\?LinkID=[0-9]+' | head -n 1 || true)"
 		if [ -n "${_wi_redir}" ]; then
-			_wi_url="$(curl -sLI --connect-timeout 10 --max-time 15 -o /dev/null -w '%{url_effective}' -A "Mozilla/5.0" "${_wi_redir}" 2> "/dev/null" || true)"
+			_wi_url="$(curl -sLI --connect-timeout 10 --max-time 15 -o "/dev/null" -w '%{url_effective}' -A "Mozilla/5.0" "${_wi_redir}" 2> "/dev/null" || true)"
 		fi
 	fi
 	if [ "${_wi_dry}" -eq 1 ]; then

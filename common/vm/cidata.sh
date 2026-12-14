@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # ----------------------------------------------------------------
-# Library: Cloud-Init NoCloud ISO Builder (lx, fb, il)
+# Library: Cloud-Init NoCloud ISO Builder (lx, fb, ix)
 # ----------------------------------------------------------------
 set -eu
 
@@ -63,7 +63,7 @@ _vm_build_cidata_iso() {
 			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || echo 'AcceptEnv HOST_OS LC_RAW_TTY' >> /etc/ssh/sshd_config"
 			  - "service sshd restart || service sshd start"
 		EOF
-	elif [ "${_guest_id}" = "il" ]; then
+	elif [ "${_guest_id}" = "ix" ]; then
 		cat <<- EOF >> "${_tmp_dir}/user-data"
 			hostname: ${_vm_name}
 			ssh_authorized_keys:
@@ -128,7 +128,7 @@ _vm_build_cidata_iso() {
 				        - 1.1.1.1
 				        - 9.9.9.9
 			EOF
-		elif [ "${_guest_id}" = "il" ]; then
+		elif [ "${_guest_id}" = "ix" ]; then
 			cat <<- EOF >| "${_tmp_dir}/network-config"
 				version: 2
 				ethernets:

@@ -48,7 +48,7 @@ _vm_alloc_ip() {
 		fb) _a_def_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
 		ob) _a_def_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
 		nb) _a_def_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-		il) _a_def_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
+		ix) _a_def_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
 	esac
 	_a_used=" "
 	_a_dir="$(_vm_state_dir)"

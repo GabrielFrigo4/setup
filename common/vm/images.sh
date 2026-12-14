@@ -24,7 +24,7 @@ while [ "$#" -gt 0 ]; do
 		--no-verify)  _verify=0; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] [--fs ufs|zfs] [--distro debian|rocky] [--no-verify] <lx|fb|ob|nb|il>
+				Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] [--fs ufs|zfs] [--distro debian|rocky] [--no-verify] <lx|fb|ob|nb|ix>
 			EOF
 			exit 0
 			;;
@@ -33,7 +33,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
-[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob, nb ou il."; exit 1; }
+[ -n "${_guest}" ] || { _ui_err "Informe o guest: lx, fb, ob, nb ou ix."; exit 1; }
 case "${_req_fs}" in ufs|zfs) ;; *) _ui_err "Filesystem inválido '${_req_fs}' (use ufs ou zfs)."; exit 1 ;; esac
 [ -n "${_dest_dir}" ] || _dest_dir="$(_vm_image_cache_dir)"
 _arch="$(_vm_host_arch)"
@@ -141,7 +141,7 @@ _resolve_vm_image() {
 			_alt_chk_url="https://ftp.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
 			_alg="sha512"
 			;;
-		il)
+		ix)
 			_m="https://downloads.omnios.org/media/stable"
 			[ -n "${_req_ver}" ] && _m="https://downloads.omnios.org/media/${_req_ver}"
 			if [ "${_fmt}" = "qcow2" ]; then
@@ -156,7 +156,7 @@ _resolve_vm_image() {
 			_chk_url="${_m}/${_img_name}.sha256"
 			;;
 		*)
-			_ui_err "Guest desconhecido: $1 (use lx, fb, ob, nb ou il)."
+			_ui_err "Guest desconhecido: $1 (use lx, fb, ob, nb ou ix)."
 			exit 1
 			;;
 	esac

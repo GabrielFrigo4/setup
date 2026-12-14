@@ -32,7 +32,7 @@ case "${_action}" in
 		_disk_img="${_vmm_dir}/${_vm_name}/disk.qcow2"
 		if [ "${_guest_id}" = "nb" ]; then
 			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}" 2> "/dev/null" || ${ELEVATE} dd if="${_img_path}" of="${_disk_img}" bs=1m
-		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 			command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg_add -I qemu
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} qemu-img resize "${_disk_img}" "${_disk}" > "/dev/null"

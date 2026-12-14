@@ -8,7 +8,7 @@
 
 | Arquivo                                                | Descrição                                                                                 | Plataforma        |
 | :----------------------------------------------------- | :---------------------------------------------------------------------------------------- | :---------------- |
-| [`vm-create.sh`](vm-create.sh)                         | Ponto de entrada único (`lx`, `fb`, `ob`, `nb`, `il`) com `--version`, `--fs` e guarda BM | Universal (6 SOs) |
+| [`vm-create.sh`](vm-create.sh)                         | Ponto de entrada único (`lx`, `fb`, `ob`, `nb`, `ix`) com `--version`, `--fs` e guarda BM | Universal (6 SOs) |
 | [`images.sh`](images.sh)                               | Downloader e verificador fail-closed (Debian, Rocky, FreeBSD, OpenBSD, NetBSD, OmniOS)    | Universal         |
 | [`common.sh`](common.sh)                               | Guarda bare-metal, descoberta de chave SSH e helpers de ciclo de vida                     | Universal         |
 | [`cidata.sh`](cidata.sh)                               | Gerador de `cidata.iso` (NoCloud) e injeção UFS offline para NetBSD (zero PTY)            | Universal         |
@@ -36,7 +36,7 @@ sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/images.sh" --dry-run 
 
 Todos os 5 guests baixam dinamicamente a última release oficial direto dos mirrors upstream (sempre atualizados no dia do lançamento: Debian stable, Rocky Linux, FreeBSD RELEASE, OpenBSD, NetBSD e OmniOS stable), operando em modo estritamente fail-closed sem fallbacks de versão hardcodados, sem drivers PTY/seriais e com verificação criptográfica `SHA256`/`SHA512`:
 
-- **`lx` (Debian / Rocky Linux), `fb` (FreeBSD) e `il` (OmniOS):** provisionamento zero-touch via `cidata.iso` (`NoCloud` em `ahci-cd`).
+- **`lx` (Debian / Rocky Linux), `fb` (FreeBSD) e `ix` (OmniOS):** provisionamento zero-touch via `cidata.iso` (`NoCloud` em `ahci-cd`).
 - **`ob` (OpenBSD):** download oficial de `bsd.rd` + `BOOTX64.EFI`/`BOOTAA64.EFI` em `cdn.openbsd.org` (~5 MB verificados por `SHA256`), servidos via PXE/TFTP (`auto_install` + `etc/boot.conf` com `com0 115200`) e HTTP efêmero (`install.conf` declarativo oficial do `autoinstall(8)`), sem nenhum PTY ou disputa de `boot>`. Após o reboot automático no disco `sd0`, `/etc/doas.conf` e `sshd_config` são aplicados via SSH.
 - **`nb` (NetBSD):** injeção offline direta na partição UFS da imagem oficial `live.img` via `mdconfig` no FreeBSD Bhyve (`/boot.cfg` com `com0`, `/etc/rc.conf`, `sshd=YES`, IP estático, `authorized_keys` e hook one-shot de 1º boot), sem PTY.
 

@@ -107,6 +107,73 @@ _resolve_android_x86_iso() {
 	printf '%s\n' "${_ipath}"
 }
 
+_ad_x86_create() {
+	_iso="$1"; _ip="$2"; _ram_mb="4096"
+	case "${_ram}" in *[Gg]) _ram_mb=$((${_ram%[Gg]} * 1024)) ;; *[Mm]) _ram_mb="${_ram%[Mm]}" ;; esac
+	case "${DETECTED_OS}" in
+		freebsd)
+			_vroot="/$(sysrc -qn vm_dir 2> "/dev/null" | sed 's|^zfs:||; s|^/||')"
+			[ -d "${_vroot}" ] || _vroot="/zroot/vm"
+			_vdir="${_vroot}/${_vm_name}"
+			${ELEVATE} mkdir -p "${_vdir}"
+			${ELEVATE} truncate -s "${_disk}" "${_vdir}/disk0.img"
+			{
+				printf 'loader="uefi"\ncpu=%s\nmemory=%s\nbhyve_options="-w"\n' "${_cpus}" "${_ram}"
+				printf 'network0_type="virtio-net"\nnetwork0_switch="public"\n'
+				printf 'disk0_type="virtio-blk"\ndisk0_name="disk0.img"\n'
+				printf 'disk1_type="ahci-cd"\ndisk1_name="%s"\ndisk1_dev="custom"\n' "${_iso}"
+				[ "${_vm_gui}" -eq 1 ] && printf 'graphics="yes"\nxhci_mouse="yes"\n'
+				printf 'utctime="yes"\n'
+			} | ${ELEVATE} tee "${_vdir}/${_vm_name}.conf" > "/dev/null"
+			${ELEVATE} vm start "${_vm_name}"
+			;;
+		linux)
+			_pool="/var/lib/libvirt/images"
+			${ELEVATE} qemu-img create -f qcow2 "${_pool}/${_vm_name}.qcow2" "${_disk}" > "/dev/null"
+			_kgfx="--graphics none --console pty,target_type=serial"
+			[ "${_vm_gui}" -eq 1 ] && _kgfx="--graphics spice,listen=127.0.0.1 --video virtio"
+			# shellcheck disable=SC2086
+			${ELEVATE} virt-install --connect "${LIBVIRT_DEFAULT_URI:-qemu:///system}" --name "${_vm_name}" \
+				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi --cdrom "${_iso}" \
+				--disk "path=${_pool}/${_vm_name}.qcow2,format=qcow2,bus=virtio" \
+				--network network=default,model=virtio --os-variant generic ${_kgfx} --noautoconsole
+			;;
+		macos|netbsd)
+			_qdir="${XDG_DATA_HOME:-${HOME}/.local/share}/vms/${_vm_name}"
+			mkdir -p "${_qdir}"
+			qemu-img create -f qcow2 "${_qdir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			printf 'VM_GUEST="ad"\nVM_RAM="%s"\nVM_CPUS="%s"\nVM_GUI="%s"\n' "${_ram}" "${_cpus}" "${_vm_gui}" >| "${_qdir}/vm.env"
+			_qbin="qemu-system-x86_64"; _acc="nvmm"; [ "${DETECTED_OS}" = "macos" ] && _acc="hvf"
+			_disp="-display none"; [ "${_vm_gui}" -eq 1 ] && _disp="-display default -device virtio-vga"
+			# shellcheck disable=SC2086
+			"${_qbin}" -machine "q35,accel=${_acc}" -cpu host -smp "${_cpus}" -m "${_ram}" \
+				-drive "file=${_qdir}/disk0.qcow2,format=qcow2,if=virtio" -cdrom "${_iso}" \
+				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555" -device "virtio-net-pci,netdev=net0" \
+				${_disp} -pidfile "${_qdir}/qemu.pid" -daemonize
+			;;
+		illumos)
+			_pool="$(zpool list -H -o name 2> "/dev/null" | head -n 1 || echo "rpool")"
+			${ELEVATE} zfs create -p "${_pool}/zones/${_vm_name}" 2> "/dev/null" || true
+			${ELEVATE} zfs create -V "${_disk}" "${_pool}/zones/${_vm_name}/root" 2> "/dev/null" || true
+			_vjson=""; [ "${_vm_gui}" -eq 1 ] && _vjson=', "vnc": "on"'
+			printf '{"brand":"bhyve","zonename":"%s","zonepath":"/zones/%s","autoboot":"false","ram":"%s","vcpus":"%s","bootdisk":{"path":"%s/zones/%s/root"},"cdrom":"%s"%s}\n' \
+				"${_vm_name}" "${_vm_name}" "${_ram}" "${_cpus}" "${_pool}" "${_vm_name}" "${_iso}" "${_vjson}" | ${ELEVATE} zadm create -b bhyve "${_vm_name}"
+			${ELEVATE} zadm start "${_vm_name}"
+			;;
+		openbsd)
+			_vimg="${VMM_DIR:-/var/vmm}/${_vm_name}/disk.qcow2"
+			${ELEVATE} mkdir -p "${VMM_DIR:-/var/vmm}/${_vm_name}"
+			${ELEVATE} vmctl create -s "${_disk}" "${_vimg}"
+			printf 'vm "%s" {\n\tmemory %s\n\tdisk "%s"\n\tcdrom "%s"\n\tlocal interface\n}\n' "${_vm_name}" "${_ram}" "${_vimg}" "${_iso}" | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
+			${ELEVATE} vmctl reload && ${ELEVATE} vmctl start "${_vm_name}"
+			;;
+		windows)
+			_ps="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps="pwsh"
+			"${_ps}" -NoProfile -ExecutionPolicy Bypass -File "${_setup_root}/common/vm/backend-hyperv.ps1" create "${_vm_name}" -GuestId ad -ImagePath "${_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"
+			;;
+	esac
+}
+
 case "${_action}" in
 	create)
 		if [ "${_dry_run}" -eq 1 ]; then
@@ -143,14 +210,7 @@ case "${_action}" in
 			x86)
 				_iso="$(_resolve_android_x86_iso)"
 				_ip="$(_vm_alloc_ip "lx" "${_vm_name}")"
-				case "${DETECTED_OS}" in
-					freebsd) sh "${_setup_root}/common/vm/backend-bhyve.sh" create "${_vm_name}" "lx" "${_iso}" "root" "${_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
-					linux)   sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" "lx" "${_iso}" "root" "${_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
-					illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" "lx" "${_iso}" "root" "${_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
-					macos|netbsd) sh "${_setup_root}/common/vm/backend-qemu.sh" create "${_vm_name}" "lx" "${_iso}" "root" "127.0.0.1" "${_ram}" "${_cpus}" "${_disk}" ;;
-					openbsd) sh "${_setup_root}/common/vm/backend-vmm.sh" create "${_vm_name}" "lx" "${_iso}" "root" "${_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
-					windows) _ui_err "Para Android-x86 no Windows use --engine emulator ou Hyper-V ISO manual."; exit 1 ;;
-				esac
+				_ad_x86_create "${_iso}" "${_ip}"
 				_save_ad_state "${_ip}"
 				_ui_ok "Android-x86 (${_vm_name}) provisionado (${_mode_lbl}, IP=${_ip})!"
 				;;

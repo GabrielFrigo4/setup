@@ -49,7 +49,7 @@ case "${_action}" in
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no KVM..."
 		${ELEVATE} mkdir -p "${_pool_dir}"
 
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 			${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
 			_ci_iso="${_pool_dir}/${_vm_name}-cidata.iso"
@@ -59,7 +59,7 @@ case "${_action}" in
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
 			_k_bus="virtio"
-			[ "${_guest_id}" = "il" ] && _k_bus="sata"
+			[ "${_guest_id}" = "ix" ] && _k_bus="sata"
 			_k_gfx="--graphics none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
@@ -73,7 +73,7 @@ case "${_action}" in
 				--import --noautoconsole
 			_w=0
 			_k_max=45
-			[ "${_guest_id}" = "il" ] && _k_max=150
+			[ "${_guest_id}" = "ix" ] && _k_max=150
 			while [ "${_w}" -lt "${_k_max}" ]; do
 				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
 				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_k_ip}" true > "/dev/null" 2>&1; then

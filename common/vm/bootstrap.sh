@@ -10,7 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 . "${_setup_root}/common/vm/bootstrap-desktop.sh"
 
-[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il|wn|mo> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22
@@ -67,7 +67,7 @@ while [ "${_w}" -lt 45 ]; do
 	sleep 2; _w=$((_w + 1))
 done
 if [ "${_ssh_ok}" -eq 0 ]; then
-	[ "${_guest_id}" = "mo" ] && { _ui_warn "SSH ainda indisponível na VM macOS (${_vm_ip}). Conclua o Assistente via 'mo console', ative Login Remoto e rode 'mo bootstrap'."; exit 0; }
+	[ "${_guest_id}" = "mx" ] && { _ui_warn "SSH ainda indisponível na VM macOS (${_vm_ip}). Conclua o Assistente via 'mx console', ative Login Remoto e rode 'mx bootstrap'."; exit 0; }
 	_ui_err "SSH não respondeu em ${_vm_user}@${_vm_ip}:${_ssh_port}."; exit 1
 fi
 
@@ -158,8 +158,8 @@ if [ -n "${_pkgs}" ]; then
 				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
 			fi
 			;;
-		il) ${_elev} pkg install ${_pkgs} || true ;;
-		mo) command -v brew > "/dev/null" 2>&1 && brew install ${_pkgs} || true ;;
+		ix) ${_elev} pkg install ${_pkgs} || true ;;
+		mx) command -v brew > "/dev/null" 2>&1 && brew install ${_pkgs} || true ;;
 	esac
 fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
@@ -178,7 +178,7 @@ if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && 
 				grep -q "${_hhome}" /etc/fstab 2> "/dev/null" || echo "${_nip}:${_hhome} ${_hhome} nfs ${_smode},soft,intr,-3,bg 0 0" | ${_elev} tee -a /etc/fstab > "/dev/null"
 				${_elev} mount_nfs -3 -o ${_smode},soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount_nfs ${_nip}:${_hhome}" >&2
 				;;
-			il)
+			ix)
 				${_elev} mount -F nfs -o vers=3,${_smode},soft,intr "${_nip}:${_hhome}" "${_hhome}" > "/dev/null" 2>&1 || echo "WARN: falha mount nfs ${_nip}:${_hhome}" >&2
 				;;
 		esac

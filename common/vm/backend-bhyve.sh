@@ -82,7 +82,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		_ip_oct="${_vm_ip##*.}"
 		_vm_mac="$(printf '58:9c:fc:0a:08:%02x' "${_ip_oct:-10}")"
 
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 			case "${_img_path}" in
 				*.raw|*.img)
 					${ELEVATE} cp "${_img_path}" "${_disk_img}"
@@ -101,7 +101,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
 			_d0_type="virtio-blk"
-			[ "${_guest_id}" = "il" ] && _d0_type="ahci-hd"
+			[ "${_guest_id}" = "ix" ] && _d0_type="ahci-hd"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 				loader="uefi"
 				cpu=${_cpus}
@@ -119,14 +119,14 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			${ELEVATE} vm start "${_vm_name}"
 			_wait_max=60
-			[ "${_guest_id}" = "il" ] && _wait_max=150
+			[ "${_guest_id}" = "ix" ] && _wait_max=150
 			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}" || true
-			if [ "${_guest_id}" = "il" ]; then
+			if [ "${_guest_id}" = "ix" ]; then
 				sleep 4
 				_vm_clean_known_hosts "${_vm_ip}"
 				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 30 || true
 			fi
-			if [ "${_guest_id}" != "il" ]; then
+			if [ "${_guest_id}" != "ix" ]; then
 				${ELEVATE} sed -i '' '/disk1_/d' "${_vm_dir}/${_vm_name}.conf" 2> "/dev/null" || true
 				${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
 			fi
@@ -234,8 +234,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			case "${_vm_name}" in
 				debian) _clean_ip="$(_vm_default_ip lx)" ;; FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;; NetBSD) _clean_ip="$(_vm_default_ip nb)" ;;
-				OmniOS) _clean_ip="$(_vm_default_ip il)" ;; Windows) _clean_ip="$(_vm_default_ip wn)" ;;
-				macOS) _clean_ip="$(_vm_default_ip mo)" ;;
+				OmniOS) _clean_ip="$(_vm_default_ip ix)" ;; Windows) _clean_ip="$(_vm_default_ip wn)" ;;
+				macOS) _clean_ip="$(_vm_default_ip mx)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"

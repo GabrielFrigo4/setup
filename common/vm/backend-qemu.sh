@@ -38,7 +38,7 @@ _qemu_accel() {
 
 _default_port() {
 	case "${1:-lx}" in
-		lx) echo "2222" ;; fb) echo "2223" ;; ob) echo "2224" ;; nb) echo "2225" ;; il) echo "2226" ;; *) echo "2229" ;;
+		lx) echo "2222" ;; fb) echo "2223" ;; ob) echo "2224" ;; nb) echo "2225" ;; ix) echo "2226" ;; *) echo "2229" ;;
 	esac
 }
 
@@ -123,7 +123,7 @@ case "${_action}" in
 			VM_GUI="${VM_GUI:-0}"
 		EOF
 		_vm_clean_known_hosts "127.0.0.1" "${_port}"
-		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 			cp "${_img_path}" "${_vm_dir}/disk0.qcow2"
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/cidata.iso"

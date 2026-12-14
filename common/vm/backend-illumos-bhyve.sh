@@ -27,7 +27,7 @@ _zone_zpool() {
 
 case "${_action}" in
 	create)
-		_guest_id="${1:-il}"
+		_guest_id="${1:-ix}"
 		_img_path="${2:-}"
 		_vm_user="${3:-$(_vm_default_user "${_guest_id}")}"
 		_vm_ip="${4:-$(_vm_default_ip "${_guest_id}")}"
@@ -57,7 +57,7 @@ case "${_action}" in
 		_win_bootrom=""
 		${_elev} mkdir -p "/zones/${_vm_name}" 2> "/dev/null" || true
 		case "${_guest_id}" in
-			lx|fb|il)
+			lx|fb|ix)
 				_tmp_ci="$(mktemp -d)"
 				if _vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_ci}/cidata.iso"; then
 					${_elev} mv -f "${_tmp_ci}/cidata.iso" "${_ci_iso}"
@@ -186,7 +186,7 @@ case "${_action}" in
 			FreeBSD|fb*) _gid="fb" ;;
 			OpenBSD|ob*) _gid="ob" ;;
 			NetBSD|nb*)  _gid="nb" ;;
-			OmniOS|il*)  _gid="il" ;;
+			OmniOS|ix*)  _gid="ix" ;;
 			Windows|wn*) _gid="wn" ;;
 		esac
 		printf '%s\n' "$(_vm_default_ip "${_gid}")"
@@ -209,7 +209,7 @@ case "${_action}" in
 			FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 			OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 			NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
-			OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
+			OmniOS)  _clean_ip="$(_vm_default_ip ix)" ;;
 			Windows) _clean_ip="$(_vm_default_ip wn)" ;;
 		esac
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}" 22

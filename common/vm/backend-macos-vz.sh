@@ -54,7 +54,7 @@ _vz_ip() {
 
 case "${_action}" in
 	create)
-		_vm_user="${1:-$(_vm_default_user mo)}"
+		_vm_user="${1:-$(_vm_default_user mx)}"
 		_ram="${2:-4G}"
 		_cpus="${3:-4}"
 		_disk="${4:-40G}"

@@ -12,7 +12,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/windows-unattend.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo|ad> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--gui|-g|--cli] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|ix|wn|mx|ad> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--gui|-g|--cli] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -22,11 +22,11 @@ case "${_guest_id}" in
 	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
 	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
 	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-	il) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
+	ix) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
 	wn) _vm_name="${WINDOWS_VM_NAME:-Windows}" ;;
-	mo) _vm_name="${MACOS_VM_NAME:-macOS}" ;;
+	mx) _vm_name="${MACOS_VM_NAME:-macOS}" ;;
 	ad) _vm_name="${ANDROID_VM_NAME:-Android}" ;;
-	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, il, wn, mo ou ad."; exit 1 ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, ix, wn, mx ou ad."; exit 1 ;;
 esac
 
 _vm_user="$(_vm_default_user "${_guest_id}")"; _vm_ip=""; _vm_ip_explicit=0
@@ -66,7 +66,7 @@ while [ "$#" -gt 0 ]; do
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo|ad> [opções]
+				Uso: vm-create.sh <lx|fb|ob|nb|ix|wn|mx|ad> [opções]
 				  --name NOME          Nome da VM
 				  --ram 2G             Memória RAM alocada
 				  --cpus 2             Número de vCPUs
@@ -133,16 +133,16 @@ _img_args="--format ${_img_fmt} --fs ${_req_fs}"
 [ -n "${_req_distro}" ] && _img_args="${_img_args} --distro ${_req_distro}"
 [ "${_no_verify}" -eq 1 ] && _img_args="${_img_args} --no-verify"
 
-if [ "${_guest_id}" = "mo" ]; then
+if [ "${_guest_id}" = "mx" ]; then
 	if [ "${DETECTED_OS}" != "macos" ]; then
-		_ui_err "Guest 'mo' (macOS VM) é exclusivo de hosts macOS (Virtualization.framework / IPSW automático; SO atual: '${DETECTED_OS}')."
+		_ui_err "Guest 'mx' (macOS VM) é exclusivo de hosts macOS (Virtualization.framework / IPSW automático; SO atual: '${DETECTED_OS}')."
 		exit 1
 	fi
 	[ "${_ram_explicit}" -eq 0 ] && [ -z "${VM_RAM:-}" ] && _ram="4G"
 	[ "${_cpus}" -lt 4 ] 2> "/dev/null" && _cpus="4"
 	[ "${_disk_explicit}" -eq 0 ] && [ -z "${VM_DISK:-}" ] && _disk="40G"
 	if [ "${_dry_run}" -eq 1 ]; then
-		_ui_ok "Dry-run vm-create (mo -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, ipsw=auto, perfil=$(_prov_summary))."
+		_ui_ok "Dry-run vm-create (mx -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, ipsw=auto, perfil=$(_prov_summary))."
 		exit 0
 	fi
 fi
@@ -168,7 +168,7 @@ fi
 _prov_prompt_interactive "${_vm_name} (${_guest_id})"
 [ -n "${_prov_share_dir:-}" ] && export VM_SHARE_DIR="${_prov_share_dir}"
 
-if [ "${_guest_id}" = "mo" ]; then
+if [ "${_guest_id}" = "mx" ]; then
 	_img_path="ipsw:auto"
 elif [ "${_guest_id}" = "wn" ]; then
 	_img_path="$(_vm_resolve_windows_iso "${_iso_path}" 0)"
@@ -202,7 +202,7 @@ case "${DETECTED_OS}" in
 		_vm_ip="$(virsh -c "${LIBVIRT_DEFAULT_URI:-qemu:///system}" domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
 		;;
 	macos|netbsd)
-		if [ "${_guest_id}" = "mo" ] && [ "${DETECTED_OS}" = "macos" ]; then
+		if [ "${_guest_id}" = "mx" ] && [ "${DETECTED_OS}" = "macos" ]; then
 			sh "${_setup_root}/common/vm/backend-macos-vz.sh" create "${_vm_name}" "${_vm_user}" "${_ram}" "${_cpus}" "${_disk}"
 			_vm_ip="$(sh "${_setup_root}/common/vm/backend-macos-vz.sh" ip "${_vm_name}" 2> "/dev/null" || true)"
 		else
@@ -219,7 +219,7 @@ case "${DETECTED_OS}" in
 		if [ "${_guest_id}" = "wn" ]; then
 			_ci_iso="${_tmp_dir}/autounattend.iso"
 			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}"
-		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then
+		elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 			_ci_iso="${_tmp_dir}/cidata.iso"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_ci_iso}"
 		fi
