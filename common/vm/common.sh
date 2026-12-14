@@ -42,6 +42,8 @@ _vm_default_user() {
 		ob) echo "${OPENBSD_HOST_USER:-${OPENBSD_USER:-openbsd}}" ;;
 		nb) echo "${NETBSD_HOST_USER:-${NETBSD_USER:-netbsd}}" ;;
 		il) echo "${ILLUMOS_HOST_USER:-${OMNIOS_USER:-omnios}}" ;;
+		wn) echo "${WINDOWS_HOST_USER:-${WINDOWS_USER:-windows}}" ;;
+		mo) echo "${MACOS_HOST_USER:-${MACOS_USER:-macos}}" ;;
 		*)  echo "${USER:-admin}" ;;
 	esac
 }
@@ -53,6 +55,8 @@ _vm_default_ip() {
 		ob) echo "${OPENBSD_HOST_IP:-${OPENBSD_IP:-192.168.8.4}}" ;;
 		nb) echo "${NETBSD_HOST_IP:-${NETBSD_IP:-192.168.8.5}}" ;;
 		il) echo "${ILLUMOS_HOST_IP:-${OMNIOS_IP:-192.168.8.6}}" ;;
+		wn) echo "${WINDOWS_HOST_IP:-${WINDOWS_IP:-192.168.8.7}}" ;;
+		mo) echo "${MACOS_HOST_IP:-${MACOS_IP:-192.168.8.8}}" ;;
 		*)  echo "" ;;
 	esac
 }

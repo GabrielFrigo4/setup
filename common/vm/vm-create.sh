@@ -11,18 +11,20 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
-_vm_name=""; _vm_name_explicit=0; _vm_user_explicit=0; _req_distro=""
+_vm_name=""; _vm_name_explicit=0; _vm_user_explicit=0; _req_distro=""; _iso_path=""
 case "${_guest_id}" in
 	lx) _vm_name="${LINUX_VM_NAME:-debian}" ;;
 	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
 	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
 	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
 	il) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
-	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb ou il."; exit 1 ;;
+	wn) _vm_name="${WINDOWS_VM_NAME:-Windows}" ;;
+	mo) _vm_name="${MACOS_VM_NAME:-macOS}" ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, il, wn ou mo."; exit 1 ;;
 esac
 
 _vm_user="$(_vm_default_user "${_guest_id}")"
@@ -41,20 +43,31 @@ _prov_reset
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--name)       [ "$#" -ge 2 ] || exit 1; _vm_name="$2"; _vm_name_explicit=1; shift 2 ;;
+		--name=*)     _vm_name="${1#*=}"; _vm_name_explicit=1; shift ;;
 		--ram)        [ "$#" -ge 2 ] || exit 1; _ram="$2"; shift 2 ;;
+		--ram=*)      _ram="${1#*=}"; shift ;;
 		--cpus)       [ "$#" -ge 2 ] || exit 1; _cpus="$2"; shift 2 ;;
+		--cpus=*)     _cpus="${1#*=}"; shift ;;
 		--disk)       [ "$#" -ge 2 ] || exit 1; _disk="$2"; shift 2 ;;
+		--disk=*)     _disk="${1#*=}"; shift ;;
 		--user)       [ "$#" -ge 2 ] || exit 1; _vm_user="$2"; _vm_user_explicit=1; shift 2 ;;
+		--user=*)     _vm_user="${1#*=}"; _vm_user_explicit=1; shift ;;
 		--ip)         [ "$#" -ge 2 ] || exit 1; _vm_ip="$2"; _vm_ip_explicit=1; shift 2 ;;
+		--ip=*)       _vm_ip="${1#*=}"; _vm_ip_explicit=1; shift ;;
 		--version)    [ "$#" -ge 2 ] || exit 1; _req_ver="$2"; shift 2 ;;
+		--version=*)  _req_ver="${1#*=}"; shift ;;
 		--fs)         [ "$#" -ge 2 ] || exit 1; _req_fs="$2"; shift 2 ;;
+		--fs=*)       _req_fs="${1#*=}"; shift ;;
 		--distro)     [ "$#" -ge 2 ] || exit 1; _req_distro="$2"; shift 2 ;;
+		--distro=*)   _req_distro="${1#*=}"; shift ;;
+		--iso)        [ "$#" -ge 2 ] || exit 1; _iso_path="$2"; shift 2 ;;
+		--iso=*)      _iso_path="${1#*=}"; shift ;;
 		--no-verify)  _no_verify=1; shift ;;
 		--keep-image) _keep_image=1; shift ;;
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: vm-create.sh <lx|fb|ob|nb|il> [opções]
+				Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo> [opções]
 				  --name NOME          Nome da VM
 				  --ram 2G             Memória RAM alocada
 				  --cpus 2             Número de vCPUs
@@ -63,6 +76,7 @@ while [ "$#" -gt 0 ]; do
 				  --version VER        Versão específica da imagem (padrão: mais recente)
 				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
 				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
+				  --iso CAMINHO        ISO local obrigatória para guests wn e mo
 				  --no-verify          Ignora verificação de checksum (não recomendado)
 				  --virgin             1) Sistema puro sem Shell, Profile, Setup ou share
 				  --shell              2) Apenas Universal Shell (sem Profile/Setup)
@@ -110,6 +124,17 @@ _img_args="--format ${_img_fmt} --fs ${_req_fs}"
 [ -n "${_req_ver}" ] && _img_args="${_img_args} --version ${_req_ver}"
 [ -n "${_req_distro}" ] && _img_args="${_img_args} --distro ${_req_distro}"
 [ "${_no_verify}" -eq 1 ] && _img_args="${_img_args} --no-verify"
+
+if [ "${_guest_id}" = "wn" ] || [ "${_guest_id}" = "mo" ]; then
+	if [ "${_dry_run}" -eq 1 ]; then
+		_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, iso=${_iso_path:-<informar via --iso>}, perfil=$(_prov_summary))."
+		exit 0
+	fi
+	if [ -z "${_iso_path}" ] || [ ! -r "${_iso_path}" ]; then
+		_ui_err "Guest '${_guest_id}' requer mídia oficial local via --iso <caminho.iso>."
+		exit 1
+	fi
+fi
 
 if [ "${_dry_run}" -eq 1 ]; then
 	# shellcheck disable=SC2086

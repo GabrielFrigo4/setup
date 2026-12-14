@@ -125,11 +125,11 @@ _resolve_vm_image() {
 			_extra_url="${_m}/${_ver}/${_ob_arch}/${_efi}"
 			;;
 		nb)
-			_m="https://ftp.netbsd.org/pub/NetBSD/images"
+			_m="https://cdn.netbsd.org/pub/NetBSD/images"
 			_ver="${_req_ver}"
 			if [ -z "${_ver}" ]; then
 				_ver="$(curl -sL --connect-timeout 10 "${_m}/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
-				[ -n "${_ver}" ] || _ver="$(curl -sL --connect-timeout 10 "https://cdn.netbsd.org/pub/NetBSD/images/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
+				[ -n "${_ver}" ] || _ver="$(curl -sL --connect-timeout 10 "https://ftp.netbsd.org/pub/NetBSD/images/" 2> "/dev/null" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -n 1 || true)"
 				[ -n "${_ver}" ] || { _ui_err "Falha ao resolver dinamicamente a versão oficial do NetBSD (use --version)." >&2; exit 1; }
 			fi
 			_nb_arch="${_arch}"
@@ -137,8 +137,8 @@ _resolve_vm_image() {
 			_img_name="NetBSD-${_ver}-${_nb_arch}-live.img.gz"
 			_img_url="${_m}/${_ver}/${_img_name}"
 			_chk_url="${_m}/${_ver}/SHA512"
-			_alt_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/${_img_name}"
-			_alt_chk_url="https://cdn.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
+			_alt_url="https://ftp.netbsd.org/pub/NetBSD/images/${_ver}/${_img_name}"
+			_alt_chk_url="https://ftp.netbsd.org/pub/NetBSD/images/${_ver}/SHA512"
 			_alg="sha512"
 			;;
 		il)

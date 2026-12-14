@@ -98,6 +98,15 @@ _vm_build_cidata_iso() {
 			      - ${_pubkey}
 			runcmd:
 			  - "(getent group sudo > '/dev/null' 2>&1 && usermod -aG sudo ${_vm_user}) || (getent group wheel > '/dev/null' 2>&1 && usermod -aG wheel ${_vm_user}) || true"
+			  - |
+			    if [ -n '${_vm_ip}' ] && [ -n '${_gw_ip}' ] && command -v nmcli > "/dev/null" 2>&1 && ! ip -4 addr show | grep -q '${_vm_ip}/'; then
+			      if [ -n '${_vm_mac}' ]; then
+			        nmcli con add type ethernet con-name static-net0 ifname "*" ethernet.mac-address "${_vm_mac}" ipv4.method manual ipv4.addresses "${_vm_ip}/24" ipv4.gateway "${_gw_ip}" ipv4.dns "1.1.1.1,9.9.9.9" connection.autoconnect yes connection.autoconnect-priority 100 && nmcli con up static-net0 || true
+			      else
+			        _if=\$(ip -o link show | awk -F': ' '\$2 != "lo" { sub(/@.*/, "", \$2); print \$2; exit }')
+			        [ -n "\${_if}" ] && nmcli con add type ethernet ifname "\${_if}" con-name static-net0 ipv4.method manual ipv4.addresses "${_vm_ip}/24" ipv4.gateway "${_gw_ip}" ipv4.dns "1.1.1.1,9.9.9.9" connection.autoconnect yes connection.autoconnect-priority 100 && nmcli con up static-net0 || true
+			      fi
+			    fi
 			  - "grep -q '^AcceptEnv HOST_OS' /etc/ssh/sshd_config || printf 'AcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config"
 			  - "systemctl restart ssh || systemctl restart sshd || true"
 		EOF

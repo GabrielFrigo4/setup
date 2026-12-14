@@ -145,7 +145,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_ob_pxe_server_start "${_pxe_dir}" "${_gw_ip}" "${_vm_ip}" "vm-public"
 			${ELEVATE} vm start "${_vm_name}"
 			_ui_sub "OpenBSD autoinstall(8) em andamento via PXE/HTTP (zero PTY; aguarde o reboot automático)..."
-			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 210; then
+			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 360; then
 				_ob_pxe_server_stop
 				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_vm_ip} dentro do tempo limite."
 				exit 1
@@ -167,14 +167,16 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk0_name="disk0.img"
 				utctime="yes"
 			EOF
-			if ! _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
-				_ui_err "Falha ao provisionar NetBSD offline via UFS em ${_disk_img}."
-				exit 1
+			if _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
+				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
+				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
+				${ELEVATE} vm start "${_vm_name}"
+				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true
+			else
+				_ui_warn "Partição netbsd-ffs não montável offline neste host; iniciando NetBSD no Bhyve sem provisionamento offline (use 'nb console' para o 1o login)."
+				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
+				${ELEVATE} vm start "${_vm_name}"
 			fi
-			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
-			_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
-			${ELEVATE} vm start "${_vm_name}"
-			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true
 		fi
 		_create_ok=1
 		trap - EXIT INT TERM
@@ -214,6 +216,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 				NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
 				OmniOS)  _clean_ip="$(_vm_default_ip il)" ;;
+				Windows) _clean_ip="$(_vm_default_ip wn)" ;;
+				macOS)   _clean_ip="$(_vm_default_ip mo)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"
