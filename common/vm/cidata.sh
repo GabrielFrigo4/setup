@@ -75,8 +75,7 @@ _vm_build_cidata_iso() {
 			    ssh_authorized_keys:
 			      - ${_pubkey}
 			runcmd:
-			  - "ipadm delete-if vioif0 2> '/dev/null' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a ${_vm_ip}/24 vioif0/v4"
-			  - "route -p add default ${_gw_ip} 2> '/dev/null' || route add default ${_gw_ip} || true"
+			  - "if [ -n '${_vm_ip}' ] && [ -n '${_gw_ip}' ]; then ipadm delete-if vioif0 2> '/dev/null' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a ${_vm_ip}/24 vioif0/v4; route -p add default ${_gw_ip} 2> '/dev/null' || route add default ${_gw_ip} || true; fi"
 			  - "printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf"
 			  - "cp /etc/nsswitch.dns /etc/nsswitch.conf 2> '/dev/null' || true"
 			  - "usermod -P 'Primary Administrator' ${_vm_user} 2> '/dev/null' || true"

@@ -11,6 +11,16 @@ import tty
 
 
 def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
+    if vm_ip and gw_ip and vm_ip != "dhcp":
+        net_cfg = (
+            f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\\n'
+            f'defaultroute="{gw_ip}"\\n'
+            'dhcpcd=NO'
+        )
+        net_cmd = "/etc/rc.d/network restart >/dev/null 2>&1 || true"
+    else:
+        net_cfg = "dhcpcd=YES"
+        net_cmd = "/etc/rc.d/dhcpcd restart >/dev/null 2>&1 || /etc/rc.d/dhcpcd onestart >/dev/null 2>&1 || true"
     return f"""#!/bin/sh
 set -e
 _nic="$(ifconfig -l 2>/dev/null | tr ' ' '\\n' | grep -v '^lo' | head -n 1)"
@@ -22,9 +32,7 @@ fi
 cat << 'RCEOF' >> /etc/rc.conf
 hostname="{vm_name}"
 sshd=YES
-ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"
-defaultroute="{gw_ip}"
-dhcpcd=NO
+{net_cfg}
 resize_gpt=NO
 resize_root=NO
 RCEOF
@@ -39,7 +47,7 @@ mkdir -p "/home/{vm_user}/.ssh" && chmod 0700 "/home/{vm_user}/.ssh"
 cp /root/.ssh/authorized_keys "/home/{vm_user}/.ssh/authorized_keys"
 chown -R "{vm_user}:wheel" "/home/{vm_user}/.ssh" 2>/dev/null || chown -R "{vm_user}:users" "/home/{vm_user}/.ssh"
 chmod 0600 "/home/{vm_user}/.ssh/authorized_keys"
-/etc/rc.d/network restart >/dev/null 2>&1 || true
+{net_cmd}
 /etc/rc.d/sshd restart >/dev/null 2>&1 || /etc/rc.d/sshd onestart >/dev/null 2>&1 || true
 rm -f /tmp/prov.sh
 printf '__NB_PROVISION_%s__\\n' 'OK'

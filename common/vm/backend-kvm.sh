@@ -42,27 +42,7 @@ case "${_action}" in
 			if [ "${_guest_id}" = "lx" ] && { command -v virtiofsd > "/dev/null" 2>&1 || [ -x /usr/libexec/virtiofsd ] || [ -x /usr/lib/qemu/virtiofsd ]; }; then
 				_mem_arg="--memorybacking source.type=memfd,access.mode=shared"
 				_fs_arg="--filesystem type=mount,driver.type=virtiofs,source=${_share_src},target=hosthome"
-			elif [ "${_guest_id}" = "wn" ]; then
-			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
-			_virtio_iso="${VM_VIRTIO_ISO:-}"
-			_unattend_iso="${_pool_dir}/${_vm_name}-autounattend.iso"
-			_tmp_dir="$(mktemp -d)"
-			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_tmp_dir}/autounattend.iso"
-			${ELEVATE} mv -f "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
-			rm -rf "${_tmp_dir}"
-			_cd_virtio=""
-			[ -n "${_virtio_iso}" ] && _cd_virtio="--disk path=${_virtio_iso},device=cdrom,readonly=on"
-			# shellcheck disable=SC2086
-			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
-				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
-				--disk "path=${_img_path},device=cdrom,readonly=on" \
-				${_cd_virtio} \
-				--disk "path=${_unattend_iso},device=cdrom,readonly=on" \
-				--network network=default,model=virtio \
-				--os-variant win11 --graphics vnc --noautoconsole
-			_ui_sub "Windows unattended em instalação no KVM (conecte via SSH após conclusão)..."
-		else
+			elif [ "${_guest_id}" != "wn" ]; then
 				_fs_arg="--filesystem type=mount,accessmode=mapped,source=${_share_src},target=hosthome"
 			fi
 		fi
@@ -78,17 +58,21 @@ case "${_action}" in
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
+			_k_bus="virtio"
+			[ "${_guest_id}" = "il" ] && _k_bus="sata"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot uefi \
-				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
+				--disk "path=${_disk_qcow},format=qcow2,bus=${_k_bus}" \
 				--disk "path=${_ci_iso},device=cdrom" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
 				--os-variant generic --graphics none --console pty,target_type=serial \
 				--import --noautoconsole
 			_w=0
-			while [ "${_w}" -lt 45 ]; do
+			_k_max=45
+			[ "${_guest_id}" = "il" ] && _k_max=150
+			while [ "${_w}" -lt "${_k_max}" ]; do
 				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
 				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_k_ip}" true > "/dev/null" 2>&1; then
 					break
@@ -115,6 +99,10 @@ case "${_action}" in
 				--import --noautoconsole
 			_w=0
 			while [ "${_w}" -lt 210 ]; do
+				if [ -f "${_pxe_dir}/http.log" ] && grep -q '"GET /install\.conf' "${_pxe_dir}/http.log" 2> "/dev/null"; then
+					sleep 2
+					_ob_pxe_server_stop
+				fi
 				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
 				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_k_ip}" true > "/dev/null" 2>&1; then
 					_ob_pxe_server_stop
@@ -156,7 +144,13 @@ case "${_action}" in
 				${_fs_arg} \
 				--os-variant generic --graphics none --console pty,target_type=serial \
 				--import --noautoconsole
-			_ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}' se o SSH ainda nao estiver ativo."
+			_nb_tty="$(_virsh ttyconsole "${_vm_name}" 2> "/dev/null" | head -n 1 || true)"
+			if [ -n "${_nb_tty}" ] && [ -e "${_nb_tty}" ]; then
+				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" \
+					"${_nb_tty}" "${_vm_name}" "${_vm_user}" "$(_vm_find_ssh_pubkey)" "" "" 240 || true
+			else
+				_ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}' se o SSH ainda nao estiver ativo."
+			fi
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no KVM!"
 		;;
