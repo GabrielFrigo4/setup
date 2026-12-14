@@ -20,23 +20,34 @@ _bootstrap_windows() {
 		return 0
 	fi
 
-	_ui_step "Provisionando (${_prov_preset}) via PowerShell em ${_vm_user}@${_vm_ip}..."
+	_ui_step "Provisionando (${_prov_preset}) via PowerShell 7 + MSYS2 em ${_vm_user}@${_vm_ip}..."
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "powershell -NoProfile -ExecutionPolicy Bypass -Command -" << EOF
 \$ErrorActionPreference = 'Stop'
 \$pSh = '${_prov_shell}' -eq '1'
 \$pPr = '${_prov_profile}' -eq '1'
 \$pSc = '${_prov_setup_clone}' -eq '1'
 \$pVt = '${_use_vault}' -eq '1'
+\$hasWg = [bool](Get-Command winget -ErrorAction SilentlyContinue)
+if (-not (Get-Command pwsh -ErrorAction SilentlyContinue) -and \$hasWg) {
+	winget install --id Microsoft.PowerShell -e --silent --accept-package-agreements --accept-source-agreements
+}
+\$pwsh7 = 'C:\Program Files\PowerShell\7\pwsh.exe'
+if (Test-Path \$pwsh7) {
+	try {
+		New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value \$pwsh7 -PropertyType String -Force | Out-Null
+		Restart-Service sshd -ErrorAction SilentlyContinue
+	} catch {}
+}
 if (\$pSh -or \$pPr -or \$pSc -or \$pVt) {
 	if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-		if (Get-Command winget -ErrorAction SilentlyContinue) {
-			winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements
-			\$env:Path = "\$env:Path;C:\\Program Files\\Git\\cmd"
-		} else {
-			throw 'git e winget ausentes no guest Windows.'
-		}
+		if (\$hasWg) { winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements }
+		else { throw 'git e winget ausentes no guest Windows.' }
 	}
-	\$base = Join-Path \$env:USERPROFILE '.local\\share'
+	if (-not (Test-Path 'C:\msys64\usr\bin\sh.exe') -and \$hasWg) {
+		winget install --id MSYS2.MSYS2 -e --silent --accept-package-agreements --accept-source-agreements
+	}
+	\$env:Path = "\$env:Path;C:\Program Files\PowerShell\7;C:\Program Files\Git\cmd;C:\msys64\ucrt64\bin;C:\msys64\usr\bin"
+	\$base = Join-Path \$env:USERPROFILE '.local\share'
 	New-Item -ItemType Directory -Path \$base -Force | Out-Null
 	\$repos = @()
 	if (\$pSc) { \$repos += 'setup' }
@@ -53,14 +64,25 @@ if (\$pSh -or \$pPr -or \$pSc -or \$pVt) {
 			try { git clone 'git@github.com:GabrielFrigo4/vault.git' \$vdst } catch {}
 		}
 	}
+	\$msysSh = 'C:\msys64\usr\bin\sh.exe'
 	if (\$pSh) {
-		\$shWin = Join-Path \$base 'shell\\target\\windows\\install.ps1'
-		\$shRoot = Join-Path \$base 'shell\\install.ps1'
-		if (Test-Path \$shWin) { & \$shWin } elseif (Test-Path \$shRoot) { & \$shRoot }
+		if (Test-Path \$msysSh) {
+			\$env:SHELL_CONTEXT = 'server'
+			& \$msysSh "\$base/shell/install.sh"
+		} else {
+			\$psProf = Join-Path \$base 'shell\target\windows\powershell\Microsoft.PowerShell_profile.ps1'
+			if (Test-Path \$psProf) {
+				\$dstProf = Join-Path \$env:USERPROFILE 'Documents\PowerShell\Microsoft.PowerShell_profile.ps1'
+				New-Item -ItemType Directory -Path (Split-Path \$dstProf) -Force | Out-Null
+				Copy-Item -Force \$psProf \$dstProf
+			}
+		}
 	}
-	if (\$pPr) {
-		\$prWin = Join-Path \$base 'profile\\windows\\install.ps1'
-		if (Test-Path \$prWin) { & \$prWin }
+	if (\$pPr -and (Test-Path \$msysSh) -and (Test-Path (Join-Path \$base 'profile\profile.sh'))) {
+		& \$msysSh "\$base/profile/profile.sh" sync
+	}
+	if (\$pSc -and (Test-Path \$pwsh7) -and (Test-Path (Join-Path \$base 'setup\windows\native\setup.ps1'))) {
+		try { & \$pwsh7 -NoProfile -ExecutionPolicy Bypass -File (Join-Path \$base 'setup\windows\native\setup.ps1') } catch {}
 	}
 }
 EOF
@@ -71,11 +93,11 @@ EOF
 			_ui_sub "Transferindo vault.key e destravando Vault no Windows..."
 			_vk_b64="$(base64 < "${_vkey}" | tr -d '\r\n')"
 			${_ssh_base} "${_vm_user}@${_vm_ip}" "powershell -NoProfile -ExecutionPolicy Bypass -Command -" << EOF
-\$vdir = Join-Path \$env:USERPROFILE '.config\\vault'
+\$vdir = Join-Path \$env:USERPROFILE '.config\vault'
 New-Item -ItemType Directory -Path \$vdir -Force | Out-Null
 \$vfile = Join-Path \$vdir 'vault.key'
 [IO.File]::WriteAllBytes(\$vfile, [Convert]::FromBase64String('${_vk_b64}'))
-\$vdst = Join-Path \$env:USERPROFILE '.local\\share\\vault'
+\$vdst = Join-Path \$env:USERPROFILE '.local\share\vault'
 if ((Test-Path (Join-Path \$vdst '.git')) -and (Get-Command git-crypt -ErrorAction SilentlyContinue)) {
 	Push-Location \$vdst; try { git-crypt unlock \$vfile } finally { Pop-Location }
 }

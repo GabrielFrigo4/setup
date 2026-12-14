@@ -197,7 +197,9 @@ _vm_build_windows_unattend_iso() {
 		New-Item -ItemType Directory -Path \$sshDir -Force | Out-Null
 		Set-Content -Path (Join-Path \$sshDir 'administrators_authorized_keys') -Value '${_wu_key}' -Encoding Ascii
 		icacls (Join-Path \$sshDir 'administrators_authorized_keys') /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
-		New-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name DefaultShell -Value 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -PropertyType String -Force | Out-Null
+		\$pwsh7 = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'
+		\$defSh = if (Test-Path \$pwsh7) { \$pwsh7 } else { 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' }
+		New-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name DefaultShell -Value \$defSh -PropertyType String -Force | Out-Null
 		Restart-Service sshd
 	EOF
 

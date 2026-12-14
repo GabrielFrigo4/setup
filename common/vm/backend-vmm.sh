@@ -45,7 +45,9 @@ case "${_action}" in
 		[ -f "${_vmm_dir}/${_vm_name}/cidata.iso" ] && _vmm_cdrom="cdrom \"${_vmm_dir}/${_vm_name}/cidata.iso\""
 		if ! grep -q "vm \"${_vm_name}\"" "/etc/vm.conf" 2> "/dev/null"; then
 			{
-				printf 'vm "%s" {\n\tmemory %s\n\tdisk "%s"\n' "${_vm_name}" "${_ram}" "${_disk_img}"
+				printf 'vm "%s" {\n\tmemory %s\n' "${_vm_name}" "${_ram}"
+				[ "${_cpus:-1}" -gt 1 ] 2> "/dev/null" && printf '\tcpus %s\n' "${_cpus}"
+				printf '\tdisk "%s"\n' "${_disk_img}"
 				[ -n "${_vmm_cdrom}" ] && printf '\t%s\n' "${_vmm_cdrom}"
 				printf '\tlocal interface\n}\n'
 			} | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"

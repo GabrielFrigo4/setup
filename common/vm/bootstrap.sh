@@ -145,7 +145,7 @@ if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _p
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; else ${_elev} apt-get update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs}; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; else ${_elev} apt update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt install -y ${_pkgs}; fi ;;
 		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
@@ -235,7 +235,7 @@ if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/s
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; else ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; else ${_elev} apt autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
 		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
 		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
 	esac
