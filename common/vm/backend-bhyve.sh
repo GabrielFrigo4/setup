@@ -145,7 +145,17 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			_ob_pxe_server_start "${_pxe_dir}" "${_gw_ip}" "${_vm_ip}" "vm-public"
 			${ELEVATE} vm start "${_vm_name}"
 			_ui_sub "OpenBSD autoinstall(8) em andamento via PXE/HTTP (zero PTY; aguarde o reboot automático)..."
-			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 360; then
+			_ob_w=0
+			while [ "${_ob_w}" -lt 60 ]; do
+				if [ -f "${_pxe_dir}/http.log" ] && grep -q '"GET /install\.conf' "${_pxe_dir}/http.log" 2> "/dev/null"; then
+					sleep 2
+					_ob_pxe_server_stop
+					break
+				fi
+				sleep 1
+				_ob_w=$((_ob_w + 1))
+			done
+			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 210; then
 				_ob_pxe_server_stop
 				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_vm_ip} dentro do tempo limite."
 				exit 1

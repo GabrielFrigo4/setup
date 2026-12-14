@@ -73,7 +73,7 @@ _ob_prepare_pxe_dir() {
 		printf 'What timezone are you in = UTC\n'
 		printf 'Which disk is the root disk = sd0\n'
 		printf 'Encrypt the root disk with a = no\n'
-		printf 'Use (W)hole disk = whole\n'
+		printf 'Use (W)hole disk MBR, whole disk (G)PT = gpt\n'
 		printf 'Use (A)uto layout = a\n'
 		printf 'Which disk do you wish to initialize = done\n'
 		printf 'Location of sets = http\n'

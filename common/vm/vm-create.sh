@@ -76,7 +76,7 @@ while [ "$#" -gt 0 ]; do
 				  --version VER        Versão específica da imagem (padrão: mais recente)
 				  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)
 				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
-				  --iso CAMINHO        ISO local obrigatória para guests wn e mo
+				  --iso CAMINHO        ISO local obrigatória para guest wn (Windows)
 				  --no-verify          Ignora verificação de checksum (não recomendado)
 				  --virgin             1) Sistema puro sem Shell, Profile, Setup ou share
 				  --shell              2) Apenas Universal Shell (sem Profile/Setup)
@@ -125,13 +125,24 @@ _img_args="--format ${_img_fmt} --fs ${_req_fs}"
 [ -n "${_req_distro}" ] && _img_args="${_img_args} --distro ${_req_distro}"
 [ "${_no_verify}" -eq 1 ] && _img_args="${_img_args} --no-verify"
 
-if [ "${_guest_id}" = "wn" ] || [ "${_guest_id}" = "mo" ]; then
+if [ "${_guest_id}" = "mo" ]; then
+	if [ "${DETECTED_OS}" != "macos" ]; then
+		_ui_err "Guest 'mo' (macOS VM) é exclusivo de hosts macOS (Virtualization.framework / IPSW automático; SO atual: '${DETECTED_OS}')."
+		exit 1
+	fi
 	if [ "${_dry_run}" -eq 1 ]; then
-		_ui_ok "Dry-run vm-create (${_guest_id} -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, iso=${_iso_path:-<informar via --iso>}, perfil=$(_prov_summary))."
+		_ui_ok "Dry-run vm-create (mo -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, ipsw=auto, perfil=$(_prov_summary))."
+		exit 0
+	fi
+fi
+
+if [ "${_guest_id}" = "wn" ]; then
+	if [ "${_dry_run}" -eq 1 ]; then
+		_ui_ok "Dry-run vm-create (wn -> ${_vm_name}, ${_ram}, ${_cpus} vCPU, ${_disk}, host=${DETECTED_OS}, iso=${_iso_path:-<informar via --iso>}, perfil=$(_prov_summary))."
 		exit 0
 	fi
 	if [ -z "${_iso_path}" ] || [ ! -r "${_iso_path}" ]; then
-		_ui_err "Guest '${_guest_id}' requer mídia oficial local via --iso <caminho.iso>."
+		_ui_err "Guest 'wn' requer mídia oficial local via --iso <caminho.iso>."
 		exit 1
 	fi
 fi
