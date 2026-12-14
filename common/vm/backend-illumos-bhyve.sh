@@ -98,6 +98,8 @@ case "${_action}" in
 		fi
 
 		if _zadm_available; then
+			_vnc_json=""
+			[ "${VM_GUI:-0}" = "1" ] && _vnc_json=", \"vnc\": \"on\""
 			_cfg="$(mktemp)"
 			cat <<- EOF >| "${_cfg}"
 			{
@@ -109,7 +111,7 @@ case "${_action}" in
 			  "ram": "${_ram}",
 			  "vcpus": "${_cpus}",
 			  "bootdisk": { "path": "${_zvol}" },
-			  "net": [ { "physical": "${_vnic}", "global-nic": "auto" } ]${_win_bootrom}${_cdrom_json}
+			  "net": [ { "physical": "${_vnic}", "global-nic": "auto" } ]${_win_bootrom}${_cdrom_json}${_vnc_json}
 			}
 			EOF
 			${_elev} zadm create -b bhyve "${_vm_name}" < "${_cfg}" || true

@@ -30,9 +30,7 @@ _vm_root="/${_zfs_root}"
 _wait_bhyve_ssh() {
 	_w_user="$1"; _w_ip="$2"; _w_max="${3:-60}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
-		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then
-			return 0
-		fi
+		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then return 0; fi
 		sleep 2; _w=$((_w + 1))
 	done
 	return 1
@@ -118,6 +116,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk1_name="cidata.iso"
 				utctime="yes"
 			EOF
+			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			${ELEVATE} vm start "${_vm_name}"
 			_wait_max=60
 			[ "${_guest_id}" = "il" ] && _wait_max=150
@@ -145,6 +144,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk0_name="disk0.img"
 				utctime="yes"
 			EOF
+			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			_pxe_dir="$(mktemp -d)"
 			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" "static"
@@ -185,6 +185,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				disk0_name="disk0.img"
 				utctime="yes"
 			EOF
+			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			if _vm_provision_netbsd_offline "${_disk_img}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}"; then
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."

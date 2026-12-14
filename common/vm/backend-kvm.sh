@@ -60,6 +60,8 @@ case "${_action}" in
 			rm -rf "${_tmp_dir}"
 			_k_bus="virtio"
 			[ "${_guest_id}" = "il" ] && _k_bus="sata"
+			_k_gfx="--graphics none --console pty,target_type=serial"
+			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot uefi \
@@ -67,7 +69,7 @@ case "${_action}" in
 				--disk "path=${_ci_iso},device=cdrom" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
-				--os-variant generic --graphics none --console pty,target_type=serial \
+				--os-variant generic ${_k_gfx} \
 				--import --noautoconsole
 			_w=0
 			_k_max=45
@@ -89,13 +91,15 @@ case "${_action}" in
 			trap '_ob_pxe_server_stop' EXIT INT TERM
 			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "${_k_gw}" "dhcp"
 			_ob_pxe_server_start "${_pxe_dir}" "${_k_gw}" "${_vm_ip}" "virbr0"
+			_k_gfx="--graphics none --console pty,target_type=serial"
+			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi,hd,network \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
-				--os-variant generic --graphics none --console pty,target_type=serial \
+				--os-variant generic ${_k_gfx} \
 				--import --noautoconsole
 			_w=0
 			while [ "${_w}" -lt 210 ]; do
@@ -136,13 +140,15 @@ case "${_action}" in
 		else
 			${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_k_gfx="--graphics none --console pty,target_type=serial"
+			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
-				--os-variant generic --graphics none --console pty,target_type=serial \
+				--os-variant generic ${_k_gfx} \
 				--import --noautoconsole
 			_nb_tty="$(_virsh ttyconsole "${_vm_name}" 2> "/dev/null" | head -n 1 || true)"
 			if [ -n "${_nb_tty}" ] && [ -e "${_nb_tty}" ]; then

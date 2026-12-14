@@ -12,7 +12,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/windows-unattend.sh"
 
 _guest_id="${1:-}"
-[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--setup P] [--with L] [--vault] [--share|--share-ro|--no-share] [--dry-run]"; exit 1; }
+[ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo|ad> [--name N] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--distro D] [--iso PATH] [--gui|-g|--cli] [--dry-run]"; exit 1; }
 
 _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 
@@ -25,22 +25,14 @@ case "${_guest_id}" in
 	il) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
 	wn) _vm_name="${WINDOWS_VM_NAME:-Windows}" ;;
 	mo) _vm_name="${MACOS_VM_NAME:-macOS}" ;;
-	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, il, wn ou mo."; exit 1 ;;
+	ad) _vm_name="${ANDROID_VM_NAME:-Android}" ;;
+	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, il, wn, mo ou ad."; exit 1 ;;
 esac
 
-_vm_user="$(_vm_default_user "${_guest_id}")"
-_vm_ip=""
-_vm_ip_explicit=0
-_ram="${VM_RAM:-2G}"
-_cpus="${VM_CPUS:-2}"
-_disk="${VM_DISK:-20G}"
-_ram_explicit=0
-_disk_explicit=0
-_keep_image=0
-_dry_run=0
-_req_ver=""
-_req_fs="ufs"
-_no_verify=0
+_vm_user="$(_vm_default_user "${_guest_id}")"; _vm_ip=""; _vm_ip_explicit=0
+_ram="${VM_RAM:-2G}"; _cpus="${VM_CPUS:-2}"; _disk="${VM_DISK:-20G}"
+_ram_explicit=0; _disk_explicit=0; _keep_image=0; _dry_run=0
+_req_ver=""; _req_fs="ufs"; _no_verify=0; _vm_gui="${VM_GUI:-0}"; _req_engine=""
 _prov_reset
 
 while [ "$#" -gt 0 ]; do
@@ -65,12 +57,16 @@ while [ "$#" -gt 0 ]; do
 		--distro=*)   _req_distro="${1#*=}"; shift ;;
 		--iso)        [ "$#" -ge 2 ] || exit 1; _iso_path="$2"; shift 2 ;;
 		--iso=*)      _iso_path="${1#*=}"; shift ;;
+		--engine)     [ "$#" -ge 2 ] || exit 1; _req_engine="$2"; shift 2 ;;
+		--engine=*)   _req_engine="${1#*=}"; shift ;;
+		--gui|-g)     _vm_gui=1; shift ;;
+		--cli)        _vm_gui=0; shift ;;
 		--no-verify)  _no_verify=1; shift ;;
 		--keep-image) _keep_image=1; shift ;;
 		-n|--dry-run) _dry_run=1; shift ;;
 		-h|--help)
 			cat <<- 'EOF'
-				Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo> [opções]
+				Uso: vm-create.sh <lx|fb|ob|nb|il|wn|mo|ad> [opções]
 				  --name NOME          Nome da VM
 				  --ram 2G             Memória RAM alocada
 				  --cpus 2             Número de vCPUs
@@ -81,19 +77,13 @@ while [ "$#" -gt 0 ]; do
 				  --distro D           Distro Linux para lx: debian (padrão) ou rocky
 				  --iso CAMINHO        ISO local opcional para guest wn (Windows)
 				  --no-verify          Ignora verificação de checksum (não recomendado)
-				  --virgin             1) Sistema puro sem Shell, Profile, Setup ou share
-				  --shell              2) Apenas Universal Shell (sem Profile/Setup)
-				  --env                3) Shell + Profile + Setup clonado parado (padrão)
-				  --server             4) Igual --env + executa setup.sh server
-				  --dev                5) Igual --env + executa setup.sh base e dev-host
-				  --icpc               6) Oficial SBC/ICPC (C/C++/Java/Python/PyPy/Kotlin + Vim cru)
-				  --contest            7) Contest poliglota (ICPC sem Vim + Rust/Go/Haskell/Node/TS/Lua)
-				  --setup [PERFIL]     Clona e executa setup.sh <base|shells|server|dev-host|desktop|dev|icpc|contest>
+				  --virgin|--shell|--env|--server|--dev|--icpc|--contest  Perfis (padrão: --env)
+				  --setup [PERFIL]     Clona e executa setup.sh <perfil>
 				  --with CAMADAS       Composição livre: shell,profile,setup,setup:X,vault,nfs,all
 				  --vault              Clona Vault privado via ssh -A (opt-in)
-				  --share [DIR]        Espelha $HOME (ou DIR) em leitura/escrita (alias: --nfs)
-				  --share-ro [DIR]     Espelha $HOME (ou DIR) em somente-leitura
-				  --no-share           Desabilita espelhamento do host (alias: --no-nfs)
+				  --share [DIR]        Espelha $HOME (ou DIR) RW (--share-ro para RO, --no-share desliga)
+				  --gui, -g | --cli    Modo gráfico (VNC/SPICE) ou serial headless (padrão: --cli)
+				  --engine E           Engine Android (waydroid|emulator|x86)
 				  --keep-image         Preserva imagem base em cache após criação
 				  --no-bootstrap       Alias de --virgin
 				  -n, --dry-run        Valida URL de imagem e parâmetros sem criar VM
@@ -110,6 +100,21 @@ while [ "$#" -gt 0 ]; do
 			;;
 	esac
 done
+
+if [ "${_vm_gui}" -eq 1 ] && [ "${DETECTED_OS}" = "openbsd" ]; then
+	_ui_err "OpenBSD vmm(4)/vmd(8) não suporta framebuffer gráfico (--gui); use modo --cli (serial)."
+	exit 1
+fi
+export VM_GUI="${_vm_gui}"
+if [ "${_guest_id}" = "ad" ]; then
+	_ad_args="--ram ${_ram} --cpus ${_cpus} --disk ${_disk}"
+	[ -n "${_req_engine}" ] && _ad_args="${_ad_args} --engine ${_req_engine}"
+	[ -n "${_iso_path}" ] && _ad_args="${_ad_args} --iso ${_iso_path}"
+	[ "${_vm_gui}" -eq 1 ] && _ad_args="${_ad_args} --gui" || _ad_args="${_ad_args} --cli"
+	[ "${_dry_run}" -eq 1 ] && _ad_args="${_ad_args} --dry-run"
+	# shellcheck disable=SC2086
+	exec sh "${_setup_root}/common/vm/backend-android.sh" create "${_vm_name}" ${_ad_args}
+fi
 
 if [ "${_guest_id}" = "lx" ] && [ "${_req_distro}" = "rocky" ]; then
 	[ "${_vm_name_explicit}" -eq 0 ] && _vm_name="${ROCKY_VM_NAME:-rocky}"

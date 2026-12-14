@@ -64,11 +64,11 @@ case "${_action}" in
 			_ram_num="${_ram%G}"; _ram_num="${_ram_num%g}"; _ram_num="${_ram_num%B}"
 			_disk_num="${_disk%G}"; _disk_num="${_disk_num%g}"; _disk_num="${_disk_num%B}"
 			lume create "${_vm_name}" --os macos --ipsw latest --cpu "${_cpus}" --memory "${_ram_num}GB" --disk-size "${_disk_num}GB"
-			lume run "${_vm_name}" --no-display > "/dev/null" 2>&1 &
+			if [ "${VM_GUI:-0}" = "1" ]; then lume run "${_vm_name}" > "/dev/null" 2>&1 & else lume run "${_vm_name}" --no-display > "/dev/null" 2>&1 & fi
 		else
 			tart create --from-ipsw=latest "${_vm_name}"
 			tart set "${_vm_name}" --cpu "${_cpus}" --memory "$((${_ram%[Gg]*} * 1024))"
-			tart run --no-graphics "${_vm_name}" > "/dev/null" 2>&1 &
+			if [ "${VM_GUI:-0}" = "1" ]; then tart run "${_vm_name}" > "/dev/null" 2>&1 & else tart run --no-graphics "${_vm_name}" > "/dev/null" 2>&1 & fi
 		fi
 		_w=0
 		_ip=""
@@ -82,7 +82,11 @@ case "${_action}" in
 		;;
 	start)
 		_t="$(_vz_ensure_tool)"
-		if [ "${_t}" = "lume" ]; then lume run "${_vm_name}" --no-display > "/dev/null" 2>&1 & else tart run --no-graphics "${_vm_name}" > "/dev/null" 2>&1 & fi
+		if [ "${_t}" = "lume" ]; then
+			if [ "${VM_GUI:-0}" = "1" ]; then lume run "${_vm_name}" > "/dev/null" 2>&1 & else lume run "${_vm_name}" --no-display > "/dev/null" 2>&1 & fi
+		else
+			if [ "${VM_GUI:-0}" = "1" ]; then tart run "${_vm_name}" > "/dev/null" 2>&1 & else tart run --no-graphics "${_vm_name}" > "/dev/null" 2>&1 & fi
+		fi
 		;;
 	ensure)
 		_ip="$(_vz_ip)"

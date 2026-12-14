@@ -48,6 +48,7 @@ _read_cfg() {
 	_cfg_port="${VM_SSH_PORT:-$(_default_port "${_cfg_guest}")}"
 	_cfg_ram="${VM_RAM:-2G}"
 	_cfg_cpus="${VM_CPUS:-2}"
+	_cfg_gui="${VM_GUI:-0}"
 }
 
 _is_running() {
@@ -84,13 +85,15 @@ _launch_qemu() {
 	_cd_arg=""
 	[ -f "${_vm_dir}/cidata.iso" ] && _cd_arg="-cdrom ${_vm_dir}/cidata.iso"
 	_net_extra="${2:-}"
+	_disp_arg="-display none"
+	[ "${_cfg_gui}" = "1" ] && _disp_arg="-display default -device virtio-vga"
 	# shellcheck disable=SC2086
 	"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}" \
 		${_bios_args} \
 		-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" ${_cd_arg} \
 		-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" \
 		-device "virtio-net-pci,netdev=net0" \
-		-display none -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" \
+		${_disp_arg} -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" \
 		-pidfile "${_vm_dir}/qemu.pid" -daemonize
 }
 
@@ -117,6 +120,7 @@ case "${_action}" in
 			VM_SSH_PORT="${_port}"
 			VM_RAM="${_ram}"
 			VM_CPUS="${_cpus}"
+			VM_GUI="${VM_GUI:-0}"
 		EOF
 		_vm_clean_known_hosts "127.0.0.1" "${_port}"
 		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "il" ]; then

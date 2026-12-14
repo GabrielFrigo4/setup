@@ -19,6 +19,10 @@ _vmm_dir="${VMM_DIR:-/var/vmm}"
 
 case "${_action}" in
 	create)
+		if [ "${VM_GUI:-0}" = "1" ]; then
+			_ui_err "OpenBSD vmm(4)/vmd(8) não suporta framebuffer gráfico (--gui); use modo --cli (serial)."
+			exit 1
+		fi
 		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
 		[ "$(uname -m 2> "/dev/null")" = "amd64" ] || { _ui_err "OpenBSD vmm(4) suporta somente amd64."; exit 1; }
 		command -v vmctl > "/dev/null" 2>&1 || { _ui_err "vmctl não encontrado."; exit 1; }
