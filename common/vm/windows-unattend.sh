@@ -20,7 +20,7 @@ _vm_resolve_virtio_win_iso() {
 	[ -f "${_vw_path}" ] && { printf '%s\n' "${_vw_path}"; return 0; }
 	mkdir -p "${_vw_dir}"
 	_ui_step "Baixando drivers oficiais virtio-win.iso (Fedora)..." >&2
-	curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_vw_path}.part" "${_vw_url}" || {
+	curl -fL --http2 --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_vw_path}.part" "${_vw_url}" || {
 		rm -f "${_vw_path}.part"
 		_ui_err "Falha ao baixar virtio-win.iso de ${_vw_url}." >&2
 		return 1
@@ -68,7 +68,7 @@ _vm_resolve_windows_iso() {
 	}
 	mkdir -p "${_wi_dir}"
 	_ui_step "Baixando ISO oficial Windows Evaluation..." >&2
-	curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_wi_path}.part" "${_wi_url}" || {
+	curl -fL --http2 --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_wi_path}.part" "${_wi_url}" || {
 		rm -f "${_wi_path}.part"
 		_ui_err "Falha ao baixar ISO Windows de ${_wi_url}. Informe --iso <caminho.iso>." >&2
 		return 1

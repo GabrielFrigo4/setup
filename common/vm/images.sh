@@ -193,10 +193,10 @@ trap 'rm -f "${_part_path}"; [ -n "${_extra_path}" ] && rm -f "${_extra_path}.pa
 
 if [ ! -f "${_final_path}" ]; then
 	_ui_step "Baixando imagem oficial '${_guest}' (${_local_name})..." >&2
-	if ! curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_img_url}"; then
+	if ! curl -fL --http2 --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_img_url}"; then
 		if [ -n "${_alt_url}" ]; then
 			rm -f "${_part_path}"
-			curl -fL --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_alt_url}"
+			curl -fL --http2 --connect-timeout 15 --speed-limit 10240 --speed-time 30 --retry 3 --retry-delay 2 -C - -o "${_part_path}" "${_alt_url}"
 		else
 			exit 1
 		fi
@@ -207,7 +207,7 @@ fi
 
 if [ -n "${_extra_path}" ] && [ ! -f "${_extra_path}" ]; then
 	_ui_step "Baixando bootloader UEFI oficial '${_guest}' (${_extra_name})..." >&2
-	curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 -o "${_extra_path}.part" "${_extra_url}"
+	curl -fL --http2 --connect-timeout 15 --retry 3 --retry-delay 2 -o "${_extra_path}.part" "${_extra_url}"
 	_verify_checksum "${_extra_path}.part" "${_extra_name}" "${_chk_url}" "" "${_alg}" || exit 1
 	mv -f "${_extra_path}.part" "${_extra_path}"
 fi
@@ -215,11 +215,17 @@ fi
 trap - EXIT INT TERM
 
 case "${_dl_path}" in
-	*.xz)  [ -f "${_dl_path}" ] && unxz -f "${_dl_path}" ;;
-	*.gz)  [ -f "${_dl_path}" ] && gzip -df "${_dl_path}" ;;
+	*.xz)  [ -f "${_dl_path}" ] && unxz -T0 -f "${_dl_path}" ;;
+	*.gz)
+		if [ -f "${_dl_path}" ]; then
+			if command -v pigz > "/dev/null" 2>&1; then pigz -df "${_dl_path}"
+			else gzip -df "${_dl_path}"
+			fi
+		fi
+		;;
 	*.zst)
 		if [ -f "${_dl_path}" ]; then
-			if command -v zstd > "/dev/null" 2>&1; then zstd -df --rm "${_dl_path}"
+			if command -v zstd > "/dev/null" 2>&1; then zstd -T0 -df --rm "${_dl_path}"
 			elif command -v unzstd > "/dev/null" 2>&1; then unzstd -f --rm "${_dl_path}"
 			else _ui_err "zstd não encontrado para extrair ${_dl_path}." >&2; exit 1
 			fi

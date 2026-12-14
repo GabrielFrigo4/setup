@@ -8,8 +8,9 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
+. "${_setup_root}/common/vm/bootstrap-desktop.sh"
 
-[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|il|wn|mo> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22
@@ -55,14 +56,20 @@ _ssh_base="ssh -p ${_ssh_port} -o ConnectTimeout=5 -o StrictHostKeyChecking=acce
 _ssh_tty=""
 [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
 
+if [ "${_guest_id}" = "wn" ]; then _bootstrap_windows; exit $?; fi
+
 _ui_step "Aguardando SSH em ${_vm_user}@${_vm_ip}:${_ssh_port}..."
-_w=0
+_w=0; _ssh_ok=0
 while [ "${_w}" -lt 45 ]; do
 	if ssh -p "${_ssh_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; then
-		break
+		_ssh_ok=1; break
 	fi
 	sleep 2; _w=$((_w + 1))
 done
+if [ "${_ssh_ok}" -eq 0 ]; then
+	[ "${_guest_id}" = "mo" ] && { _ui_warn "SSH ainda indisponível na VM macOS (${_vm_ip}). Conclua o Assistente via 'mo console', ative Login Remoto e rode 'mo bootstrap'."; exit 0; }
+	_ui_err "SSH não respondeu em ${_vm_user}@${_vm_ip}:${_ssh_port}."; exit 1
+fi
 
 if [ "${_guest_id}" = "lx" ]; then
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true"
@@ -114,7 +121,7 @@ _nb_arch="$(uname -m)"
 export PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All"
 pkg_add doas pkgin || pkg_add doas
 mkdir -p /usr/pkg/etc/pkgin
-echo "https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All" > /usr/pkg/etc/pkgin/repositories.conf
+echo "https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All" > /usr/pkg/etc/pkgin/repositories.conf
 echo "permit nopass ${_u} as root" > /usr/pkg/etc/doas.conf
 chmod 0400 /usr/pkg/etc/doas.conf
 EOF
@@ -138,7 +145,7 @@ if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _p
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) ${_elev} apt-get update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs} ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; else ${_elev} apt-get update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs}; fi ;;
 		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
@@ -147,11 +154,12 @@ if [ -n "${_pkgs}" ]; then
 				${_elev} pkgin -y install ${_pkgs} || true
 			else
 				_nb_ver="$(uname -r | cut -d_ -f1)"; _nb_arch="$(uname -m)"
-				_pkg_p="https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All"
+				_pkg_p="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All"
 				${_elev} env PKG_PATH="${_pkg_p}" pkg_add ${_pkgs} || true
 			fi
 			;;
-		il) ${_elev} pkg update || true; ${_elev} pkg install ${_pkgs} || true ;;
+		il) ${_elev} pkg install ${_pkgs} || true ;;
+		mo) command -v brew > "/dev/null" 2>&1 && brew install ${_pkgs} || true ;;
 	esac
 fi
 if [ "${_share}" -eq 1 ] && [ -n "${_hhome}" ] && [ "${_hhome}" != "/root" ] && [ "${_hhome}" != "${HOME:-}" ]; then
@@ -227,7 +235,7 @@ if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/s
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; else ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
 		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
 		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
 	esac
