@@ -136,4 +136,21 @@ _vm_postboot_openbsd() {
 	return 1
 }
 
+_VM_VIRSH_MODE=""
+_vm_virsh() {
+	_vv_uri="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
+	if [ -z "${_VM_VIRSH_MODE}" ]; then
+		if [ "$(id -u)" -eq 0 ] || { command -v timeout > "/dev/null" 2>&1 && timeout 2 virsh -c "${_vv_uri}" list > "/dev/null" 2>&1; }; then
+			_VM_VIRSH_MODE="direct"
+		else
+			_VM_VIRSH_MODE="elevate"
+		fi
+	fi
+	if [ "${_VM_VIRSH_MODE}" = "direct" ]; then
+		virsh -c "${_vv_uri}" "$@"
+	else
+		${ELEVATE} virsh -c "${_vv_uri}" "$@"
+	fi
+}
+
 . "${_setup_root}/common/vm/cidata.sh"

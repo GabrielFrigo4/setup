@@ -21,13 +21,27 @@ _uri="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
 _pool_dir="${KVM_POOL_DIR:-/var/lib/libvirt/images}"
 
 _virsh() {
-	if virsh -c "${_uri}" list > "/dev/null" 2>&1; then virsh -c "${_uri}" "$@"; else ${ELEVATE} virsh -c "${_uri}" "$@"; fi
+	_vm_virsh "$@"
 }
 
 case "${_action}" in
 	create)
 		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
 		_ram_mb="$(echo "${_ram}" | awk '/[gG]$/{printf "%d", $1*1024; exit} /[mM]$/{printf "%d", $1; exit} {print 2048}')"
+		if ! command -v virt-install > "/dev/null" 2>&1; then
+			_ui_step "Instalando virt-install ausente no host..."
+			if command -v dnf > "/dev/null" 2>&1; then
+				${ELEVATE} dnf install -y virt-install
+			elif command -v apt > "/dev/null" 2>&1; then
+				${ELEVATE} apt update && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y virtinst
+			elif command -v pacman > "/dev/null" 2>&1; then
+				${ELEVATE} pacman -S --noconfirm virt-install
+			elif command -v apk > "/dev/null" 2>&1; then
+				${ELEVATE} apk add virt-install
+			elif command -v zypper > "/dev/null" 2>&1; then
+				${ELEVATE} zypper install -y virt-install
+			fi
+		fi
 		command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; exit 1; }
 		if _virsh dominfo "${_vm_name}" > "/dev/null" 2>&1; then
 			_ui_err "VM '${_vm_name}' já existe no libvirt. Use destroy antes."

@@ -199,7 +199,7 @@ case "${DETECTED_OS}" in
 	illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
 	linux)
 		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
-		_vm_ip="$(virsh -c "${LIBVIRT_DEFAULT_URI:-qemu:///system}" domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
+		_vm_ip="$(_vm_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
 		;;
 	macos|netbsd)
 		if [ "${_guest_id}" = "mx" ] && [ "${DETECTED_OS}" = "macos" ]; then
