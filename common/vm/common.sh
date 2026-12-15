@@ -147,10 +147,76 @@ _vm_virsh() {
 		fi
 	fi
 	if [ "${_VM_VIRSH_MODE}" = "direct" ]; then
-		virsh -c "${_vv_uri}" "$@"
+		LC_ALL=C virsh -c "${_vv_uri}" "$@"
 	else
-		${ELEVATE} virsh -c "${_vv_uri}" "$@"
+		${ELEVATE} env LC_ALL=C virsh -c "${_vv_uri}" "$@"
 	fi
+}
+
+_vm_kvm_docker_compat() {
+	command -v iptables > "/dev/null" 2>&1 || return 0
+	_dc_br="${1:-}"
+	[ -n "${_dc_br}" ] || _dc_br="$(_vm_virsh net-info default 2> "/dev/null" | awk '/^(Bridge|Ponte):/{print $2; exit}')"
+	_dc_br="${_dc_br:-virbr0}"
+	if ${ELEVATE:-} iptables -n -L DOCKER-USER > "/dev/null" 2>&1; then
+		${ELEVATE:-} iptables -C DOCKER-USER -i "${_dc_br}" -j ACCEPT > "/dev/null" 2>&1 \
+			|| ${ELEVATE:-} iptables -I DOCKER-USER -i "${_dc_br}" -j ACCEPT
+		${ELEVATE:-} iptables -C DOCKER-USER -o "${_dc_br}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT > "/dev/null" 2>&1 \
+			|| ${ELEVATE:-} iptables -I DOCKER-USER -o "${_dc_br}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+	fi
+	${ELEVATE:-} iptables -t mangle -C POSTROUTING -o "${_dc_br}" -p udp --dport 68 -j CHECKSUM --checksum-fill > "/dev/null" 2>&1 \
+		|| ${ELEVATE:-} iptables -t mangle -A POSTROUTING -o "${_dc_br}" -p udp --dport 68 -j CHECKSUM --checksum-fill > "/dev/null" 2>&1 || true
+}
+
+_vm_kvm_net_cleanup() {
+	command -v iptables > "/dev/null" 2>&1 || return 0
+	_nc_br="$1"
+	${ELEVATE:-} iptables -D DOCKER-USER -i "${_nc_br}" -j ACCEPT 2> "/dev/null" || true
+	${ELEVATE:-} iptables -D DOCKER-USER -o "${_nc_br}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2> "/dev/null" || true
+	${ELEVATE:-} iptables -t mangle -D POSTROUTING -o "${_nc_br}" -p udp --dport 68 -j CHECKSUM --checksum-fill 2> "/dev/null" || true
+}
+
+_vm_kvm_boot_arg() {
+	case "$1" in
+		fb|ob|ix|nb) printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no" ;;
+		*)           printf '%s\n' "uefi" ;;
+	esac
+}
+
+_KVM_SSH_IP=""
+_vm_kvm_wait_ssh() {
+	_kws_vm="$1"; _kws_user="$2"; _kws_max="${3:-45}"; _KVM_SSH_IP=""; _kws_i=0
+	while [ "${_kws_i}" -lt "${_kws_max}" ]; do
+		_kws_ip="$(_vm_virsh domifaddr "${_kws_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+		if [ -n "${_kws_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then
+			_KVM_SSH_IP="${_kws_ip}"; return 0
+		fi
+		sleep 2; _kws_i=$((_kws_i + 1))
+	done
+	return 1
+}
+
+_vm_kvm_wait_shutoff() {
+	_kwo_vm="$1"; _kwo_max="${2:-30}"; _kwo_i=0
+	while [ "${_kwo_i}" -lt "${_kwo_max}" ]; do
+		case "$(_vm_virsh domstate "${_kwo_vm}" 2> "/dev/null" || true)" in
+			"shut off"|"") return 0 ;;
+		esac
+		sleep 2; _kwo_i=$((_kwo_i + 1))
+	done
+	return 1
+}
+
+_vm_kvm_ensure_virtinst() {
+	command -v virt-install > "/dev/null" 2>&1 && return 0
+	_ui_step "Instalando virt-install ausente no host..."
+	if command -v dnf > "/dev/null" 2>&1; then ${ELEVATE} dnf install -y virt-install
+	elif command -v apt > "/dev/null" 2>&1; then ${ELEVATE} apt update && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y virtinst
+	elif command -v pacman > "/dev/null" 2>&1; then ${ELEVATE} pacman -S --noconfirm virt-install
+	elif command -v apk > "/dev/null" 2>&1; then ${ELEVATE} apk add virt-install
+	elif command -v zypper > "/dev/null" 2>&1; then ${ELEVATE} zypper install -y virt-install
+	fi
+	command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; return 1; }
 }
 
 . "${_setup_root}/common/vm/cidata.sh"

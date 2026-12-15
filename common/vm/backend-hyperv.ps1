@@ -99,11 +99,31 @@ switch ($Action) {
 	}
 	"stop"    { Stop-VM -Name $VmName -Force }
 	"restart" { Restart-VM -Name $VmName -Force }
-	"status"  { Get-VM -Name $VmName -ErrorAction SilentlyContinue | Format-Table Name, State, CPUUsage, MemoryAssigned, Uptime -AutoSize }
+	"status"  {
+		try {
+			$vm = Get-VM -Name $VmName -ErrorAction Stop
+		} catch {
+			if ($_.Exception.Message -match 'permiss|authoriz|access|denied|autoriza') {
+				Write-Error "Sem permissão no Hyper-V. Abra como Administrador ou adicione seu usuário ao grupo 'Hyper-V Administrators'."
+				exit 2
+			}
+			exit 1
+		}
+		if (-not $vm) { exit 1 }
+		$vm | Format-Table Name, State, CPUUsage, MemoryAssigned, Uptime -AutoSize
+	}
 	"console" { Start-Process "vmconnect.exe" -ArgumentList @("localhost", $VmName) }
 	"ip" {
-		$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-		if ($ips) { $ips | Select-Object -First 1 }
+		$adapters = Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue
+		$ips = $adapters.IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+		if ($ips) { $ips | Select-Object -First 1; break }
+		foreach ($ad in $adapters) {
+			if ($ad.MacAddress -and $ad.MacAddress.Length -eq 12) {
+				$mac = ($ad.MacAddress -replace '(.{2})(?=.)', '$1-').ToUpper()
+				$nb = Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.LinkLayerAddress -and $_.LinkLayerAddress.ToUpper() -eq $mac -and $_.State -ne 'Unreachable' } | Select-Object -First 1
+				if ($nb) { $nb.IPAddress; break }
+			}
+		}
 	}
 	"snapshot" {
 		$snap = if ($args -and $args.Count -gt 0) { $args[0] } else { "snap-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }

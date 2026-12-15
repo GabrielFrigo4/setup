@@ -28,21 +28,8 @@ case "${_action}" in
 	create)
 		_guest_id="$1"; _img_path="$2"; _vm_user="$3"; _vm_ip="$4"; _ram="$5"; _cpus="$6"; _disk="$7"
 		_ram_mb="$(echo "${_ram}" | awk '/[gG]$/{printf "%d", $1*1024; exit} /[mM]$/{printf "%d", $1; exit} {print 2048}')"
-		if ! command -v virt-install > "/dev/null" 2>&1; then
-			_ui_step "Instalando virt-install ausente no host..."
-			if command -v dnf > "/dev/null" 2>&1; then
-				${ELEVATE} dnf install -y virt-install
-			elif command -v apt > "/dev/null" 2>&1; then
-				${ELEVATE} apt update && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y virtinst
-			elif command -v pacman > "/dev/null" 2>&1; then
-				${ELEVATE} pacman -S --noconfirm virt-install
-			elif command -v apk > "/dev/null" 2>&1; then
-				${ELEVATE} apk add virt-install
-			elif command -v zypper > "/dev/null" 2>&1; then
-				${ELEVATE} zypper install -y virt-install
-			fi
-		fi
-		command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; exit 1; }
+		_vm_kvm_ensure_virtinst || exit 1
+		_vm_kvm_docker_compat
 		if _virsh dominfo "${_vm_name}" > "/dev/null" 2>&1; then
 			_ui_err "VM '${_vm_name}' já existe no libvirt. Use destroy antes."
 			exit 1
@@ -84,7 +71,8 @@ case "${_action}" in
 			_tmp_dir="$(mktemp -d)"
 			_tmp_iso="${_tmp_dir}/cidata.iso"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
-			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
+			${ELEVATE} install -m 0644 "${_tmp_iso}" "${_ci_iso}"
+			command -v restorecon > "/dev/null" 2>&1 && ${ELEVATE} restorecon "${_ci_iso}" > "/dev/null" 2>&1 || true
 			rm -rf "${_tmp_dir}"
 			_k_bus="virtio"
 			[ "${_guest_id}" = "ix" ] && _k_bus="sata"
@@ -92,58 +80,111 @@ case "${_action}" in
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot uefi \
+				--machine q35 --memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=${_k_bus}" \
-				--disk "path=${_ci_iso},device=cdrom" \
+				--disk "path=${_ci_iso},device=cdrom,bus=sata" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
 				--os-variant generic ${_k_gfx} \
 				--import --noautoconsole
-			_w=0
 			_k_max=45
 			[ "${_guest_id}" = "ix" ] && _k_max=150
-			while [ "${_w}" -lt "${_k_max}" ]; do
-				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_k_ip}" true > "/dev/null" 2>&1; then
-					break
-				fi
-				sleep 2; _w=$((_w + 1))
-			done
-			_virsh change-media "${_vm_name}" sda --eject --config > "/dev/null" 2>&1 || true
+			if ! _vm_kvm_wait_ssh "${_vm_name}" "${_vm_user}" "${_k_max}"; then
+				_ui_warn "SSH de '${_vm_name}' (${_guest_id}) não respondeu dentro do tempo limite; confira 'virsh console ${_vm_name}'."
+			fi
+			_cd_tgt="$(_virsh domblklist "${_vm_name}" --details 2> "/dev/null" | awk '$2=="cdrom"{print $3; exit}' || true)"
+			_virsh change-media "${_vm_name}" "${_cd_tgt:-sda}" --eject --config > "/dev/null" 2>&1 || true
 			${ELEVATE} rm -f "${_ci_iso}" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "ob" ]; then
 			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			_k_gw="$(ip -4 addr show virbr0 2> "/dev/null" | awk '/inet / {print $2; exit}' | cut -d/ -f1 || echo "192.168.122.1")"
-			_pxe_dir="$(mktemp -d)"
-			trap '_ob_pxe_server_stop' EXIT INT TERM
+			_pxe_id="$$"
+			_pxe_net="ob-pxe-${_pxe_id}"
+			_pxe_br="obpxe$((_pxe_id % 100))"
+			_pxe_oct="$((200 + (_pxe_id % 40)))"
+			_k_gw="192.168.${_pxe_oct}.1"
+			_pxe_root="/var/lib/tftpboot"
+			_pxe_dir="${_pxe_root}/${_pxe_net}"
+			_pxe_xml="/tmp/${_pxe_net}.xml"
+			${ELEVATE} mkdir -p "${_pxe_dir}"
+			${ELEVATE} chmod 0755 "${_pxe_root}" "${_pxe_dir}"
+			${ELEVATE} chown "$(id -u):$(id -g)" "${_pxe_dir}"
+			_ob_fw_added=0
+			_ob_kvm_cleanup() {
+				[ -f "${_pxe_dir}/http.pid" ] && ${ELEVATE} kill "$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)" 2> "/dev/null" || true
+				_virsh net-destroy "${_pxe_net}" > "/dev/null" 2>&1 || true
+				if [ "${_ob_fw_added:-0}" = "1" ] && command -v firewall-cmd > "/dev/null" 2>&1; then
+					${ELEVATE} firewall-cmd --zone=libvirt --remove-service=http > "/dev/null" 2>&1 || true
+				fi
+				_vm_kvm_net_cleanup "${_pxe_br}"
+				${ELEVATE} rm -rf "${_pxe_dir}" "${_pxe_xml}" 2> "/dev/null" || true
+			}
+			trap '_ob_kvm_cleanup' EXIT INT TERM
 			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "${_k_gw}" "dhcp"
-			_ob_pxe_server_start "${_pxe_dir}" "${_k_gw}" "${_vm_ip}" "virbr0"
+			${ELEVATE} chmod -R a+rX "${_pxe_dir}"
+			if command -v restorecon > "/dev/null" 2>&1; then
+				${ELEVATE} restorecon -R "${_pxe_root}" > "/dev/null" 2>&1 || true
+			elif command -v chcon > "/dev/null" 2>&1; then
+				${ELEVATE} chcon -R -t public_content_t "${_pxe_dir}/tftp" 2> "/dev/null" || true
+			fi
+			cat <<- XMLEOF >| "${_pxe_xml}"
+				<network>
+				  <name>${_pxe_net}</name>
+				  <forward mode='nat'/>
+				  <bridge name='${_pxe_br}' stp='off' delay='0'/>
+				  <ip address='${_k_gw}' netmask='255.255.255.0'>
+				    <tftp root='${_pxe_dir}/tftp'/>
+				    <dhcp>
+				      <range start='192.168.${_pxe_oct}.10' end='192.168.${_pxe_oct}.50'/>
+				      <bootp file='auto_install' server='${_k_gw}'/>
+				    </dhcp>
+				  </ip>
+				</network>
+			XMLEOF
+			_virsh net-create "${_pxe_xml}" > "/dev/null"
+			_vm_kvm_docker_compat "${_pxe_br}"
+			if command -v firewall-cmd > "/dev/null" 2>&1 && ${ELEVATE} firewall-cmd --state > "/dev/null" 2>&1; then
+				if ! ${ELEVATE} firewall-cmd --zone=libvirt --query-service=http > "/dev/null" 2>&1; then
+					${ELEVATE} firewall-cmd --zone=libvirt --add-service=http > "/dev/null" 2>&1 && _ob_fw_added=1 || true
+				fi
+			fi
+			${ELEVATE} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind "$2" --directory "$3"' \
+				_ "${_pxe_dir}/http.pid" "${_k_gw}" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
+			sleep 1
 			_k_gfx="--graphics none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi,hd,network \
+				--machine q35 --memory "${_ram_mb}" --vcpus "${_cpus}" --boot "$(_vm_kvm_boot_arg "${_guest_id}"),hd,network" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
-				--network network=default,model=virtio \
+				--network "network=${_pxe_net},model=virtio" \
 				${_fs_arg} \
 				--os-variant generic ${_k_gfx} \
 				--import --noautoconsole
-			_w=0
-			while [ "${_w}" -lt 210 ]; do
-				if [ -f "${_pxe_dir}/http.log" ] && grep -q '"GET /install\.conf' "${_pxe_dir}/http.log" 2> "/dev/null"; then
-					sleep 2
-					_ob_pxe_server_stop
+			if ! _vm_kvm_wait_ssh "${_vm_name}" "root" 240; then
+				_ui_err "OpenBSD autoinstall(8) não respondeu via SSH em '${_vm_name}' dentro do tempo limite (8 min)."
+				[ -s "${_pxe_dir}/http.log" ] && tail -n 15 "${_pxe_dir}/http.log" >&2 || true
+				exit 1
+			fi
+			_ob_pxe_ip="${_KVM_SSH_IP}"
+			_vm_postboot_openbsd "${_vm_user}" "${_ob_pxe_ip}" 22 || true
+			_ob_mac="$(_virsh domiflist "${_vm_name}" 2> "/dev/null" | awk -v n="${_pxe_net}" '$3==n{print $5; exit}' || true)"
+			if [ -n "${_ob_mac}" ]; then
+				ssh -o BatchMode=yes -o ConnectTimeout=2 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new "root@${_ob_pxe_ip}" 'shutdown -hp now' > "/dev/null" 2>&1 \
+					|| _virsh shutdown "${_vm_name}" > "/dev/null" 2>&1 || true
+				if ! _vm_kvm_wait_shutoff "${_vm_name}" 30; then
+					_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true
 				fi
-				_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-				if [ -n "${_k_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_k_ip}" true > "/dev/null" 2>&1; then
-					_ob_pxe_server_stop
-					_vm_postboot_openbsd "${_vm_user}" "${_k_ip}" 22 || true
-					break
+				_vm_clean_known_hosts "${_ob_pxe_ip}"
+				_virsh detach-interface "${_vm_name}" network --mac "${_ob_mac}" --config > "/dev/null" 2>&1 || true
+				_virsh attach-interface "${_vm_name}" network default --model virtio --mac "${_ob_mac}" --config > "/dev/null" 2>&1 || true
+				_virsh start "${_vm_name}" > "/dev/null" 2>&1 || true
+				if ! _vm_kvm_wait_ssh "${_vm_name}" "${_vm_user}" 45; then
+					_ui_err "OpenBSD '${_vm_name}' não respondeu via SSH na rede 'default' após a troca de interface."
+					exit 1
 				fi
-				sleep 2; _w=$((_w + 1))
-			done
-			_ob_pxe_server_stop
+			fi
+			_ob_kvm_cleanup
 			trap - EXIT INT TERM
 		elif [ "${_guest_id}" = "wn" ]; then
 			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
@@ -172,7 +213,7 @@ case "${_action}" in
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi \
+				--machine q35 --memory "${_ram_mb}" --vcpus "${_cpus}" --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network network=default,model=virtio \
 				${_fs_arg} \

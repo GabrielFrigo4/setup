@@ -40,6 +40,18 @@ if ($DynamicPorts -notmatch $IanaStartPort) {
 }
 
 ### ================================
+### HYPER-V ADMINISTRATORS GROUP
+### ================================
+$HvGroup = Get-LocalGroup -SID "S-1-5-32-578" -ErrorAction SilentlyContinue
+if ($HvGroup) {
+	$IsHvMember = Get-LocalGroupMember -SID "S-1-5-32-578" -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*\$env:USERNAME" -or $_.Name -eq $env:USERNAME }
+	if (-not $IsHvMember) {
+		Write-Host "[*] Adicionando '$env:USERNAME' ao grupo '$($HvGroup.Name)'..." -ForegroundColor Cyan
+		sudo pwsh -NoProfile -Command "Add-LocalGroupMember -SID 'S-1-5-32-578' -Member '$env:USERNAME'"
+	}
+}
+
+### ================================
 ### SHORTCUT HELPERS
 ### ================================
 $WshShell      = New-Object -ComObject WScript.Shell
