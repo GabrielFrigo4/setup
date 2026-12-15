@@ -89,10 +89,14 @@ case "${_action}" in
 			_be_valid_slot "$1" || exit 1
 			_be_prune_slot "$1" ""
 		else
-			_be_prune_slot "system" ""
-			_be_prune_slot "agent" ""
+			{ ${ELEVATE} bectl list -H 2> "/dev/null" || bectl list -H 2> "/dev/null" || true; } | while IFS="$(printf '\t')" read -r _name _active _rest; do
+				case "${_active}" in
+					*N*|*R*) _ui_warn "BE '${_name}' (${_active}) está ativo/agendado e foi preservado." ;;
+					*) _ui_sub "Removendo BE '${_name}'..."; ${ELEVATE} bectl destroy -o "${_name}" > "/dev/null" 2>&1 || true ;;
+				esac
+			done
 		fi
-		_ui_ok "Limpeza de BEs automáticos concluída!"
+		_ui_ok "Limpeza de BEs inativos concluída (apenas N/R preservados)!"
 		;;
 	*)
 		_ui_err "Ação desconhecida: ${_action} (use checkpoint, status ou clean)."
