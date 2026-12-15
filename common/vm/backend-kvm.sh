@@ -57,7 +57,21 @@ case "${_action}" in
 				_mem_arg="--memorybacking source.type=memfd,access.mode=shared"
 				_fs_arg="--filesystem type=mount,driver.type=virtiofs,source=${_share_src},target=hosthome"
 			elif [ "${_guest_id}" != "wn" ]; then
-				_fs_arg="--filesystem type=mount,accessmode=mapped,source=${_share_src},target=hosthome"
+				_can_9p=1
+				for _qu in qemu libvirt-qemu; do
+					if id -u "${_qu}" > "/dev/null" 2>&1; then
+						${ELEVATE} su -s /bin/sh "${_qu}" -c "test -r '${_share_src}' && test -x '${_share_src}'" > "/dev/null" 2>&1 || _can_9p=0
+						break
+					fi
+				done
+				if command -v getenforce > "/dev/null" 2>&1 && [ "$(getenforce 2> "/dev/null" || true)" = "Enforcing" ]; then
+					_can_9p=0
+				fi
+				if [ "${_can_9p}" -eq 1 ]; then
+					_fs_arg="--filesystem type=mount,accessmode=mapped,source=${_share_src},target=hosthome"
+				else
+					_ui_warn "Share 9p ignorado: '${_share_src}' sem permissão de leitura para QEMU/SELinux."
+				fi
 			fi
 		fi
 		_ui_step "Criando VM '${_vm_name}' (${_guest_id}) no KVM..."
