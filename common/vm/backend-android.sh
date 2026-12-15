@@ -96,9 +96,8 @@ _resolve_android_x86_iso() {
 	_ipath="${_cdir}/android-x86.iso"
 	[ -f "${_ipath}" ] && { printf '%s\n' "${_ipath}"; return 0; }
 	_url="${ANDROID_ISO_URL:-}"
-	if [ -z "${_url}" ]; then
-		_url="$(curl -fsSL --http2 --connect-timeout 10 "https://api.github.com/repos/BlissRoms-x86/BlissOS-x86/releases/latest" 2> "/dev/null" | grep -oE 'https://[^"]+\.iso' | head -n 1 || true)"
-	fi
+	[ -n "${_url}" ] || _url="$(curl -fsSL --connect-timeout 10 "https://sourceforge.net/projects/blissos-x86/rss?path=/Official" 2> "/dev/null" | grep -oE 'https://sourceforge\.net/projects/blissos-x86/files/Official/BlissOS[0-9]+/FOSS/Generic/Bliss-v[0-9.]+-x86_64-OFFICIAL-foss-[0-9]+\.iso/download' | sort -Vu | tail -n 1 || true)"
+	[ -n "${_url}" ] || _url="$(curl -fsSL --connect-timeout 10 "https://sourceforge.net/projects/android-x86/rss" 2> "/dev/null" | grep -oE 'https://sourceforge\.net/projects/android-x86/files/[^"<]+x86_64[^"<]+\.iso/download' | sort -Vu | tail -n 1 || true)"
 	[ -n "${_url}" ] || { _ui_err "Informe --iso <caminho.iso> ou defina ANDROID_ISO_URL para Android-x86/Bliss OS."; return 1; }
 	mkdir -p "${_cdir}"
 	_ui_step "Baixando ISO oficial Android-x86/Bliss OS..." >&2
