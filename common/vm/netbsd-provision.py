@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # ----------------------------------------------------------------
-# Provisioner: NetBSD Serial Console Provisioning (Non-Blocking)
+# Provisioner: NetBSD Event-Driven Serial Console (Zero-Sleep)
 # ----------------------------------------------------------------
 import base64
+import hashlib
 import os
 import select
 import sys
@@ -15,7 +16,7 @@ def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
         net_cfg = (
             f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\n'
             f'defaultroute="{gw_ip}"\n'
-            'dhcpcd=NO'
+            "dhcpcd=NO"
         )
         net_cmd = (
             "/etc/rc.d/dhcpcd onestop >/dev/null 2>&1 || pkill -x dhcpcd >/dev/null 2>&1 || true\n"
@@ -61,19 +62,126 @@ printf '__NB_PROVISION_%s__\\n' 'OK'
 """
 
 
-def _slow_write(fd, data):
-    for i in range(0, len(data), 32):
-        os.write(fd, data[i:i + 32])
-        time.sleep(0.02)
+class SerialConsole:
+    def __init__(self, dev, deadline):
+        self.dev = dev
+        self.deadline = deadline
+        self.fd = None
+        self.buf = b""
+
+    def __enter__(self):
+        while time.monotonic() < self.deadline:
+            if os.path.exists(self.dev):
+                try:
+                    self.fd = os.open(self.dev, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY)
+                    tty.setraw(self.fd)
+                    return self
+                except OSError:
+                    self.fd = None
+            select.select([], [], [], 0.25)
+        raise TimeoutError(f"Timeout aguardando dispositivo serial {self.dev}.")
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = None
+
+    def _drain_echo(self):
+        while True:
+            r, _, _ = select.select([self.fd], [], [], 0.02)
+            if not r:
+                break
+            try:
+                chunk = os.read(self.fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            self.buf = (self.buf + chunk)[-8192:]
+
+    def write_frame(self, data):
+        offset = 0
+        while offset < len(data):
+            rem = self.deadline - time.monotonic()
+            if rem <= 0:
+                raise TimeoutError("Timeout escrevendo no console serial.")
+            _, w, _ = select.select([], [self.fd], [], min(1.0, rem))
+            if not w:
+                continue
+            written = os.write(self.fd, data[offset:offset + 8])
+            if written > 0:
+                offset += written
+                self._drain_echo()
+
+    def expect(self, patterns, poke_interval=None, poke_bytes=b"\r"):
+        last_rx = time.monotonic()
+        while time.monotonic() < self.deadline:
+            tail = self.buf[-256:]
+            for pat in patterns:
+                if pat in tail:
+                    self.buf = b""
+                    return pat
+            rem = min(1.0, self.deadline - time.monotonic())
+            if rem <= 0:
+                break
+            r, _, _ = select.select([self.fd], [], [], rem)
+            if r:
+                try:
+                    chunk = os.read(self.fd, 4096)
+                except OSError:
+                    break
+                if chunk:
+                    self.buf = (self.buf + chunk)[-8192:]
+                    last_rx = time.monotonic()
+            elif poke_interval and (time.monotonic() - last_rx) >= poke_interval:
+                last_rx = time.monotonic()
+                self.write_frame(poke_bytes)
+        raise TimeoutError(f"Timeout aguardando {patterns!r} (tail={self.buf[-200:]!r}).")
+
+    def run_cmd(self, cmd):
+        self.write_frame(cmd.encode("ascii") + b"\r")
+        self.expect([b"# "])
 
 
-def _send_provision(fd, script_b64):
-    _slow_write(fd, b": > /tmp/p.b64\r")
-    for i in range(0, len(script_b64), 96):
-        chunk = script_b64[i:i + 96]
-        _slow_write(fd, f"printf '%s' '{chunk}' >> /tmp/p.b64\r".encode("ascii"))
-        time.sleep(0.05)
-    _slow_write(fd, b"base64 -d /tmp/p.b64 > /tmp/prov.sh && rm -f /tmp/p.b64 && sh /tmp/prov.sh\r")
+def _boot_to_shell(con):
+    while True:
+        pat = con.expect([b"Choose an option", b"login:"], poke_interval=20.0)
+        if pat == b"Choose an option":
+            con.write_frame(b"3")
+            con.expect([b"> "])
+            con.write_frame(b"consdev com0,115200\r")
+            con.expect([b"> "])
+            con.write_frame(b"boot\r")
+            continue
+        break
+    con.write_frame(b"root\r")
+    while True:
+        pat = con.expect([b"Terminal type?", b"Password:", b"# "])
+        if pat == b"Terminal type?":
+            con.write_frame(b"vt100\r")
+        elif pat == b"Password:":
+            con.write_frame(b"\r")
+        else:
+            break
+
+
+def _deliver_and_run(con, script_text):
+    script_bytes = script_text.encode("utf-8")
+    digest = hashlib.sha256(script_bytes).hexdigest()
+    b64 = base64.b64encode(script_bytes).decode("ascii")
+    con.run_cmd(": > /tmp/p.b64")
+    for i in range(0, len(b64), 80):
+        chunk = b64[i:i + 80]
+        con.run_cmd(f"printf '%s' '{chunk}' >> /tmp/p.b64")
+    verify_exec = (
+        "base64 -d /tmp/p.b64 > /tmp/prov.sh && rm -f /tmp/p.b64 && "
+        f'[ "$(cksum -a sha256 -q /tmp/prov.sh)" = "{digest}" ] && sh /tmp/prov.sh'
+    )
+    con.write_frame(verify_exec.encode("ascii") + b"\r")
+    con.expect([b"__NB_PROVISION_OK__"])
 
 
 def main():
@@ -83,74 +191,15 @@ def main():
     dev, vm_name, vm_user, pubkey, vm_ip, gw_ip = sys.argv[1:7]
     timeout_sec = int(sys.argv[7]) if len(sys.argv) > 7 else 240
     deadline = time.monotonic() + timeout_sec
-
-    fd = None
-    while time.monotonic() < deadline:
-        if os.path.exists(dev):
-            try:
-                fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
-                tty.setraw(fd)
-                break
-            except OSError:
-                pass
-        time.sleep(0.5)
-    if fd is None:
-        sys.stderr.write(f"Timeout aguardando dispositivo serial {dev}.\n")
-        return 1
-
-    script_b64 = base64.b64encode(_build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip).encode("utf-8")).decode("ascii")
-    buf = b""
-    state = "wait_login"
-    last_rx = time.monotonic()
-
+    script_text = _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip)
     try:
-        while time.monotonic() < deadline:
-            r, _, _ = select.select([fd], [], [], 1.0)
-            if r:
-                try:
-                    data = os.read(fd, 4096)
-                except OSError:
-                    break
-                if data:
-                    buf = (buf + data)[-8192:]
-                    last_rx = time.monotonic()
-                    tail = buf[-160:]
-                    if state == "wait_login":
-                        if b"Choose an option" in tail:
-                            os.write(fd, b"3")
-                            buf = b""
-                            state = "wait_boot_prompt"
-                        elif b"login:" in tail:
-                            os.write(fd, b"root\r")
-                            buf = b""
-                            state = "wait_shell"
-                    elif state == "wait_boot_prompt":
-                        if b"> " in tail or tail.rstrip().endswith(b">"):
-                            os.write(fd, b"consdev com0,115200\r")
-                            time.sleep(0.3)
-                            os.write(fd, b"boot\r")
-                            buf = b""
-                            state = "wait_login"
-                    elif state == "wait_shell":
-                        if b"Terminal type?" in tail:
-                            os.write(fd, b"vt100\r")
-                            buf = b""
-                        elif b"Password:" in tail:
-                            os.write(fd, b"\r")
-                            buf = b""
-                        elif b"# " in tail or tail.rstrip().endswith(b"#"):
-                            _send_provision(fd, script_b64)
-                            state = "wait_done"
-                    elif state == "wait_done" and b"__NB_PROVISION_OK__" in buf:
-                        return 0
-            elif state == "wait_login" and (time.monotonic() - last_rx) > 20.0:
-                last_rx = time.monotonic()
-                os.write(fd, b"\r")
-    finally:
-        os.close(fd)
-
-    sys.stderr.write(f"Timeout aguardando provisionamento serial do NetBSD (state={state}, tail={buf[-200:]!r}).\n")
-    return 1
+        with SerialConsole(dev, deadline) as con:
+            _boot_to_shell(con)
+            _deliver_and_run(con, script_text)
+        return 0
+    except TimeoutError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
 
 
 if __name__ == "__main__":
