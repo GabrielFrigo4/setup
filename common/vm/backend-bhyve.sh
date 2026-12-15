@@ -28,7 +28,7 @@ _vm_root="/${_zfs_root}"
 [ -d "${_vm_root}" ] || _vm_root="/zroot/vm"
 
 _wait_bhyve_ssh() {
-	_w_user="$1"; _w_ip="$2"; _w_max="${3:-60}"; _w=0
+	_w_user="$1"; _w_ip="$2"; _w_max="${3:-240}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
 		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then return 0; fi
 		sleep 2; _w=$((_w + 1))
@@ -119,8 +119,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			EOF
 			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			${ELEVATE} vm start "${_vm_name}"
-			_wait_max=60
-			[ "${_guest_id}" = "ix" ] && _wait_max=150
+			_wait_max=240
 			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}" || true
 			if [ "${_guest_id}" = "ix" ]; then
 				sleep 4
@@ -170,14 +169,14 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
 				${ELEVATE} vm start "${_vm_name}"
-				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 60 || _wait_bhyve_ssh "root" "${_vm_ip}" 30 || true
+				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 240 || _wait_bhyve_ssh "root" "${_vm_ip}" 240 || true
 			else
 				_ui_sub "Provisionando NetBSD via console serial (aguarde resize_root e SSH em ${_vm_ip})..."
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 				${ELEVATE} vm start "${_vm_name}"
 				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" \
-					"/dev/nmdm-${_vm_name}.1B" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" 240
-				if ! _wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 45; then
+					"/dev/nmdm-${_vm_name}.1B" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" 480
+				if ! _wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 240; then
 					_ui_err "NetBSD não respondeu via SSH em ${_vm_ip} após provisionamento."
 					exit 1
 				fi

@@ -189,7 +189,7 @@ def main():
         sys.stderr.write("Uso: netbsd-provision.py <nmdm> <vm> <user> <pubkey> <ip> <gw> [timeout]\n")
         return 1
     dev, vm_name, vm_user, pubkey, vm_ip, gw_ip = sys.argv[1:7]
-    timeout_sec = int(sys.argv[7]) if len(sys.argv) > 7 else 240
+    timeout_sec = int(sys.argv[7]) if len(sys.argv) > 7 else 480
     deadline = time.monotonic() + timeout_sec
     script_text = _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip)
     try:

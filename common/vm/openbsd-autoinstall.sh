@@ -212,7 +212,7 @@ with open(log, "ab", buffering=0) as out:
 		sleep 1
 		_ob_w=$((_ob_w + 1))
 	done
-	if ! _wait_bhyve_ssh "root" "${_ob_ip}" 900; then
+	if ! _wait_bhyve_ssh "root" "${_ob_ip}" 480; then
 		_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_ob_ip} dentro do tempo limite."
 		[ -s "${_pxe_dir}/dnsmasq.log" ] && { _ui_warn "--- dnsmasq.log (tail) ---"; tail -n 20 "${_pxe_dir}/dnsmasq.log" >&2 || true; }
 		[ -s "${_pxe_dir}/http.log" ] && { _ui_warn "--- http.log (tail) ---"; tail -n 20 "${_pxe_dir}/http.log" >&2 || true; }

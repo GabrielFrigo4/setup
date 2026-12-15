@@ -153,7 +153,7 @@ case "${_action}" in
 			_nb_tty="$(_virsh ttyconsole "${_vm_name}" 2> "/dev/null" | head -n 1 || true)"
 			if [ -n "${_nb_tty}" ] && [ -e "${_nb_tty}" ]; then
 				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" \
-					"${_nb_tty}" "${_vm_name}" "${_vm_user}" "$(_vm_find_ssh_pubkey)" "" "" 240 || true
+					"${_nb_tty}" "${_vm_name}" "${_vm_user}" "$(_vm_find_ssh_pubkey)" "" "" 480 || true
 			else
 				_ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}' se o SSH ainda nao estiver ativo."
 			fi
