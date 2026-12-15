@@ -50,7 +50,7 @@ case "${_os}" in
 		fi
 		;;
 	FreeBSD)
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y gmake cmake-core pkgconf gdb
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y devel/gmake devel/cmake-core devel/pkgconf devel/gdb
 		;;
 	OpenBSD)
 		${ELEVATE} pkg_add -I gmake cmake pkgconf gdb || true

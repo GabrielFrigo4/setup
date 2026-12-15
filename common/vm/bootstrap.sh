@@ -99,7 +99,7 @@ grep -q '^nameserver ' /etc/resolv.conf 2> "/dev/null" || {
 	echo 'nameserver 1.1.1.1' > /etc/resolv.conf
 	echo 'nameserver 9.9.9.9' >> /etc/resolv.conf
 }
-env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
+pkg -N > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
 env ASSUME_ALWAYS_YES=yes pkg install -y security/doas
 mkdir -p /usr/local/etc
 echo "permit nopass ${_u} as root" > /usr/local/etc/doas.conf
@@ -146,7 +146,10 @@ if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _p
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
 		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; else ${_elev} apt update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt install -y ${_pkgs}; fi ;;
-		fb) ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_pkgs} ;;
+		fb)
+			_fb_p=""; for _x in ${_pkgs}; do case "${_x}" in git) _fb_p="${_fb_p} devel/git" ;; curl) _fb_p="${_fb_p} ftp/curl" ;; git-crypt) _fb_p="${_fb_p} security/git-crypt" ;; *) _fb_p="${_fb_p} ${_x}" ;; esac; done
+			pkg -N > "/dev/null" 2>&1 || ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
+			${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p} ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
 			if command -v pkgin > "/dev/null" 2>&1; then

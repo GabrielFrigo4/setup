@@ -63,10 +63,10 @@ case "${_os}" in
 		;;
 	FreeBSD)
 		_fb_jdk="$(pkg search -q '^openjdk[0-9]+$' 2> "/dev/null" | grep -E '^openjdk[0-9]+$' | sort -V | tail -n 1 || true)"
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc python3 gdb gmake ${_fb_jdk} || true
-		[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y vim || true
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y pypy3 2> "/dev/null" || true
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y kotlin 2> "/dev/null" || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/gcc lang/python3 devel/gdb devel/gmake ${_fb_jdk} || true
+		[ "${ICPC_WITH_VIM}" = "1" ] && ${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y editors/vim || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/pypy3 2> "/dev/null" || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/kotlin 2> "/dev/null" || true
 		;;
 	OpenBSD)
 		${ELEVATE} pkg_add -I gcc g++ python3 gdb gmake jdk || true

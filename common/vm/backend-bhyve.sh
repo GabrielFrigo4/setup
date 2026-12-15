@@ -89,7 +89,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 					${ELEVATE} cp "${_img_path}" "${_disk_img}"
 					;;
 				*)
-					command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg install -y qemu-tools || ${ELEVATE} pkg install -y qemu
+					command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg install -y emulators/qemu
 					${ELEVATE} qemu-img convert -f qcow2 -O raw "${_img_path}" "${_disk_img}"
 					;;
 			esac

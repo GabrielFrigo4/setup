@@ -119,7 +119,7 @@ _ob_pxe_server_start() {
 	if ! command -v dnsmasq > "/dev/null" 2>&1; then
 		if [ "${DETECTED_OS:-}" = "freebsd" ] && command -v pkg > "/dev/null" 2>&1; then
 			_ui_sub "Instalando dnsmasq para servidor PXE/TFTP efêmero do OpenBSD..."
-			${ELEVATE:-} pkg install -y dnsmasq > "/dev/null"
+			${ELEVATE:-} pkg install -y dns/dnsmasq > "/dev/null"
 		else
 			_ui_err "dnsmasq não encontrado (necessário para PXE/TFTP efêmero do autoinstall(8))."
 			return 1

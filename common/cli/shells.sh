@@ -45,7 +45,12 @@ _install_shells() {
 	if command -v pkg > "/dev/null" 2>&1; then
 		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y shells/bash shells/zsh shells/fish shells/nushell
 	elif command -v dnf > "/dev/null" 2>&1; then
-		${ELEVATE} dnf install --assumeyes bash zsh fish
+		${ELEVATE} dnf install --assumeyes bash zsh
+		if ! ${ELEVATE} dnf install --assumeyes fish 2> "/dev/null"; then
+			${ELEVATE} dnf config-manager --set-enabled crb 2> "/dev/null" || true
+			${ELEVATE} dnf install --assumeyes epel-release 2> "/dev/null" || true
+			${ELEVATE} dnf install --assumeyes fish 2> "/dev/null" || true
+		fi
 		${ELEVATE} dnf install --assumeyes nushell 2> "/dev/null" || _install_nu_linux_bin
 	elif command -v apt > "/dev/null" 2>&1; then
 		${ELEVATE} apt update -qq 2> "/dev/null" || true
@@ -72,7 +77,9 @@ _install_shells() {
 		${ELEVATE} pkgin -y install bash zsh fish
 		${ELEVATE} pkgin -y install nushell 2> "/dev/null" || true
 	elif command -v pkg_add > "/dev/null" 2>&1; then
-		${ELEVATE} pkg_add -I bash zsh fish
+		${ELEVATE} pkg_add -I bash zsh
+		_ob_fish="$(pkg_info -Q fish 2> "/dev/null" | awk '/^fish-[0-9]/{print $1}' | sort -V | tail -n 1 || true)"
+		${ELEVATE} pkg_add -I "${_ob_fish:-fish}" 2> "/dev/null" || true
 		${ELEVATE} pkg_add -I nushell 2> "/dev/null" || true
 	elif command -v winget.exe > "/dev/null" 2>&1; then
 		winget.exe install --id Nushell.Nushell --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true

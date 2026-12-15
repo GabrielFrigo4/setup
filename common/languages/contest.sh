@@ -56,8 +56,8 @@ case "${_os}" in
 		;;
 	FreeBSD)
 		_fb_lua="$(pkg search -q '^lua[0-9]+$' 2> "/dev/null" | grep -E '^lua[0-9]+$' | sort -V | tail -n 1 || true)"
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y rust go ghc node npm ${_fb_lua} || true
-		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y node-typescript 2> "/dev/null" || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y lang/rust lang/go lang/ghc www/node www/npm ${_fb_lua} || true
+		${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y www/npm-typescript 2> "/dev/null" || ${ELEVATE} env ASSUME_ALWAYS_YES=yes pkg install -y node-typescript 2> "/dev/null" || true
 		;;
 	OpenBSD)
 		${ELEVATE} pkg_add -I rust go ghc node lua || true
