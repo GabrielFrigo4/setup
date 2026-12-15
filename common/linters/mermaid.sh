@@ -8,12 +8,12 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
 
-if command -v mermaid-filter > "/dev/null" 2>&1 && command -v mmdc > "/dev/null" 2>&1; then
-	_ui_ok "Mermaid CLI e mermaid-filter já instalados."
+if command -v mmdc > "/dev/null" 2>&1; then
+	_ui_ok "Mermaid CLI (mmdc) já instalado."
 	exit 0
 fi
 
-_ui_step "Instalando runtime Node, mermaid-filter e @mermaid-js/mermaid-cli..."
+_ui_step "Instalando runtime Node e @mermaid-js/mermaid-cli..."
 
 if ! command -v node > "/dev/null" 2>&1 || ! command -v npm > "/dev/null" 2>&1; then
 	if command -v pkg > "/dev/null" 2>&1; then
@@ -40,12 +40,9 @@ if ! command -v node > "/dev/null" 2>&1 || ! command -v npm > "/dev/null" 2>&1; 
 fi
 
 if command -v npm > "/dev/null" 2>&1; then
-	if ! command -v mermaid-filter > "/dev/null" 2>&1; then
-		${ELEVATE} npm install --global mermaid-filter
-	fi
 	if ! command -v mmdc > "/dev/null" 2>&1; then
 		${ELEVATE} npm install --global @mermaid-js/mermaid-cli
 	fi
 fi
 
-_ui_ok "mermaid-filter e mmdc configurados com sucesso!"
+_ui_ok "Mermaid CLI (mmdc) configurado com sucesso!"
