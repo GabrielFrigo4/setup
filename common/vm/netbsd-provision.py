@@ -17,7 +17,14 @@ def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
             f'defaultroute="{gw_ip}"\n'
             'dhcpcd=NO'
         )
-        net_cmd = "/etc/rc.d/network restart >/dev/null 2>&1 || true"
+        net_cmd = (
+            "/etc/rc.d/dhcpcd onestop >/dev/null 2>&1 || pkill -x dhcpcd >/dev/null 2>&1 || true\n"
+            "route -n flush -inet >/dev/null 2>&1 || true\n"
+            "/etc/rc.d/network restart >/dev/null 2>&1 || true\n"
+            f'ifconfig "${{_nic}}" inet {vm_ip} netmask 255.255.255.0 >/dev/null 2>&1 || true\n'
+            "route -n delete default >/dev/null 2>&1 || true\n"
+            f"route -n add default {gw_ip} >/dev/null 2>&1 || true"
+        )
     else:
         net_cfg = "dhcpcd=YES"
         net_cmd = "/etc/rc.d/dhcpcd restart >/dev/null 2>&1 || /etc/rc.d/dhcpcd onestart >/dev/null 2>&1 || true"

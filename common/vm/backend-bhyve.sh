@@ -38,6 +38,7 @@ _wait_bhyve_ssh() {
 
 _cleanup_incomplete_vm() {
 	_ob_pxe_server_stop
+	_ob_console_capture_stop
 	if [ "${_create_ok:-0}" -eq 0 ] && [ -n "${_vm_name:-}" ]; then
 		${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
 		[ -e "/dev/vmm/${_vm_name}" ] && ${ELEVATE} bhyvectl --destroy --vm="${_vm_name}" > "/dev/null" 2>&1 || true
@@ -146,28 +147,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			EOF
 			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			_pxe_dir="$(mktemp -d)"
-			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" "static"
-			_ob_pxe_server_start "${_pxe_dir}" "${_gw_ip}" "${_vm_ip}" "vm-public"
-			${ELEVATE} vm start "${_vm_name}"
-			_ui_sub "OpenBSD autoinstall(8) em andamento via PXE/HTTP (zero PTY; aguarde o reboot automático)..."
-			_ob_w=0
-			while [ "${_ob_w}" -lt 60 ]; do
-				if [ -f "${_pxe_dir}/http.log" ] && grep -q '"GET /install\.conf' "${_pxe_dir}/http.log" 2> "/dev/null"; then
-					sleep 2
-					_ob_pxe_server_stop
-					break
-				fi
-				sleep 1
-				_ob_w=$((_ob_w + 1))
-			done
-			if ! _wait_bhyve_ssh "root" "${_vm_ip}" 210; then
-				_ob_pxe_server_stop
-				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_vm_ip} dentro do tempo limite."
-				exit 1
-			fi
-			_ob_pxe_server_stop
-			_vm_postboot_openbsd "${_vm_user}" "${_vm_ip}" 22 || true
+			_ob_bhyve_autoinstall "${_vm_name}" "${_img_path}" "${_vm_user}" "${_pubkey}" "${_vm_ip}" "${_gw_ip}" || exit 1
 		elif [ "${_guest_id}" = "wn" ]; then
 			_vm_bhyve_create_windows "${_vm_dir}" "${_vm_name}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_vm_mac}" "${_ram}" "${_cpus}" "${_disk}"
 		elif [ "${_guest_id}" = "nb" ]; then

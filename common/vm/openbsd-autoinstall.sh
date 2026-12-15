@@ -158,3 +158,70 @@ _ob_pxe_server_start() {
 	fi
 	_ui_sub "Servidor PXE/TFTP + HTTP oficial ativo em ${_ob_gw} (${_ob_if}); aguardando autoinstall(8)..."
 }
+
+_ob_console_capture_stop() {
+	if [ -n "${_OB_CONSOLE_PID:-}" ]; then
+		${ELEVATE:-} kill "${_OB_CONSOLE_PID}" > "/dev/null" 2>&1 || true
+		_OB_CONSOLE_PID=""
+	fi
+	if [ -n "${_OB_CONSOLE_LOG:-}" ]; then
+		rm -f "${_OB_CONSOLE_LOG}" 2> "/dev/null" || true
+		_OB_CONSOLE_LOG=""
+	fi
+}
+
+_ob_bhyve_autoinstall() {
+	_ob_vm_name="$1"
+	_ob_img="$2"
+	_ob_user="$3"
+	_ob_pubkey="$4"
+	_ob_ip="$5"
+	_ob_gw="$6"
+
+	_pxe_dir="$(mktemp -d)"
+	_OB_CONSOLE_LOG="$(mktemp /tmp/ob-console.XXXXXX)"
+	_OB_CONSOLE_PID=""
+	_ob_prepare_pxe_dir "${_pxe_dir}" "${_ob_img}" "${_ob_vm_name}" "${_ob_user}" "${_ob_pubkey}" "${_ob_ip}" "${_ob_gw}" "static"
+	_ob_pxe_server_start "${_pxe_dir}" "${_ob_gw}" "${_ob_ip}" "vm-public"
+	${ELEVATE} vm start "${_ob_vm_name}"
+	${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B -c '
+import os, sys, time, tty
+dev, log = sys.argv[1], sys.argv[2]
+for _ in range(30):
+    if os.path.exists(dev): break
+    time.sleep(0.2)
+if not os.path.exists(dev): sys.exit(0)
+fd = os.open(dev, os.O_RDONLY | os.O_NOCTTY)
+try: tty.setraw(fd)
+except Exception: pass
+with open(log, "ab", buffering=0) as out:
+    while True:
+        chunk = os.read(fd, 4096)
+        if not chunk: break
+        out.write(chunk)
+' "/dev/nmdm-${_ob_vm_name}.1B" "${_OB_CONSOLE_LOG}" > "/dev/null" 2>&1 &
+	_OB_CONSOLE_PID=$!
+	_ui_sub "OpenBSD autoinstall(8) em andamento via PXE/HTTP (zero PTY; aguarde o reboot automático)..."
+	_ob_w=0
+	while [ "${_ob_w}" -lt 60 ]; do
+		if [ -f "${_pxe_dir}/http.log" ] && grep -q '"GET /install\.conf' "${_pxe_dir}/http.log" 2> "/dev/null"; then
+			sleep 2
+			_ob_pxe_server_stop
+			break
+		fi
+		sleep 1
+		_ob_w=$((_ob_w + 1))
+	done
+	if ! _wait_bhyve_ssh "root" "${_ob_ip}" 900; then
+		_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em ${_ob_ip} dentro do tempo limite."
+		[ -s "${_pxe_dir}/dnsmasq.log" ] && { _ui_warn "--- dnsmasq.log (tail) ---"; tail -n 20 "${_pxe_dir}/dnsmasq.log" >&2 || true; }
+		[ -s "${_pxe_dir}/http.log" ] && { _ui_warn "--- http.log (tail) ---"; tail -n 20 "${_pxe_dir}/http.log" >&2 || true; }
+		[ -s "${_OB_CONSOLE_LOG}" ] && { _ui_warn "--- console.log (tail) ---"; tr -d '\r' < "${_OB_CONSOLE_LOG}" | tail -n 35 >&2 || true; }
+		_ob_console_capture_stop
+		_ob_pxe_server_stop
+		return 1
+	fi
+	_ob_console_capture_stop
+	_ob_pxe_server_stop
+	_vm_postboot_openbsd "${_ob_user}" "${_ob_ip}" 22 || true
+}

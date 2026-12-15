@@ -241,10 +241,6 @@ _vm_provision_netbsd_offline() {
 		fi
 		rm -f "${_nb_mnt}.err" 2> "/dev/null" || true
 	done
-	if [ "${_nb_ok}" -ne 1 ]; then
-		gpart show "${_nb_md}" >&2 2> "/dev/null" || true
-		[ -n "${_nb_err}" ] && _ui_warn "Detalhes UFS NetBSD: ${_nb_err}" >&2
-	fi
 	${ELEVATE} mdconfig -d -u "${_nb_md}" > "/dev/null" 2>&1 || true
 	rmdir "${_nb_mnt}" 2> "/dev/null" || true
 	[ "${_nb_ok}" -eq 1 ]
