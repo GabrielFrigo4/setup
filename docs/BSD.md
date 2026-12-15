@@ -111,45 +111,34 @@ Em estações de trabalho móveis e desktops com processadores Intel Core de 12�
 
 #### B. Matriz Comparativa de Versões e Status DRM
 
-| Versão / Ramo do FreeBSD                                  | Driver DRM                                 | Pacote Firmware Intel Alder Lake | Suíte Mesa            | Status Operacional para Intel Iris Xe (Alder Lake)                                                                                          |
-| :-------------------------------------------------------- | :----------------------------------------- | :------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| **FreeBSD 15.0-RELEASE** (EoL 30/09/2026)                 | `drm-66-kmod 6.6.25`                       | `20250109`                       | Série `25.x` / `26.0` | **Estável:** Opera em GTT v3, sem perda de páginas `shmem` ou anomalias de Vulkan.                                                          |
-| **FreeBSD 15.1-RELEASE (`quarterly`)**                    | `drm-612-kmod 6.12.85.1501000_2`           | `20260519.1501000`               | `26.2.2`              | **Crítico / Instável:** Falhas de Vulkan, preempção em `rcs0` e perda de páginas `shmem` sob swap.                                          |
-| **FreeBSD 15.1-RELEASE (`latest`)**                       | `drm-612-kmod 6.12.110.1501000_3`          | `20260519.1501000`               | `26.2.2_1`            | **Melhorado:** Corrige Vulkan (commit `3e1c3ad47598`), reduz travamentos (PR 295625), mas vulnerável a `shmem` sob swap.                    |
-| **FreeBSD 15.2-BETA1 / `stable/15`** (Release 08/12/2026) | `drm-612-kmod 6.12.110_3` / `drm-66-kmod`  | `20260519`                       | `26.2.2_1`            | **Kernel Atualizado:** OpenZFS `2.4.4`, `PR #2268` (GuC `0x6`), `D58194` e `D58195`, aguardando merge do patch `shmem` (`D59481`/`D59883`). |
-| **FreeBSD 16.0-CURRENT (`main`)**                         | `drm-612-kmod` / `drm_v6.13` / `drm_v6.14` | `20260519`                       | `26.2.2_1` / `devel`  | **Experimental:** Transição estrutural de `struct page` (`D58320`/`D58498`), sujeita a panics de _unwiring_.                                |
+| Versão / Ramo do FreeBSD                  | Driver DRM                                 | Pacote Firmware Intel Alder Lake | Suíte Mesa            | Status Operacional para Intel Iris Xe (Alder Lake)                                                                                          |
+| :---------------------------------------- | :----------------------------------------- | :------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| **FreeBSD 15.0-RELEASE** (EoL 30/09/2026) | `drm-66-kmod 6.6.25`                       | `20250109`                       | Série `25.x` / `26.0` | **Estável:** Opera em GTT v3, sem perda de páginas `shmem` ou anomalias de Vulkan.                                                          |
+| **FreeBSD 15.1-RELEASE (`quarterly`)**    | `drm-612-kmod 6.12.85.1501000_2`           | `20260519.1501000`               | `26.2.2`              | **Crítico / Instável:** Falhas de Vulkan, preempção em `rcs0` e perda de páginas `shmem` sob swap.                                          |
+| **FreeBSD 15.1-RELEASE (`latest`)**       | `drm-612-kmod 6.12.110.1501000_3`          | `20260519.1501000`               | `26.2.2_1`            | **Melhorado:** Corrige Vulkan (commit `3e1c3ad47598`), reduz travamentos (PR 295625), mas vulnerável a `shmem` sob swap.                    |
+| **FreeBSD 15.2-RELEASE**                  | `graphics/drm-kmod` (`drm-612-kmod`)       | `20260519.1502000`               | `26.2.2_1`            | **Estável (Atual):** OpenZFS `2.4.4`, `PR #2268` (GuC `0x6`), correções `D58194`/`D58195` e `drm-612-kmod` nativo sem necessidade de trava. |
+| **FreeBSD 16.0-CURRENT (`main`)**         | `drm-612-kmod` / `drm_v6.13` / `drm_v6.14` | `20260519`                       | `26.2.2_1` / `devel`  | **Experimental:** Transição estrutural de `struct page` (`D58320`/`D58498`), sujeita a panics de _unwiring_.                                |
 
 ---
 
-#### C. Estratégia Canônica (`hosts/vostro3520-freebsd.sh`): Downgrade Seletivo `< 15.2` e Upgrade Automático `>= 15.2`
+#### C. Estratégia Canônica (`hosts/vostro3520-freebsd.sh`): `graphics/drm-kmod` Direto no FreeBSD 15.2+
 
-Para restabelecer estabilidade imediata e determinística em hardware Intel Alder Lake sem poluir receitas portáteis, o perfil opt-in [`hosts/vostro3520-freebsd.sh`](../hosts/vostro3520-freebsd.sh) inspeciona `freebsd-version -u`:
+Para manter estabilidade determinística em hardware Intel Alder Lake sem poluir receitas portáteis, o perfil opt-in [`hosts/vostro3520-freebsd.sh`](../hosts/vostro3520-freebsd.sh) instala diretamente `graphics/drm-kmod` + `graphics/gpu-firmware-intel-kmod-alderlake` (sem trava legada de `drm-66-kmod`):
 
-- **Versões `< 15.2` (15.0 / 15.1):** Aplica downgrade seletivo para `graphics/drm-66-kmod` + `graphics/gpu-firmware-intel-kmod-alderlake` e trava a versão com `pkg lock -y drm-66-kmod`.
-- **Versões `>= 15.2`:** Destrava automaticamente (`pkg unlock -y drm-66-kmod`) e instala `graphics/drm-kmod` padrão.
-
-1. **Criação de Boot Environment Preventivo no ZFS:**
+1. **Instalação do Driver DRM e Firmware Alder Lake:**
 
     ```sh
-    bectl create pre-drm66-fix
+    pkg install --yes graphics/drm-kmod graphics/gpu-firmware-intel-kmod-alderlake multimedia/libva-intel-media-driver multimedia/libva-utils
     ```
 
-2. **Substituição Atômica e Travamento de Pacotes:**
-
-    ```sh
-    pkg delete -f -y drm-kmod drm-612-kmod
-    pkg install -y drm-66-kmod gpu-firmware-intel-kmod-alderlake multimedia/libva-intel-media-driver multimedia/libva-utils
-    pkg lock -y drm-66-kmod
-    ```
-
-3. **Garantia de Carregamento Tardo do Driver no `/etc/rc.conf`:**
+2. **Garantia de Carregamento Tardo do Driver no `/etc/rc.conf`:**
    O módulo `i915kms.ko` não deve ser carregado prematuramente no `/boot/loader.conf` (onde reside na `module_blacklist`), mas sim através da infraestrutura de inicialização de serviços:
 
     ```sh
     sysrc kld_list+="i915kms"
     ```
 
-4. **Parametrização Consolidada no `/boot/loader.conf`:**
+3. **Parametrização Consolidada no `/boot/loader.conf`:**
    Valores de tunables com pontos não devem ser aplicados via `sysrc`, exigindo inserção direta no arquivo de configuração do bootloader:
 
     ```ini
@@ -172,12 +161,12 @@ Para restabelecer estabilidade imediata e determinística em hardware Intel Alde
     vfs.zfs.txg.timeout=10
     ```
 
-5. **Proporção Canônica de Memória em 8 Partes (Host 16 GB):**
+4. **Proporção Canônica de Memória em 8 Partes (Host 16 GB):**
     - **1/8 VM Bhyve:** 2 GB reservados para convidados virtuais sob demanda em 16 GB (piso 1 GB).
     - **3/8 ZFS ARC:** 6 GB configurados no ARC em 16 GB (`vfs.zfs.arc.max="6442450944"`), preservando memória contra saturação.
     - **4/8 Host & DRM:** 8 GB disponíveis para o KDE Plasma 6, navegadores, compilações e buffers GEM da GPU integrada.
 
-6. **Runbook de Verificação e Auditoria Pós-Reboot:**
+5. **Runbook de Verificação e Auditoria Pós-Reboot:**
     ```sh
     sysctl vfs.zfs.arc.max vfs.zfs.arc.min kern.maxfiles kern.ipc.shmmax
     sysctl compat.linuxkpi.i915_enable_psr compat.linuxkpi.i915_enable_psr2_sel_fetch compat.linuxkpi.i915_enable_fbc compat.linuxkpi.i915_enable_dc compat.linuxkpi.i915_enable_guc

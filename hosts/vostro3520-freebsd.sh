@@ -14,21 +14,8 @@ _ui_step "Aplicando ajustes de hardware para Dell Vostro 3520 (FreeBSD)..."
 ### --------------------------------
 ### INTEL ALDER LAKE DRM
 ### --------------------------------
-_fb_ver="$(freebsd-version -u 2> "/dev/null" || uname -r)"; _fb_num="${_fb_ver%%-*}"
-_fb_maj="${_fb_num%%.*}"; _fb_maj="${_fb_maj%%[!0-9]*}"; _fb_min="${_fb_num#*.}"; _fb_min="${_fb_min%%[!0-9]*}"
-
-if [ "${_fb_maj:-15}" -lt 15 ] || { [ "${_fb_maj:-15}" -eq 15 ] && [ "${_fb_min:-0}" -lt 2 ]; }; then
-	if ! pkg info -e drm-66-kmod > "/dev/null" 2>&1; then
-		${ELEVATE} pkg delete -f -y drm-kmod drm-612-kmod > "/dev/null" 2>&1 || true
-		${ELEVATE} pkg install --yes graphics/drm-66-kmod graphics/gpu-firmware-intel-kmod-alderlake \
-			multimedia/libva-intel-media-driver multimedia/libva-utils 2> "/dev/null" || true
-	fi
-	pkg lock -l 2> "/dev/null" | grep -q "drm-66-kmod" || ${ELEVATE} pkg lock -y drm-66-kmod > "/dev/null" 2>&1 || true
-else
-	pkg lock -l 2> "/dev/null" | grep -q "drm-66-kmod" && ${ELEVATE} pkg unlock -y drm-66-kmod > "/dev/null" 2>&1 || true
-	${ELEVATE} pkg install --yes graphics/drm-kmod graphics/gpu-firmware-intel-kmod-alderlake \
-		multimedia/libva-intel-media-driver multimedia/libva-utils 2> "/dev/null" || true
-fi
+${ELEVATE} pkg install --yes graphics/drm-kmod graphics/gpu-firmware-intel-kmod-alderlake \
+	multimedia/libva-intel-media-driver multimedia/libva-utils 2> "/dev/null" || true
 
 case " $(sysrc -n kld_list 2> "/dev/null" || true) " in *"/boot/modules/i915kms.ko"*) ${ELEVATE} sysrc kld_list-="/boot/modules/i915kms.ko" > "/dev/null" 2>&1 || true ;; esac
 case " $(sysrc -n kld_list 2> "/dev/null" || true) " in *" i915kms "*) ;; *) ${ELEVATE} sysrc kld_list+="i915kms" > "/dev/null" 2>&1 || true ;; esac
