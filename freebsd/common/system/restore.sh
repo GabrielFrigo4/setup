@@ -22,9 +22,20 @@ _be_supported() {
 
 _be_valid_slot() {
 	case "${1:-}" in
-		system|agent) return 0 ;;
-		*) _ui_err "Slot inválido '${1:-}' (use 'system' ou 'agent')."; return 1 ;;
+		system|agent|manual) return 0 ;;
+		*) _ui_err "Slot inválido '${1:-}' (use 'manual', 'system' ou 'agent')."; return 1 ;;
 	esac
+}
+
+_be_rename_default() {
+	_be_supported || return 0
+	_cur_n="$({ ${ELEVATE} bectl list -H 2> "/dev/null" || bectl list -H 2> "/dev/null" || true; } | awk -F '	' '$2 ~ /N/ {print $1; exit}')"
+	[ "${_cur_n}" = "default" ] || return 0
+	_rel="$(freebsd-version -u 2> "/dev/null" | sed 's/-p[0-9]*$//')"
+	[ -n "${_rel}" ] || return 0
+	if ! { ${ELEVATE} bectl list -H 2> "/dev/null" || true; } | awk -v n="${_rel}" '$1 == n { f=1 } END { exit !f }'; then
+		${ELEVATE} bectl rename default "${_rel}" > "/dev/null" 2>&1 && _ui_info "BE 'default' renomeado para '${_rel}'." || true
+	fi
 }
 
 _be_prune_slot() {
@@ -47,9 +58,10 @@ _be_prune_slot() {
 }
 
 _be_checkpoint() {
-	_slot="${1:-agent}"
+	_slot="${1:-manual}"
 	_be_valid_slot "${_slot}" || return 1
 	_be_supported || return 0
+	_be_rename_default
 	_new="env-auto-${_slot}-$(date +%Y%m%d-%H%M%S)"
 	if { ${ELEVATE} bectl list -H 2> "/dev/null" || true; } | awk -v n="${_new}" '$1 == n { f=1 } END { exit !f }'; then
 		sleep 1
@@ -67,17 +79,21 @@ _action="${1:-checkpoint}"
 case "${_action}" in
 	-h|--help|help)
 		cat <<- 'EOF'
-			Uso: restore.sh <checkpoint|status|clean> [system|agent]
+			Uso: restore.sh <checkpoint|status|clean|rename-default> [manual|system|agent]
 			  checkpoint [slot]  Cria BE rotativo 1-para-1 (env-auto-<slot>-<timestamp>)
 			  status, list       Exibe BEs automáticos e ativo
-			  clean [slot]       Remove BEs automáticos inativos
+			  clean [slot]       Remove todos os BEs inativos exceto N e R (ou só o slot)
+			  rename-default     Renomeia BE ativo 'default' para a release (X.Y-RELEASE)
 		EOF
 		;;
 	checkpoint|save)
-		_be_checkpoint "${1:-agent}"
+		_be_checkpoint "${1:-manual}"
 		;;
-	system|agent)
+	system|agent|manual)
 		_be_checkpoint "${_action}"
+		;;
+	rename-default)
+		_be_rename_default
 		;;
 	status|list)
 		_be_supported || { _ui_info "ZFS/bectl indisponível neste ambiente."; exit 0; }
