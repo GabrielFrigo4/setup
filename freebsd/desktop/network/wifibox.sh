@@ -45,7 +45,7 @@ _wb_patch() {
 
 [ -n "${PASSTHRU_PCI}" ] && _wb_patch "${_wb_dir}/bhyve.conf" "s#^passthru=.*#passthru=${PASSTHRU_PCI}#" "0644"
 _wb_patch "${_wb_dir}/appliance/interfaces.conf" 's#(^[[:space:]]*address[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)#\1'"${SUBNET_PREFIX}"'.\3#' "0640"
-_wb_patch "${_wb_dir}/appliance/udhcpd.conf" 's|(^[[:space:]]*(start|end|opt[[:space:]]+router)[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)|\1'"${SUBNET_PREFIX}"'.\4|; s|^[[:space:]]*opt[[:space:]]+dns[[:space:]].*|opt dns 1.1.1.1 9.9.9.9 %%DNS%%|; s|^[[:space:]]*opt[[:space:]]+domain[[:space:]]+%%DOMAIN%%|#opt domain %%DOMAIN%%|; s|^[[:space:]]*opt[[:space:]]+lease[[:space:]].*|opt lease 600|' "0640"
+_wb_patch "${_wb_dir}/appliance/udhcpd.conf" 's@(^[[:space:]]*(start|end|opt[[:space:]]+router)[[:space:]]+)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)@\1'"${SUBNET_PREFIX}"'.\4@; s@^[[:space:]]*opt[[:space:]]+dns[[:space:]].*@opt dns 1.1.1.1 9.9.9.9 %%DNS%%@; s@^[[:space:]]*opt[[:space:]]+domain[[:space:]]+%%DOMAIN%%@#opt domain %%DOMAIN%%@; s@^[[:space:]]*opt[[:space:]]+lease[[:space:]].*@opt lease 600@' "0640"
 _wb_patch "${_wb_dir}/appliance/uds_passthru.conf" 's#(^network=)([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)#\1'"${SUBNET_PREFIX}"'.\3#' "0640"
 
 _wb_wpa="${_wb_dir}/wpa_supplicant/wpa_supplicant.conf"
