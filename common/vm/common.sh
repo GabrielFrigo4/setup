@@ -140,7 +140,7 @@ _VM_VIRSH_MODE=""
 _vm_virsh() {
 	_vv_uri="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
 	if [ -z "${_VM_VIRSH_MODE}" ]; then
-		if [ "$(id -u)" -eq 0 ] || { command -v timeout > "/dev/null" 2>&1 && timeout 2 virsh -c "${_vv_uri}" list > "/dev/null" 2>&1; }; then
+		if [ "$(id -u)" -eq 0 ] || id -Gn 2> "/dev/null" | grep -qw libvirt; then
 			_VM_VIRSH_MODE="direct"
 		else
 			_VM_VIRSH_MODE="elevate"
