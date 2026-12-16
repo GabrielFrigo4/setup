@@ -199,7 +199,7 @@ case "${DETECTED_OS}" in
 	illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}" ;;
 	linux)
 		sh "${_setup_root}/common/vm/backend-kvm.sh" create "${_vm_name}" "${_guest_id}" "${_img_path}" "${_vm_user}" "${_vm_ip}" "${_ram}" "${_cpus}" "${_disk}"
-		_vm_ip="$(_vm_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || echo "${_vm_ip}")"
+		[ "${_guest_id}" = "wn" ] && _vm_ip="" || _vm_ip="$(_vm_kvm_resolve_ip "${_vm_name}" 15 || true)"
 		;;
 	macos|netbsd)
 		if [ "${_guest_id}" = "mx" ] && [ "${DETECTED_OS}" = "macos" ]; then
@@ -246,8 +246,8 @@ if ! _prov_is_virgin && [ -n "${_vm_ip}" ]; then
 	_boot_flags="$(_prov_to_boot_flags)"
 	# shellcheck disable=SC2086
 	sh "${_setup_root}/common/vm/bootstrap.sh" "${_guest_id}" "${_vm_user}" "${_vm_ip}" --port "${_ssh_port}" ${_boot_flags}
-elif _prov_is_virgin; then
-	_ui_info "Modo virgin: VM '${_vm_name}' criada sem alterações adicionais."
+elif _prov_is_virgin; then _ui_info "Modo virgin: VM '${_vm_name}' criada sem alterações adicionais."
+else _ui_warn "IP de '${_vm_name}' não resolvido; bootstrap ignorado. Execute '${_guest_id} bootstrap' quando a VM estiver online."
 fi
 
 _cleanup_vm_cache

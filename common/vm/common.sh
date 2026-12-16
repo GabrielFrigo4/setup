@@ -62,6 +62,9 @@ _vm_default_ip() {
 }
 
 . "${_setup_root}/common/vm/state.sh"
+if [ -z "${ELEVATE+x}" ] && [ -f "${_setup_root:-}/core/elevate.sh" ]; then
+	. "${_setup_root}/core/elevate.sh"
+fi
 
 _vm_find_vault_key() {
 	_k=""
@@ -149,8 +152,19 @@ _vm_virsh() {
 	if [ "${_VM_VIRSH_MODE}" = "direct" ]; then
 		LC_ALL=C virsh -c "${_vv_uri}" "$@"
 	else
-		${ELEVATE} env LC_ALL=C virsh -c "${_vv_uri}" "$@"
+		${ELEVATE:-} env LC_ALL=C virsh -c "${_vv_uri}" "$@"
 	fi
+}
+
+_vm_kvm_resolve_ip() {
+	_kri_vm="$1"; _kri_max="${2:-15}"; _kri_i=0
+	while [ "${_kri_i}" -lt "${_kri_max}" ]; do
+		_kri_ip="$(_vm_virsh domifaddr "${_kri_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+		[ -n "${_kri_ip}" ] && { printf '%s\n' "${_kri_ip}"; return 0; }
+		_kri_i=$((_kri_i + 1))
+		[ "${_kri_i}" -lt "${_kri_max}" ] && sleep 2
+	done
+	return 1
 }
 
 _vm_kvm_docker_compat() {
