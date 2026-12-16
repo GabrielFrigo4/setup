@@ -33,6 +33,7 @@ _run "${_common}/vcs/tools.sh"
 _run "${_common}/editors/install.sh"
 _run "${_common}/languages/python.sh"
 _run "${_common}/languages/java.sh"
+_run "${_common}/languages/ruby.sh"
 _run "${_common}/fonts/fonts.sh"
 
 _ui_ok "Instalação do desktop NetBSD finalizada com sucesso!"

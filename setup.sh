@@ -65,7 +65,7 @@ if [ -z "${_profile}" ]; then
 	_ui_sub "1) base            (Clean Host portátil)"
 	_ui_sub "2) desktop         (Desktop completo: ${DETECTED_DISTRO})"
 	_ui_sub "3) virtualization  (Containers, Jails & Bhyve)"
-	_ui_sub "4) dev-host        (Editores, Python, Java, Got, Docs, AI & Linters)"
+	_ui_sub "4) dev-host        (Editores, Python, Java, Ruby, Got, Docs, AI & Linters)"
 	_ui_sub "5) host            (Quirks de hardware em hosts/ — Opt-In)"
 	_ui_sub "6) server          (Servidor Headless)"
 	_ui_sub "7) doctor          (Diagnóstico multiplataforma)"
@@ -159,7 +159,7 @@ case "${_profile}" in
 				_run_recipe "${_repo_root}/${_r}"
 			done
 		else
-			for _r in common/vcs/tools.sh common/vcs/got.sh common/languages/toolchain.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
+			for _r in common/vcs/tools.sh common/vcs/got.sh common/languages/toolchain.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/languages/ruby.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do
 				_run_recipe "${_repo_root}/${_r}"
 			done
 		fi ;;
