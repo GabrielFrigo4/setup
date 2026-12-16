@@ -81,6 +81,7 @@ Todo componente deste ecossistema (`Shell`, `Setup`, `Profile`, `Vault`, `Templa
 
 - **Provisionamento completo em um comando:** `lx`, `fb`, `ob`, `nb`, `ix` (VMs) e `fbc`, `lxc`, `ixc` (containers) auto-instalam dependências de host ausentes, baixam imagens oficiais verificadas, aplicam o perfil escolhido (`--env`, `--server`, `--dev`, `--icpc`, `--contest`, `--distro debian|rocky|devuan|alpine`) e transferem/destravam `vault.key` automaticamente quando `--vault` é solicitado.
 - **Compatibilidade Linux pronta para daemons:** no FreeBSD (Linuxulator) e no OmniOS (LX-branded Zones), `lxc` provisiona **Devuan + OpenRC** com bloqueio preventivo contra `systemd`, garantindo que bancos de dados e serviços (`postgresql`, `mariadb`, `mongodb`, `nginx`) subam redondos de primeira via `rc-service`.
+- **Runtime base unificado (`Python 3` stdlib):** [`common/cli/python-runtime.sh`](common/cli/python-runtime.sh) instala `Python 3` nos perfis `base`, `shells` e `server` (mantido também em `virtualization` como rede de segurança), sustentando os núcleos sem dependências externas (`common/vm/_vm/` e `Shell/library/hypervisor/_hyp/`) sem gerar bytecode; no FreeBSD, o roadmap complementa esse núcleo com `flua`.
 
 ## 📂 Estrutura do Projeto
 
@@ -88,7 +89,7 @@ Todo componente deste ecossistema (`Shell`, `Setup`, `Profile`, `Vault`, `Templa
 - **[`setup.sh`](setup.sh)** — **Orquestrador em Camadas:** Executa perfis (`base`, `shells`, `desktop`, `virtualization`, `dev-host`, `icpc`, `contest`, `host`, `server`), além de `doctor`, `audit` e `test`.
 - **[`core/`](core/README.md)** — **Biblioteca de Fundação:** Detecção de plataforma (`detect.sh`), elevação (`elevate.sh`), pacotes (`pkg.sh`), permissões (`perms.sh`) e interface TUI (`ui.sh`).
 - **[`hosts/`](hosts/README.md)** — **Perfis de Hardware Opt-In:** Quirks específicos por máquina física (`vostro3520-freebsd.sh`).
-- **[`common/`](common/README.md)** — **Receitas Multiplataforma:** CLI, editores, fontes, gráficos/shaders, Python, Java, Git/Got (`got.sh`), linters, escritório, ISOs e segurança.
+- **[`common/`](common/README.md)** — **Receitas Multiplataforma:** CLI (incluindo runtime base `python-runtime.sh`), VMs ([`vm/`](common/vm/README.md)), editores, fontes, gráficos/shaders, Python, Java, Git/Got (`got.sh`), linters, escritório, ISOs e segurança.
 - **[`freebsd/`](freebsd/README.md)** — **FreeBSD Nativo:** Tunables de kernel (`common/`), Jails/Bastille/Bhyve/Podman (`container/`), KDE Plasma 6 (`desktop/`) e guest KVM (`server/`).
 - **[`openbsd/`](openbsd/README.md)** — **OpenBSD Nativo:** `doas.conf`, `sysctl.conf`, `xenodm`, `pkg_add` (`git`, `got`, CLI, editores) e baseline de servidor.
 - **[`netbsd/`](netbsd/README.md)** — **NetBSD Nativo:** Bootstrap `pkgin` (`pkgsrc`), `doas`/`sudo`, `sysctl`, pacotes desktop (`got`, CLI, editores) e baseline de servidor.

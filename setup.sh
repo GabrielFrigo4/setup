@@ -65,7 +65,7 @@ if [ -z "${_profile}" ]; then
 	_ui_sub "1) base            (Clean Host portátil)"
 	_ui_sub "2) desktop         (Desktop completo: ${DETECTED_DISTRO})"
 	_ui_sub "3) virtualization  (Containers, Jails & Bhyve)"
-	_ui_sub "4) dev-host        (Editores, Python, Java 25, Got, Docs, AI & Linters)"
+	_ui_sub "4) dev-host        (Editores, Python, Java, Got, Docs, AI & Linters)"
 	_ui_sub "5) host            (Quirks de hardware em hosts/ — Opt-In)"
 	_ui_sub "6) server          (Servidor Headless)"
 	_ui_sub "7) doctor          (Diagnóstico multiplataforma)"
@@ -86,9 +86,9 @@ fi
 case "${_profile}" in
 	base)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
-			for _r in common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh; do _run_recipe "${_repo_root}/${_r}"; done
+			for _r in common/cli/python-runtime.sh common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh; do _run_recipe "${_repo_root}/${_r}"; done
 		else
-			for _r in common/system/nopass.sh common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
+			for _r in common/system/nopass.sh common/cli/python-runtime.sh common/cli/core.sh common/cli/shells.sh common/vcs/tools.sh common/fonts/fonts.sh; do _run_recipe "${_repo_root}/${_r}"; done
 			case "${DETECTED_OS}" in
 				freebsd)
 					for _r in freebsd/common/system/sysctl.sh freebsd/desktop/system/system.sh freebsd/desktop/system/ttys.sh freebsd/desktop/system/zfs-arc.sh freebsd/desktop/devices/filesystem.sh; do _run_recipe "${_repo_root}/${_r}"; done ;;
@@ -163,7 +163,7 @@ case "${_profile}" in
 				_run_recipe "${_repo_root}/${_r}"
 			done
 		fi ;;
-	shells) _run_recipe "${_repo_root}/common/cli/shells.sh" ;;
+	shells) _run_recipe "${_repo_root}/common/cli/python-runtime.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh" ;;
 	icpc) _run_recipe "${_repo_root}/common/languages/icpc.sh" ;;
 	contest) _run_recipe "${_repo_root}/common/languages/contest.sh" ;;
 	workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
@@ -178,14 +178,14 @@ case "${_profile}" in
 		else _ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: $(ls "${_repo_root}/hosts/"*.sh 2> "/dev/null" | xargs -n1 basename 2> "/dev/null" || echo nenhum)"; fi ;;
 	server)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
-			_run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			_run_recipe "${_repo_root}/common/cli/python-runtime.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
 			case "${DETECTED_OS}" in
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
 				netbsd)  _run_recipe "${_repo_root}/netbsd/server/base.sh" ;;
 				illumos) _run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 			esac
 		else
-			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
+			_run_recipe "${_repo_root}/common/system/persist.sh"; _run_recipe "${_repo_root}/common/cli/python-runtime.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"
 			case "${DETECTED_OS}" in
 				freebsd) _run_recipe "${_repo_root}/freebsd/common/system/sysctl.sh" ;;
 				openbsd) _run_recipe "${_repo_root}/openbsd/server/base.sh" ;;
