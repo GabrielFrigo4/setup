@@ -49,8 +49,19 @@ case "${_action}" in
 		${_elev} zfs create -V "${_disk}" "${_zvol}" 2> "/dev/null" || true
 		if [ "${_guest_id}" != "ob" ] && [ "${_guest_id}" != "wn" ] && [ -n "${_img_path}" ] && [ -f "${_img_path}" ]; then
 			_ui_sub "Gravando imagem base em /dev/zvol/rdsk/${_zvol}..."
-			${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=4m 2> "/dev/null" || \
-				${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=1048576 2> "/dev/null"
+			case "${_img_path}" in
+				*.qcow2)
+					if ! command -v qemu-img > "/dev/null" 2>&1; then
+						_ui_err "qemu-img ausente para converter '${_img_path}' em raw no OmniOS."
+						exit 1
+					fi
+					${_elev} qemu-img convert -n -f qcow2 -O raw "${_img_path}" "/dev/zvol/rdsk/${_zvol}"
+					;;
+				*)
+					${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=4m 2> "/dev/null" || \
+						${_elev} dd if="${_img_path}" of="/dev/zvol/rdsk/${_zvol}" bs=1048576 2> "/dev/null"
+					;;
+			esac
 		fi
 
 		_ci_iso="/zones/${_vm_name}/cidata.iso"
@@ -182,7 +193,7 @@ case "${_action}" in
 	ip)
 		_gid=""
 		case "${_vm_name}" in
-			debian|lx*)  _gid="lx" ;;
+			debian|rocky|lx*) _gid="lx" ;;
 			FreeBSD|fb*) _gid="fb" ;;
 			OpenBSD|ob*) _gid="ob" ;;
 			NetBSD|nb*)  _gid="nb" ;;
@@ -205,7 +216,7 @@ case "${_action}" in
 		${_elev} zfs destroy -rf "${_pool}/zones/${_vm_name}" > "/dev/null" 2>&1 || true
 		_clean_ip=""
 		case "${_vm_name}" in
-			debian)  _clean_ip="$(_vm_default_ip lx)" ;;
+			debian|rocky) _clean_ip="$(_vm_default_ip lx)" ;;
 			FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 			OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 			NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
@@ -213,6 +224,7 @@ case "${_action}" in
 			Windows) _clean_ip="$(_vm_default_ip wn)" ;;
 		esac
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}" 22
+		_vm_state_delete "${_vm_name}"
 		_ui_ok "VM bhyve '${_vm_name}' removida."
 		;;
 	*)

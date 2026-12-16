@@ -141,7 +141,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 _pkgs=""
 [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ] || [ "${_vault}" -eq 1 ] && _pkgs="git"
-if [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; then _pkgs="${_pkgs:+${_pkgs} }curl"; fi
+if { [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; } && ! command -v curl > "/dev/null" 2>&1; then _pkgs="${_pkgs:+${_pkgs} }curl"; fi
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in

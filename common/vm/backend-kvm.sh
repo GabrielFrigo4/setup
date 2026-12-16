@@ -78,9 +78,11 @@ case "${_action}" in
 			[ "${_guest_id}" = "ix" ] && _k_bus="sata"
 			_k_gfx="--graphics none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
+			_k_cpu=""
+			[ "${_guest_id}" = "lx" ] && _k_cpu="--cpu host-model"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
-				--machine q35 --memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
+				--machine q35 ${_k_cpu} --memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=${_k_bus}" \
 				--disk "path=${_ci_iso},device=cdrom,bus=sata" \
 				--network network=default,model=virtio \
@@ -243,6 +245,7 @@ case "${_action}" in
 		_virsh undefine "${_vm_name}" --nvram --snapshots-metadata --remove-all-storage 2> "/dev/null" || _virsh undefine "${_vm_name}" --remove-all-storage > "/dev/null" 2>&1 || _virsh undefine "${_vm_name}" > "/dev/null" 2>&1 || true
 		${ELEVATE} rm -f "${_pool_dir}/${_vm_name}-cidata.iso" "${_pool_dir}/${_vm_name}.qcow2" 2> "/dev/null" || true
 		[ -n "${_k_ip}" ] && _vm_clean_known_hosts "${_k_ip}"
+		_vm_state_delete "${_vm_name}"
 		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
 		;;
 	*)
