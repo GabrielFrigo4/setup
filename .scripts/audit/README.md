@@ -28,9 +28,9 @@ make audit
 PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/all.py
 ```
 
-Para auditar skills, rules e `AGENTS.md` de qualquer repositório (com promoção de avisos via `--strict`):
+Para auditar skills, rules e `AGENTS.md` de qualquer repositório (avisos são fatais por padrão; `--warn-only` permite diagnóstico local não bloqueante e `--strict` permanece por compatibilidade):
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root .
-PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root ../Shell --strict
+PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root ../Shell --warn-only
 ```

@@ -321,7 +321,16 @@ def main():
     parser.add_argument("--max-bytes", type=int, default=6144, help="Meta de bytes por núcleo (padrão: 6144)")
     parser.add_argument("--desc-soft", type=int, default=360, help="Meta de chars em description (padrão: 360)")
     parser.add_argument("--desc-hard", type=int, default=1024, help="Teto rígido de chars em description (padrão: 1024)")
-    parser.add_argument("--strict", action="store_true", help="Promove todos os avisos a erro")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Mantido por compatibilidade (avisos já são fatais por padrão)",
+    )
+    parser.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="Exibe avisos sem falhar o código de saída (apenas diagnóstico local)",
+    )
     args = parser.parse_args()
 
     repo_root = (
@@ -363,7 +372,7 @@ def main():
         for label, msg in warnings:
             print(f"  - [{label}]: {msg}")
 
-    if args.strict and warnings:
+    if warnings and (args.strict or not args.warn_only):
         errors.extend(warnings)
 
     if errors:
