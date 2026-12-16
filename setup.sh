@@ -71,7 +71,7 @@ if [ -z "${_profile}" ]; then
 	_ui_sub "7) doctor          (Diagnóstico multiplataforma)"
 	_ui_sub "8) workspace       (Cria ~/Workspace e clona repositórios hub)"
 	_ui_sub "q) Sair"
-	printf "Opção [1-8]: "; read -r _choice || _choice="q"
+	_ui_prompt _choice "Opção [1-8]: " "q" || _choice="q"
 	case "${_choice}" in
 		1) _profile="base" ;; 2) _profile="desktop" ;; 3) _profile="virtualization" ;;
 		4) _profile="dev-host" ;; 5) _profile="host" ;; 6) _profile="server" ;;
@@ -144,6 +144,7 @@ case "${_profile}" in
 			_ui_warn "Perfil 'virtualization' ignorado dentro de container."
 			exit 0
 		fi
+		_run_recipe "${_repo_root}/common/cli/python-runtime.sh"
 		if [ "${DETECTED_OS}" = "freebsd" ]; then
 			for _r in freebsd/container/jails.sh freebsd/container/bastille.sh freebsd/container/bhyve.sh freebsd/container/podman.sh; do _run_recipe "${_repo_root}/${_r}"; done
 		elif [ "${DETECTED_OS}" = "linux" ]; then

@@ -45,10 +45,10 @@ _vm_alloc_ip() {
 	_a_def_name=""
 	case "${_a_guest}" in
 		lx) _a_def_name="${LINUX_VM_NAME:-debian}" ;;
-		fb) _a_def_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
-		ob) _a_def_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
-		nb) _a_def_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-		ix) _a_def_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
+		fb) _a_def_name="${FREEBSD_VM_NAME:-freebsd}" ;;
+		ob) _a_def_name="${OPENBSD_VM_NAME:-openbsd}" ;;
+		nb) _a_def_name="${NETBSD_VM_NAME:-netbsd}" ;;
+		ix) _a_def_name="${ILLUMOS_VM_NAME:-omnios}" ;;
 	esac
 	_a_used=" "
 	_a_dir="$(_vm_state_dir)"

@@ -19,13 +19,13 @@ _vm_require_bare_metal "vm-create (${_guest_id})" || exit 1
 _vm_name=""; _vm_name_explicit=0; _vm_user_explicit=0; _req_distro=""; _iso_path=""
 case "${_guest_id}" in
 	lx) _vm_name="${LINUX_VM_NAME:-debian}" ;;
-	fb) _vm_name="${FREEBSD_VM_NAME:-FreeBSD}" ;;
-	ob) _vm_name="${OPENBSD_VM_NAME:-OpenBSD}" ;;
-	nb) _vm_name="${NETBSD_VM_NAME:-NetBSD}" ;;
-	ix) _vm_name="${ILLUMOS_VM_NAME:-OmniOS}" ;;
-	wn) _vm_name="${WINDOWS_VM_NAME:-Windows}" ;;
-	mx) _vm_name="${MACOS_VM_NAME:-macOS}" ;;
-	ad) _vm_name="${ANDROID_VM_NAME:-Android}" ;;
+	fb) _vm_name="${FREEBSD_VM_NAME:-freebsd}" ;;
+	ob) _vm_name="${OPENBSD_VM_NAME:-openbsd}" ;;
+	nb) _vm_name="${NETBSD_VM_NAME:-netbsd}" ;;
+	ix) _vm_name="${ILLUMOS_VM_NAME:-omnios}" ;;
+	wn) _vm_name="${WINDOWS_VM_NAME:-windows}" ;;
+	mx) _vm_name="${MACOS_VM_NAME:-macos}" ;;
+	ad) _vm_name="${ANDROID_VM_NAME:-android}" ;;
 	*)  _ui_err "Guest inválido '${_guest_id}'. Use lx, fb, ob, nb, ix, wn, mx ou ad."; exit 1 ;;
 esac
 
@@ -247,7 +247,7 @@ if ! _prov_is_virgin && [ -n "${_vm_ip}" ]; then
 	# shellcheck disable=SC2086
 	sh "${_setup_root}/common/vm/bootstrap.sh" "${_guest_id}" "${_vm_user}" "${_vm_ip}" --port "${_ssh_port}" ${_boot_flags}
 elif _prov_is_virgin; then _ui_info "Modo virgin: VM '${_vm_name}' criada sem alterações adicionais."
-else _ui_warn "IP de '${_vm_name}' não resolvido; bootstrap ignorado. Execute '${_guest_id} bootstrap' quando a VM estiver online."
+else _ui_warn "IP de '${_vm_name}' não resolvido; bootstrap ignorado. Execute '${_guest_id} bootstrap' quando a VM estiver online."; [ "${_req_distro}" = "rocky" ] && _setup_warn_x86_64_v3 "Rocky Linux"
 fi
 
 _cleanup_vm_cache

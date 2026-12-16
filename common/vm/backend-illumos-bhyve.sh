@@ -194,11 +194,11 @@ case "${_action}" in
 		_gid=""
 		case "${_vm_name}" in
 			debian|rocky|lx*) _gid="lx" ;;
-			FreeBSD|fb*) _gid="fb" ;;
-			OpenBSD|ob*) _gid="ob" ;;
-			NetBSD|nb*)  _gid="nb" ;;
-			OmniOS|ix*)  _gid="ix" ;;
-			Windows|wn*) _gid="wn" ;;
+			freebsd|FreeBSD|fb*) _gid="fb" ;;
+			openbsd|OpenBSD|ob*) _gid="ob" ;;
+			netbsd|NetBSD|nb*)   _gid="nb" ;;
+			omnios|OmniOS|ix*)   _gid="ix" ;;
+			windows|Windows|wn*) _gid="wn" ;;
 		esac
 		printf '%s\n' "$(_vm_default_ip "${_gid}")"
 		;;
@@ -217,11 +217,11 @@ case "${_action}" in
 		_clean_ip=""
 		case "${_vm_name}" in
 			debian|rocky) _clean_ip="$(_vm_default_ip lx)" ;;
-			FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
-			OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
-			NetBSD)  _clean_ip="$(_vm_default_ip nb)" ;;
-			OmniOS)  _clean_ip="$(_vm_default_ip ix)" ;;
-			Windows) _clean_ip="$(_vm_default_ip wn)" ;;
+			freebsd|FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
+			openbsd|OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
+			netbsd|NetBSD)   _clean_ip="$(_vm_default_ip nb)" ;;
+			omnios|OmniOS)   _clean_ip="$(_vm_default_ip ix)" ;;
+			windows|Windows) _clean_ip="$(_vm_default_ip wn)" ;;
 		esac
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}" 22
 		_vm_state_delete "${_vm_name}"

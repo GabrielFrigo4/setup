@@ -64,6 +64,7 @@ _resolve_vm_image() {
 	case "$1" in
 		lx)
 			if [ "${_req_distro}" = "rocky" ]; then
+				[ -z "${_req_ver}" ] && _setup_warn_x86_64_v3 "Rocky Linux"
 				_rver="${_req_ver}"
 				if [ -z "${_rver}" ]; then
 					_rver="$(curl -sL --connect-timeout 10 "https://dl.rockylinux.org/pub/rocky/" 2> "/dev/null" | sed -n 's/.*href="\([0-9][0-9]*\)\/".*/\1/p' | sort -V | tail -n 1 || true)"

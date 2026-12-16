@@ -233,4 +233,9 @@ _vm_kvm_ensure_virtinst() {
 	command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; return 1; }
 }
 
+_vm_ensure_python3() {
+	command -v python3 > "/dev/null" 2>&1 && return 0
+	sh "${_setup_root}/common/cli/python-runtime.sh"
+}
+
 . "${_setup_root}/common/vm/cidata.sh"

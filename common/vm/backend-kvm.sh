@@ -235,10 +235,8 @@ case "${_action}" in
 	destroy)
 		_force=0
 		[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && _force=1
-		if [ "${_force}" -eq 0 ]; then
-			printf "Remover VM KVM '%s' e discos? [s/N]: " "${_vm_name}"
-			read -r _ans || _ans="n"
-			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		if [ "${_force}" -eq 0 ] && ! _ui_confirm "Remover VM KVM '${_vm_name}' e discos?"; then
+			_ui_info "Cancelado."; exit 0
 		fi
 		_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
 		_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true

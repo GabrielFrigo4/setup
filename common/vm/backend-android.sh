@@ -13,7 +13,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 _vm_require_bare_metal "android" || exit 1
 
 _action="${1:-}"
-_vm_name="${2:-${ANDROID_VM_NAME:-Android}}"
+_vm_name="${2:-${ANDROID_VM_NAME:-android}}"
 [ "$#" -ge 2 ] && shift 2 || { [ "$#" -ge 1 ] && shift 1 || { _ui_err "Uso: backend-android.sh <create|start|stop|restart|status|console|ip|adb|destroy> <nome> [args...]"; exit 1; }; }
 
 _engine=""

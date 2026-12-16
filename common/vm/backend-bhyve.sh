@@ -195,10 +195,8 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				*)          shift ;;
 			esac
 		done
-		if [ "${_force}" -eq 0 ]; then
-			printf "Remover VM Bhyve '%s' e disco? [s/N]: " "${_vm_name}"
-			read -r _ans || _ans="n"
-			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		if [ "${_force}" -eq 0 ] && ! _ui_confirm "Remover VM Bhyve '${_vm_name}' e disco?"; then
+			_ui_info "Cancelado."; exit 0
 		fi
 		${ELEVATE} vm stop "${_vm_name}" > "/dev/null" 2>&1 || true
 		${ELEVATE} vm poweroff -f "${_vm_name}" > "/dev/null" 2>&1 || true
@@ -211,10 +209,10 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		[ -z "${_clean_ip}" ] && _clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
 		if [ -z "${_clean_ip}" ]; then
 			case "${_vm_name}" in
-				debian) _clean_ip="$(_vm_default_ip lx)" ;; FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
-				OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;; NetBSD) _clean_ip="$(_vm_default_ip nb)" ;;
-				OmniOS) _clean_ip="$(_vm_default_ip ix)" ;; Windows) _clean_ip="$(_vm_default_ip wn)" ;;
-				macOS) _clean_ip="$(_vm_default_ip mx)" ;;
+				debian|rocky) _clean_ip="$(_vm_default_ip lx)" ;; freebsd|FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
+				openbsd|OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;; netbsd|NetBSD) _clean_ip="$(_vm_default_ip nb)" ;;
+				omnios|OmniOS) _clean_ip="$(_vm_default_ip ix)" ;; windows|Windows) _clean_ip="$(_vm_default_ip wn)" ;;
+				macos|macOS) _clean_ip="$(_vm_default_ip mx)" ;;
 			esac
 		fi
 		[ -n "${_clean_ip}" ] && _vm_clean_known_hosts "${_clean_ip}"

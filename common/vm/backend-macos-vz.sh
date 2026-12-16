@@ -123,10 +123,8 @@ case "${_action}" in
 	destroy)
 		_force=0
 		[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && _force=1
-		if [ "${_force}" -eq 0 ]; then
-			printf "Remover VM macOS '%s'? [s/N]: " "${_vm_name}"
-			read -r _ans || _ans="n"
-			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		if [ "${_force}" -eq 0 ] && ! _ui_confirm "Remover VM macOS '${_vm_name}'?"; then
+			_ui_info "Cancelado."; exit 0
 		fi
 		_t="$(_vz_ensure_tool)"
 		if [ "${_t}" = "lume" ]; then

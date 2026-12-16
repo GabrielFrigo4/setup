@@ -124,11 +124,8 @@ _prov_to_boot_flags() {
 
 _prov_prompt_interactive() {
 	if [ "${_prov_explicit}" -eq 1 ] || [ "${_prov_vault}" -eq 1 ]; then return 0; fi
-	if ! { [ -t 0 ] && [ -t 1 ]; } && [ "${HYP_FORCE_INTERACTIVE:-0}" != "1" ]; then
-		return 0
-	fi
-	printf 'Perfil (%s) [1:virgin 2:shell 3:env(padrão) 4:server 5:dev 6:icpc 7:contest]: ' "${1:-guest}"
-	read -r _pchoice || _pchoice="3"
+	_ui_is_interactive || return 0
+	_ui_prompt _pchoice "Perfil (${1:-guest}) [1:virgin 2:shell 3:env(padrão) 4:server 5:dev 6:icpc 7:contest]: " "3" || _pchoice="3"
 	case "${_pchoice}" in
 		""|3|env)           _prov_apply_preset "env" ;;
 		1|virgin|bare|none) _prov_apply_preset "virgin" ;;
@@ -140,9 +137,7 @@ _prov_prompt_interactive() {
 		*) _ui_warn "Opção '${_pchoice}' inválida; usando padrão 'env'."; _prov_apply_preset "env" ;;
 	esac
 	if [ "${_prov_preset}" != "virgin" ]; then
-		printf 'Incluir Vault privado? [s/N]: '
-		read -r _vchoice || _vchoice="n"
-		case "${_vchoice}" in s|S|y|Y) _prov_vault=1 ;; esac
+		if _ui_confirm "Incluir Vault privado?"; then _prov_vault=1; fi
 	fi
 	return 0
 }

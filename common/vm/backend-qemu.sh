@@ -213,16 +213,15 @@ case "${_action}" in
 	destroy)
 		_force=0
 		[ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ] && _force=1
-		if [ "${_force}" -eq 0 ]; then
-			printf "Remover VM QEMU '%s' em %s? [s/N]: " "${_vm_name}" "${_vm_dir}"
-			read -r _ans || _ans="n"
-			case "${_ans}" in s|S|y|Y) ;; *) _ui_info "Cancelado."; exit 0 ;; esac
+		if [ "${_force}" -eq 0 ] && ! _ui_confirm "Remover VM QEMU '${_vm_name}' em ${_vm_dir}?"; then
+			_ui_info "Cancelado."; exit 0
 		fi
 		_read_cfg "lx"
 		"$0" stop "${_vm_name}"
 		rm -rf "${_vm_dir}"
 		rmdir "${_vms_root}" 2> "/dev/null" || true
 		_vm_clean_known_hosts "127.0.0.1" "${_cfg_port}"
+		_vm_state_delete "${_vm_name}"
 		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
 		;;
 	*) _ui_err "Ação desconhecida: ${_action}"; exit 1 ;;
