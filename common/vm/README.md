@@ -44,7 +44,7 @@ sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm/images.sh" --dry-run 
 
 ### Arquitetura Híbrida (`_vm/` + Wrappers POSIX) e Upstream Oficial
 
-A lógica de parsing, defaults, alocação atômica de estado/IP, perfis de provisionamento, resolução de versões, checksums `SHA256`/`SHA512` e templates NoCloud/Unattend vive em `_vm/` usando apenas a biblioteca padrão do Python 3 (sem dependências externas e sem geração de bytecode via `PYTHONDONTWRITEBYTECODE=1 python3 -B`). Os scripts `.sh` principais atuam como wrappers POSIX `sh` finos e 100% retrocompatíveis; caso `python3` não esteja presente, `common.sh` aciona `common/cli/python-runtime.sh` com saída redirecionada para `stderr`.
+A lógica de parsing, defaults, alocação atômica de estado/IP, perfis de provisionamento, resolução de versões, checksums `SHA256`/`SHA512` e templates NoCloud/Unattend vive em `_vm/` usando apenas a biblioteca padrão do Python `3.11+` (piso mínimo de compatibilidade, sem dependências externas e sem geração de bytecode via `PYTHONDONTWRITEBYTECODE=1 python3 -B`). Os scripts `.sh` principais atuam como wrappers POSIX `sh` finos e 100% retrocompatíveis; caso `python3 >= 3.11` não esteja presente (incluindo o `/usr/bin/python3` antigo do macOS), `common.sh` aciona `common/cli/python-runtime.sh` com saída redirecionada para `stderr`.
 
 Todos os guests baixam dinamicamente a última release oficial direto dos mirrors upstream (Debian stable, Rocky Linux, FreeBSD RELEASE, OpenBSD, NetBSD e OmniOS stable), operando em modo estritamente fail-closed sem fallbacks de versão hardcodados e com verificação criptográfica `SHA256`/`SHA512`:
 

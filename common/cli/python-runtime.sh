@@ -13,8 +13,44 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 ### ================================
 ### RUNTIME VERIFICATION
 ### ================================
-_has_python3() {
-	command -v python3 > "/dev/null" 2>&1 && python3 -B -c "import sys" > "/dev/null" 2>&1
+_py_is_supported() {
+	[ -n "${1:-}" ] && [ -x "${1:-}" ] && "$1" -B -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" > "/dev/null" 2>&1
+}
+
+_py_version() {
+	"$1" -B -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2> "/dev/null" || printf 'desconhecida\n'
+}
+
+_find_python311() {
+	_cur="$(command -v python3 2> "/dev/null" || true)"
+	if _py_is_supported "${_cur}"; then
+		printf '%s\n' "${_cur}"
+		return 0
+	fi
+	if [ "${DETECTED_OS:-}" = "macos" ] || [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
+		_bp=""
+		command -v brew > "/dev/null" 2>&1 && _bp="$(brew --prefix 2> "/dev/null" || true)"
+		for _cand in \
+			"${_bp:+${_bp}/bin/python3}" \
+			"${_bp:+${_bp}/opt/python/libexec/bin/python3}" \
+			"/opt/homebrew/bin/python3" \
+			"/opt/homebrew/opt/python/libexec/bin/python3" \
+			"/usr/local/bin/python3" \
+			"/usr/local/opt/python/libexec/bin/python3"; do
+			if _py_is_supported "${_cand}"; then
+				printf '%s\n' "${_cand}"
+				return 0
+			fi
+		done
+	fi
+	return 1
+}
+
+_warn_path_shadow() {
+	_cur="$(command -v python3 2> "/dev/null" || true)"
+	if [ "${_cur}" != "$1" ]; then
+		_ui_warn "python3 >= 3.11 encontrado em '$1', mas '${_cur:-nenhum}' vem primeiro no PATH. Adicione '$(dirname "$1")' antes de '/usr/bin' no PATH."
+	fi
 }
 
 _latest_version() {
@@ -36,12 +72,19 @@ _latest_version() {
 	' | LC_ALL=C sort | tail -n 1 | cut -f2-
 }
 
-if _has_python3; then
-	_ui_ok "Runtime python3 mínimo já disponível ($(command -v python3))."
+_py_bin="$(_find_python311 || true)"
+if [ -n "${_py_bin}" ]; then
+	_warn_path_shadow "${_py_bin}"
+	_ui_ok "Runtime python3 mínimo (>= 3.11) já disponível (${_py_bin})."
 	exit 0
 fi
 
-_ui_step "Instalando runtime mínimo python3 (apenas stdlib)..."
+_cur_py="$(command -v python3 2> "/dev/null" || true)"
+if [ -n "${_cur_py}" ]; then
+	_ui_warn "Encontrado python3 $(_py_version "${_cur_py}") em '${_cur_py}' (mínimo requerido: 3.11)."
+fi
+
+_ui_step "Instalando runtime mínimo python3 (apenas stdlib, >= 3.11)..."
 
 ### ================================
 ### PACKAGE MANAGER DISPATCH
@@ -91,9 +134,16 @@ case "${DETECTED_PKG_MGR:-unknown}" in
 		;;
 esac
 
-if ! _has_python3; then
-	_ui_err "Instalação concluída, mas o executável 'python3' não está disponível no PATH."
+_py_bin="$(_find_python311 || true)"
+if [ -z "${_py_bin}" ]; then
+	_cur_py="$(command -v python3 2> "/dev/null" || true)"
+	if [ -n "${_cur_py}" ]; then
+		_ui_err "python3 >= 3.11 requerido; encontrado $(_py_version "${_cur_py}") em '${_cur_py}'."
+	else
+		_ui_err "python3 >= 3.11 requerido; executável 'python3' indisponível no PATH."
+	fi
 	exit 1
 fi
 
-_ui_ok "Runtime python3 mínimo instalado com sucesso!"
+_warn_path_shadow "${_py_bin}"
+_ui_ok "Runtime python3 mínimo (>= 3.11) instalado com sucesso (${_py_bin})!"

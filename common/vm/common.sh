@@ -4,14 +4,60 @@
 # ----------------------------------------------------------------
 set -eu
 
+_vm_py_ok() {
+	[ -n "${1:-}" ] && [ -x "${1:-}" ] && "$1" -B -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" > "/dev/null" 2>&1
+}
+
+_vm_find_python3() {
+	_vc="$(command -v python3 2> "/dev/null" || true)"
+	if _vm_py_ok "${_vc}"; then
+		printf '%s\n' "${_vc}"
+		return 0
+	fi
+	if [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
+		_vb=""
+		command -v brew > "/dev/null" 2>&1 && _vb="$(brew --prefix 2> "/dev/null" || true)"
+		for _vc in \
+			"${_vb:+${_vb}/bin/python3}" \
+			"${_vb:+${_vb}/opt/python/libexec/bin/python3}" \
+			"/opt/homebrew/bin/python3" \
+			"/opt/homebrew/opt/python/libexec/bin/python3" \
+			"/usr/local/bin/python3" \
+			"/usr/local/opt/python/libexec/bin/python3"; do
+			if _vm_py_ok "${_vc}"; then
+				printf '%s\n' "${_vc}"
+				return 0
+			fi
+		done
+	fi
+	return 1
+}
+
 _vm_ensure_python3() {
-	command -v python3 > "/dev/null" 2>&1 && return 0
-	sh "${_setup_root}/common/cli/python-runtime.sh" >&2
+	_vp="$(_vm_find_python3 || true)"
+	if [ -z "${_vp}" ]; then
+		sh "${_setup_root}/common/cli/python-runtime.sh" >&2 || return 1
+		_vp="$(_vm_find_python3 || true)"
+	fi
+	if [ -z "${_vp}" ]; then
+		_vc="$(command -v python3 2> "/dev/null" || true)"
+		_vv="ausente"
+		[ -n "${_vc}" ] && _vv="$("${_vc}" -B -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2> "/dev/null" || printf 'desconhecida')"
+		_ui_err "python3 >= 3.11 requerido; encontrado ${_vv}."
+		return 1
+	fi
+	_vd="$(dirname "${_vp}")"
+	case ":${PATH:-}:" in
+		":${_vd}:"*) ;;
+		*) PATH="${_vd}${PATH:+:${PATH}}"; export PATH ;;
+	esac
+	_VM_PY="${_vp}"
+	return 0
 }
 
 _vm_py() {
 	_vm_ensure_python3 || return 1
-	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 python3 -B -m _vm.cli "$@"
+	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 "${_VM_PY:-python3}" -B -m _vm.cli "$@"
 }
 
 _vm_require_bare_metal() {

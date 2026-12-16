@@ -19,9 +19,45 @@ _prov_vm_dir() {
 	return 1
 }
 
+_prov_py_ok() {
+	[ -n "${1:-}" ] && [ -x "${1:-}" ] && "$1" -B -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" > "/dev/null" 2>&1
+}
+
+_prov_find_python3() {
+	_pc="$(command -v python3 2> "/dev/null" || true)"
+	if _prov_py_ok "${_pc}"; then
+		printf '%s\n' "${_pc}"
+		return 0
+	fi
+	if [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
+		_pb=""
+		command -v brew > "/dev/null" 2>&1 && _pb="$(brew --prefix 2> "/dev/null" || true)"
+		for _pc in \
+			"${_pb:+${_pb}/bin/python3}" \
+			"${_pb:+${_pb}/opt/python/libexec/bin/python3}" \
+			"/opt/homebrew/bin/python3" \
+			"/opt/homebrew/opt/python/libexec/bin/python3" \
+			"/usr/local/bin/python3" \
+			"/usr/local/opt/python/libexec/bin/python3"; do
+			if _prov_py_ok "${_pc}"; then
+				printf '%s\n' "${_pc}"
+				return 0
+			fi
+		done
+	fi
+	return 1
+}
+
 _prov_py() {
 	_p_dir="$(_prov_vm_dir)" || { _ui_err "Pacote _vm não encontrado em common/vm."; return 1; }
-	command -v python3 > "/dev/null" 2>&1 || { _ui_err "python3 ausente; execute common/cli/python-runtime.sh."; return 1; }
+	_p_py="$(_prov_find_python3 || true)"
+	if [ -z "${_p_py}" ]; then
+		_pc="$(command -v python3 2> "/dev/null" || true)"
+		_pv="ausente"
+		[ -n "${_pc}" ] && _pv="$("${_pc}" -B -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2> "/dev/null" || printf 'desconhecida')"
+		_ui_err "python3 >= 3.11 requerido; encontrado ${_pv} (execute common/cli/python-runtime.sh)."
+		return 1
+	fi
 	env \
 		PYTHONPATH="${_p_dir}" \
 		PYTHONDONTWRITEBYTECODE=1 \
@@ -35,7 +71,7 @@ _prov_py() {
 		_prov_share="${_prov_share:--1}" \
 		_prov_share_mode="${_prov_share_mode:-rw}" \
 		_prov_share_dir="${_prov_share_dir:-}" \
-		python3 -B -m _vm.cli profile "$@"
+		"${_p_py}" -B -m _vm.cli profile "$@"
 }
 
 _prov_eval() {
