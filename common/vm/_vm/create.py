@@ -258,7 +258,13 @@ def _dispatch_windows(
         elif opts.guest_id in ("lx", "fb", "ix"):
             ci_iso = os.path.join(tmp, "cidata.iso")
             if not cidata.build_cidata_iso(
-                opts.guest_id, opts.vm_name, opts.vm_user, "", "", ci_iso
+                opts.guest_id,
+                opts.vm_name,
+                opts.vm_user,
+                "",
+                "",
+                ci_iso,
+                server=opts.profile.is_server(),
             ):
                 return 1, ""
         win_ci = _cygpath_w(ci_iso) if ci_iso else ""
@@ -490,6 +496,9 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         )
         return 0
     opts.profile.prompt_interactive(f"{opts.vm_name} ({opts.guest_id})")
+    is_srv = opts.profile.is_server()
+    env["VM_SERVER"] = "1" if is_srv else "0"
+    env["VM_NOPASS"] = "0" if is_srv else "1"
     if opts.profile.share_dir:
         env["VM_SHARE_DIR"] = opts.profile.share_dir
     img_path = ""
@@ -540,6 +549,25 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             if boot_rc != 0:
                 return boot_rc
         elif opts.profile.is_virgin():
+            if vm_ip and opts.guest_id in ("fb", "nb"):
+                elev_rc = _run_checked(
+                    [
+                        "sh",
+                        str(vdir / "bootstrap.sh"),
+                        opts.guest_id,
+                        opts.vm_user,
+                        vm_ip,
+                        "--port",
+                        ssh_port,
+                        "--elevation-only",
+                    ],
+                    env,
+                )
+                if elev_rc != 0:
+                    ui.warn(
+                        f"Não foi possível concluir doas automático em '{opts.vm_name}'; "
+                        f"execute '{opts.guest_id} bootstrap' ou configure via '{opts.guest_id} --root'."
+                    )
             ui.info(f"Modo virgin: VM '{opts.vm_name}' criada sem alterações adicionais.")
         else:
             ui.warn(

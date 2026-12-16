@@ -31,6 +31,12 @@ elif [ "${_os_name}" = "Darwin" ]; then
 	DOAS_CONF=""
 	_has_doas=0
 	SUDOERS_DIR="/etc/sudoers.d"
+elif [ "${_os_name}" = "SunOS" ]; then
+	TARGET_GROUP="staff"
+	DOAS_CONF=""
+	_has_doas=0
+	SUDOERS_DIR="/etc/sudoers.d"
+	command -v sudo > "/dev/null" 2>&1 || _has_sudo=0
 elif [ "${_os_name}" = "FreeBSD" ] || command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes security/doas security/sudo
 	TARGET_GROUP="wheel"

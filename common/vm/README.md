@@ -20,6 +20,7 @@
 | [`netbsd-provision.py`](netbsd-provision.py)           | Provisionador serial orientado a eventos para NetBSD (zero sleep)                       | FreeBSD / Linux   |
 | [`bootstrap.sh`](bootstrap.sh)                         | Bootstrap pós-SSH (`virtiofs`/`9p` no KVM, NFSv3 no Bhyve ou clone soberano)            | Universal         |
 | [`bootstrap-desktop.sh`](bootstrap-desktop.sh)         | Camada opcional de desktop pós-bootstrap para guests Linux/BSD                          | Universal         |
+| [`bootstrap-elev.sh`](bootstrap-elev.sh)               | Helpers de elevação temporária (`--server`) e bootstrap de `doas` em `fb`/`nb`          | Universal         |
 | [`backend-bhyve.sh`](backend-bhyve.sh)                 | Ciclo de vida antifrágil, NFSv3 idempotente (`--share`) e snapshots ZFS via `vm-bhyve`  | FreeBSD           |
 | [`backend-kvm.sh`](backend-kvm.sh)                     | Ciclo de vida via `virt-install`/`virsh` com `virtiofs` automático (fallback `9p`)      | Linux             |
 | [`backend-qemu.sh`](backend-qemu.sh)                   | Orquestrador QEMU leve com `-accel hvf` / `-accel nvmm`, TFTP nativo e port-forward SSH | macOS / NetBSD    |
@@ -47,7 +48,7 @@ A lógica de parsing, defaults, alocação atômica de estado/IP, perfis de prov
 
 Todos os guests baixam dinamicamente a última release oficial direto dos mirrors upstream (Debian stable, Rocky Linux, FreeBSD RELEASE, OpenBSD, NetBSD e OmniOS stable), operando em modo estritamente fail-closed sem fallbacks de versão hardcodados e com verificação criptográfica `SHA256`/`SHA512`:
 
-- **`lx` (Debian / Rocky Linux), `fb` (FreeBSD) e `ix` (OmniOS):** provisionamento zero-touch via `cidata.iso` (`NoCloud` em `ahci-cd`). No `lx --distro rocky`, hosts `x86_64` sem suporte `x86-64-v3` recebem aviso em `stderr`.
+- **`lx` (Debian / Rocky Linux), `fb` (FreeBSD) e `ix` (OmniOS):** provisionamento zero-touch via `cidata.iso` (`NoCloud` em `ahci-cd`). No `lx`, `root` também recebe a chave SSH pública com `PermitRootLogin prohibit-password` (paridade com BSD/illumos para `--root`). No `lx --distro rocky`, hosts `x86_64` sem suporte `x86-64-v3` recebem aviso em `stderr`.
 - **`ob` (OpenBSD):** download oficial de `bsd.rd` + `BOOTX64.EFI`/`BOOTAA64.EFI` em `cdn.openbsd.org` (verificados por `SHA256`), servidos via PXE/TFTP (`auto_install` + `etc/boot.conf` com `com0 115200`) e HTTP efêmero (`install.conf` declarativo oficial do `autoinstall(8)`), sem nenhum PTY ou disputa de `boot>`. Após o reboot automático no disco `sd0`, `/etc/doas.conf` e `sshd_config` são aplicados via SSH.
 - **`nb` (NetBSD):** no FreeBSD Bhyve, a via primária é injeção offline direta na partição UFS da imagem oficial `live.img` via `mdconfig` (`/boot.cfg` com `com0`, `/etc/rc.conf`, `sshd=YES`, IP estático, `authorized_keys` e hook one-shot de 1º boot), com fallback automático para `netbsd-provision.py` (console serial orientado a eventos, zero sleep). No Linux KVM, o provisionamento usa diretamente `netbsd-provision.py`.
 
@@ -58,4 +59,5 @@ Todos os guests baixam dinamicamente a última release oficial direto dos mirror
 - Verificação criptográfica de checksum (`SHA256`/`SHA512`) opera em modo **fail-closed** por padrão (desabilitável explicitamente via `--no-verify`).
 - Compartilhamento host-guest usa **`virtiofs`** automaticamente para guests Linux em Linux KVM (com fallback transparente para `9p`) e **NFSv3** idempotente no FreeBSD Bhyve (`--share <dir>`).
 - O comando `destroy` remove disco/dataset ZFS, registros temporários e entradas correspondentes em `~/.ssh/known_hosts`.
+- **Elevação nativa & modo `--server`:** VMs padrão recebem elevação sem senha no mecanismo nativo (`sudo` no Linux, `doas` no FreeBSD/OpenBSD/NetBSD e `pfexec` `Primary Administrator` no OmniOS), inclusive em `--virgin` (`fb`/`nb` executam `bootstrap.sh --elevation-only` quando o IP responde). Com `--server` (ou `VM_SERVER=1`), `NOPASSWD`, `permit nopass` e `Primary Administrator` são desativados em favor de `permit persist` / `ALL=(ALL) ALL`; o bootstrap concede elevação temporária via `root` e a revoga automaticamente ao concluir ou falhar.
 - **Múltiplas instâncias (`-n`/`--name`):** cada VM adicional recebe um IP livre automaticamente no pool `192.168.8.10`..`250` e registra seus metadados (`VM_NAME`, `VM_GUEST_ID`, `VM_USER`, `VM_IP`, `VM_SSH_PORT`) em `${XDG_STATE_HOME:-$HOME/.local/state}/shell/vms/<nome>.env`.

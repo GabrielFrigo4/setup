@@ -51,9 +51,12 @@ def render_user_data(
     vm_ip: str = "",
     gw_ip: str = "",
     vm_mac: str = "",
+    server: bool = False,
 ) -> str:
     """Render cloud-config user-data for lx, fb, or ix guests."""
     if guest_id == "fb":
+        doas_mode = "persist" if server else "nopass"
+        doas_rule = f"permit {doas_mode} {vm_user} as root"
         return (
             f"{_CLOUD_HEADER}\n"
             f"hostname: {vm_name}\n"
@@ -61,7 +64,6 @@ def render_user_data(
             f"  - name: {vm_user}\n"
             "    groups: wheel\n"
             "    shell: /bin/sh\n"
-            "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
             "    ssh_authorized_keys:\n"
             f"      - {pubkey}\n"
             "runcmd:\n"
@@ -71,8 +73,14 @@ def render_user_data(
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
             '  - "service sshd restart || service sshd start"\n'
+            f'  - "(pkg -N > \'/dev/null\' 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true); if env ASSUME_ALWAYS_YES=yes pkg install -y security/doas; then mkdir -p /usr/local/etc && printf \'{doas_rule}\\\\n\' > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf; fi || true"\n'
         )
     if guest_id == "ix":
+        priv_cmd = (
+            ""
+            if server
+            else f'  - "usermod -P \'Primary Administrator\' {vm_user} 2> \'/dev/null\' || true"\n'
+        )
         return (
             f"{_CLOUD_HEADER}\n"
             f"hostname: {vm_name}\n"
@@ -81,14 +89,13 @@ def render_user_data(
             "users:\n"
             f"  - name: {vm_user}\n"
             "    shell: /bin/sh\n"
-            "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
             "    ssh_authorized_keys:\n"
             f"      - {pubkey}\n"
             "runcmd:\n"
             f'  - "if [ -n \'{vm_ip}\' ] && [ -n \'{gw_ip}\' ]; then ipadm delete-if vioif0 2> \'/dev/null\' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a {vm_ip}/24 vioif0/v4; route -p add default {gw_ip} 2> \'/dev/null\' || route add default {gw_ip} || true; fi"\n'
             '  - "printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
             '  - "cp /etc/nsswitch.dns /etc/nsswitch.conf 2> \'/dev/null\' || true"\n'
-            f'  - "usermod -P \'Primary Administrator\' {vm_user} 2> \'/dev/null\' || true"\n'
+            f"{priv_cmd}"
             f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
@@ -96,15 +103,19 @@ def render_user_data(
             '  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"\n'
         )
     uid_line = "    uid: '1001'\n" if guest_id == "lx" else "\n"
+    sudo_line = (
+        "    sudo: ALL=(ALL) ALL\n" if server else "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+    )
     return (
         f"{_CLOUD_HEADER}\n"
         f"hostname: {vm_name}\n"
         "manage_etc_hosts: true\n"
+        "disable_root: false\n"
         "users:\n"
         f"  - name: {vm_user}\n"
         "    shell: /bin/bash\n"
         f"{uid_line}"
-        "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+        f"{sudo_line}"
         "    ssh_authorized_keys:\n"
         f"      - {pubkey}\n"
         "runcmd:\n"
@@ -118,6 +129,8 @@ def render_user_data(
         f'        [ -n "${{_if}}" ] && nmcli con add type ethernet ifname "${{_if}}" con-name static-net0 ipv4.method manual ipv4.addresses "{vm_ip}/24" ipv4.gateway "{gw_ip}" ipv4.dns "1.1.1.1,9.9.9.9" connection.autoconnect yes connection.autoconnect-priority 100 && nmcli con up static-net0 || true\n'
         "      fi\n"
         "    fi\n"
+        f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && printf \'%s\\\\n\' \'{pubkey}\' > /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
+        '  - "if grep -q \'^Include /etc/ssh/sshd_config.d\' /etc/ssh/sshd_config 2> \'/dev/null\'; then mkdir -p /etc/ssh/sshd_config.d && printf \'PermitRootLogin prohibit-password\\\\n\' > /etc/ssh/sshd_config.d/00-vm-root-login.conf; else sed -i -E \'s/^#?PermitRootLogin.*/PermitRootLogin prohibit-password/\' /etc/ssh/sshd_config; grep -q \'^PermitRootLogin prohibit-password\' /etc/ssh/sshd_config || printf \'PermitRootLogin prohibit-password\\\\n\' >> /etc/ssh/sshd_config; fi"\n'
         '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
         '  - "systemctl restart ssh || systemctl restart sshd || true"\n'
     )
@@ -174,6 +187,7 @@ def build_cidata_iso(
     out_iso: str,
     vm_mac: str = "",
     pubkey: str | None = None,
+    server: bool = False,
 ) -> bool:
     """Generate a NoCloud cidata.iso at out_iso."""
     key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
@@ -186,7 +200,9 @@ def build_cidata_iso(
             render_meta_data(vm_name), encoding="utf-8", newline="\n"
         )
         (tmp_path / "user-data").write_text(
-            render_user_data(guest_id, vm_name, vm_user, key, vm_ip, gw_ip, vm_mac),
+            render_user_data(
+                guest_id, vm_name, vm_user, key, vm_ip, gw_ip, vm_mac, server=server
+            ),
             encoding="utf-8",
             newline="\n",
         )

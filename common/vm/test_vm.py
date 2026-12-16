@@ -555,6 +555,61 @@ class CidataTests(unittest.TestCase):
         self.assertIn('macaddress: "52:54:00:aa:bb:cc"', net_lx_mac)
         self.assertIn('name: "e*"', net_lx_nomac)
 
+    def test_render_user_data_server_and_native_elevation(self) -> None:
+        lx_std = cidata.render_user_data("lx", "vm1", "debian", "ssh-ed25519 KEY")
+        self.assertIn("sudo: ALL=(ALL) NOPASSWD:ALL", lx_std)
+        self.assertIn("disable_root: false", lx_std)
+        self.assertIn("/root/.ssh/authorized_keys", lx_std)
+        self.assertIn("PermitRootLogin prohibit-password", lx_std)
+        lx_srv = cidata.render_user_data(
+            "lx", "vm1", "debian", "ssh-ed25519 KEY", server=True
+        )
+        self.assertIn("sudo: ALL=(ALL) ALL", lx_srv)
+        self.assertNotIn("NOPASSWD", lx_srv)
+
+        fb_std = cidata.render_user_data("fb", "vm1", "freebsd", "ssh-ed25519 KEY")
+        self.assertNotIn("sudo:", fb_std)
+        self.assertIn("security/doas", fb_std)
+        self.assertIn("permit nopass freebsd as root", fb_std)
+        fb_srv = cidata.render_user_data(
+            "fb", "vm1", "freebsd", "ssh-ed25519 KEY", server=True
+        )
+        self.assertIn("permit persist freebsd as root", fb_srv)
+        self.assertNotIn("permit nopass", fb_srv)
+
+        ix_std = cidata.render_user_data("ix", "vm1", "omnios", "ssh-ed25519 KEY")
+        self.assertNotIn("sudo:", ix_std)
+        self.assertIn("Primary Administrator", ix_std)
+        ix_srv = cidata.render_user_data(
+            "ix", "vm1", "omnios", "ssh-ed25519 KEY", server=True
+        )
+        self.assertNotIn("Primary Administrator", ix_srv)
+
+    def test_profile_is_server_and_cli_cidata_server(self) -> None:
+        prof = ProvisionProfile()
+        self.assertFalse(prof.is_server())
+        prof.apply_preset("server")
+        self.assertTrue(prof.is_server())
+        prof.reset()
+        prof.apply_with("shell,setup:server")
+        self.assertTrue(prof.is_server())
+        with mock.patch.object(cidata, "build_cidata_iso", return_value=True) as spy:
+            rc = cli.main(["cidata", "lx", "vm1", "debian", "", "", "/tmp/c.iso", "", "1"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(spy.call_args.kwargs["server"])
+            spy.reset_mock()
+            with mock.patch.dict(os.environ, {"VM_SERVER": "1"}, clear=False):
+                rc = cli.main(["cidata", "fb", "vm2", "freebsd", "", "", "/tmp/c.iso"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(spy.call_args.kwargs["server"])
+            spy.reset_mock()
+            with mock.patch.dict(
+                os.environ, {"VM_SERVER": "0", "VM_NOPASS": "1"}, clear=False
+            ):
+                rc = cli.main(["cidata", "lx", "vm3", "debian", "", "", "/tmp/c.iso"])
+            self.assertEqual(rc, 0)
+            self.assertFalse(spy.call_args.kwargs["server"])
+
     def test_render_windows_escaping(self) -> None:
         xml_text = cidata.render_autounattend_xml("win<1>&2", "u&<r>")
         root = ET.fromstring(xml_text)

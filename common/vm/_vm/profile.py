@@ -210,6 +210,10 @@ class ProvisionProfile:
             and self.share <= 0
         )
 
+    def is_server(self) -> bool:
+        """Return True when the selected profile targets hardened server mode."""
+        return self.preset == "server" or self.setup_run == "server"
+
     def layers_str(self, include_vault: bool = False) -> str:
         """Format enabled layers as a comma-separated string."""
         layers: list[str] = []

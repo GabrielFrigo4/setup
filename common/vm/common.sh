@@ -54,12 +54,15 @@ _vm_postboot_openbsd() {
 	_ob_user="${1:-openbsd}"
 	_ob_ip="${2:-}"
 	_ob_port="${3:-22}"
+	_ob_server="${4:-${VM_SERVER:-0}}"
+	_ob_rule="permit nopass %s as root"
+	[ "${_ob_server}" = "1" ] && _ob_rule="permit persist %s as root"
 	[ -n "${_ob_ip}" ] || return 0
 	_vm_clean_known_hosts "${_ob_ip}" "${_ob_port}"
 	_w=0
 	while [ "${_w}" -lt 30 ]; do
 		if ssh -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
-			"printf 'permit nopass %s as root\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
+			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
 			return 0
 		fi
 		sleep 2

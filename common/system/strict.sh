@@ -31,6 +31,12 @@ elif [ "${_os_name}" = "Darwin" ]; then
 	DOAS_CONF=""
 	_has_doas=0
 	SUDOERS_DIR="/etc/sudoers.d"
+elif [ "${_os_name}" = "SunOS" ]; then
+	TARGET_GROUP="staff"
+	DOAS_CONF=""
+	_has_doas=0
+	SUDOERS_DIR="/etc/sudoers.d"
+	command -v sudo > "/dev/null" 2>&1 || _has_sudo=0
 elif [ "${_os_name}" = "FreeBSD" ] || command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes security/doas security/sudo
 	TARGET_GROUP="wheel"
@@ -84,6 +90,9 @@ fi
 
 if [ "${_has_sudo}" -eq 1 ]; then
 	${ELEVATE} mkdir -p "${SUDOERS_DIR}"
+	if [ -f "${SUDOERS_DIR}/90-cloud-init-users" ]; then
+		${ELEVATE} rm -f "${SUDOERS_DIR}/90-cloud-init-users"
+	fi
 	if [ ! -f "${SUDOERS_DIR}/${TARGET_GROUP}" ] || ! grep -q "timestamp_timeout=0" "${SUDOERS_DIR}/${TARGET_GROUP}" 2> "/dev/null"; then
 		printf 'Defaults timestamp_timeout=0\n%%%s ALL=(ALL:ALL) ALL\n' "${TARGET_GROUP}" | ${ELEVATE} tee "${SUDOERS_DIR}/${TARGET_GROUP}" > "/dev/null"
 		${ELEVATE} chmod 0440 "${SUDOERS_DIR}/${TARGET_GROUP}"

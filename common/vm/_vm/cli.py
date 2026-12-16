@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from . import cidata, create, defaults, images, state, ui
@@ -166,7 +167,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if cidata.pack_iso(rest[0], rest[1], label) else 1
     if cmd == "cidata" and len(rest) >= 6:
         mac = rest[6] if len(rest) > 6 else ""
-        ok = cidata.build_cidata_iso(rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], mac)
+        srv_raw = rest[7] if len(rest) > 7 and rest[7] else ""
+        if srv_raw:
+            is_srv = srv_raw.lower() in ("1", "true", "yes", "server")
+        else:
+            is_srv = (
+                os.environ.get("VM_SERVER") == "1"
+                or os.environ.get("VM_NOPASS") == "0"
+            )
+        ok = cidata.build_cidata_iso(
+            rest[0],
+            rest[1],
+            rest[2],
+            rest[3],
+            rest[4],
+            rest[5],
+            mac,
+            server=is_srv,
+        )
         return 0 if ok else 1
     if cmd == "unattend" and len(rest) >= 5:
         ok = cidata.build_windows_unattend_iso(rest[0], rest[1], rest[2], rest[3], rest[4])

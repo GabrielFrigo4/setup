@@ -9,11 +9,14 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/profile.sh"
 . "${_setup_root}/common/vm/bootstrap-desktop.sh"
+. "${_setup_root}/common/vm/bootstrap-elev.sh"
 
-[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--elevation-only] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22
+_elevation_only=0
+_srv_elev_active=0
 _host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
 _host_user="${HOST_USER:-${USER:-$(id -un)}}"
 _host_home="${HOST_HOME:-${HOME:-}}"
@@ -23,6 +26,7 @@ _prov_reset
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--port|-p) [ "$#" -ge 2 ] || exit 1; _ssh_port="$2"; shift 2 ;;
+		--elevation-only) _elevation_only=1; shift ;;
 		*)
 			if _prov_consume_flag "$@"; then
 				[ "$#" -ge "${_prov_shift}" ] && shift "${_prov_shift}"
@@ -46,7 +50,14 @@ if [ "${_use_share}" -eq 1 ]; then
 	_host_home="$(_vm_validate_share_dir "${_host_home}" "${_share_mode}")" || exit 1
 fi
 
-if [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
+_is_server=0
+if [ "${_prov_preset:-}" = "server" ] || [ "${_prov_setup_run:-}" = "server" ] || [ "${VM_SERVER:-0}" = "1" ] || [ "${VM_NOPASS:-1}" = "0" ]; then
+	_is_server=1
+fi
+_doas_mode_word="nopass"
+[ "${_is_server}" -eq 1 ] && _doas_mode_word="persist"
+
+if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
 	_ui_info "Modo virgin: nenhuma camada selecionada para ${_guest_id}."
 	exit 0
 fi
@@ -73,6 +84,7 @@ fi
 
 if [ "${_guest_id}" = "lx" ]; then
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true"
+	[ "${_elevation_only}" -eq 0 ] && _vm_server_elev_enable || true
 fi
 
 if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share}" -eq 1 ] && ${_ssh_base} "${_vm_user}@${_vm_ip}" "test -f /etc/debian_version" 2> "/dev/null"; then
@@ -89,44 +101,14 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 	fi
 fi
 
-if [ "${_guest_id}" = "fb" ]; then
-	if ! ${_ssh_base} "${_vm_user}@${_vm_ip}" "[ -f /usr/local/etc/doas.conf ] || [ -f /etc/doas.conf ] || command -v sudo > '/dev/null' 2>&1" 2> "/dev/null"; then
-		_ui_step "Preparando DNS e doas via root no guest FreeBSD (${_vm_ip})..."
-		${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'EOF'
-set -eu
-_u="$1"
-grep -q '^nameserver ' /etc/resolv.conf 2> "/dev/null" || {
-	echo 'nameserver 1.1.1.1' > /etc/resolv.conf
-	echo 'nameserver 9.9.9.9' >> /etc/resolv.conf
-}
-pkg -N > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
-env ASSUME_ALWAYS_YES=yes pkg install -y security/doas
-mkdir -p /usr/local/etc
-echo "permit nopass ${_u} as root" > /usr/local/etc/doas.conf
-chmod 0400 /usr/local/etc/doas.conf
-EOF
-	fi
+_vm_bootstrap_bsd_doas
+
+if [ "${_elevation_only}" -eq 1 ]; then
+	_ui_ok "Elevação nativa (${_doas_mode_word}) configurada na VM (${_guest_id})."
+	exit 0
 fi
 
-if [ "${_guest_id}" = "nb" ]; then
-	if ! ${_ssh_base} "${_vm_user}@${_vm_ip}" "PATH='/usr/pkg/bin:/usr/pkg/sbin:${PATH}'; [ -f /usr/pkg/etc/doas.conf ] || [ -f /etc/doas.conf ] || command -v sudo > '/dev/null' 2>&1" 2> "/dev/null"; then
-		_ui_step "Preparando pkgin e doas via root no guest NetBSD (${_vm_ip})..."
-		${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'EOF'
-set -eu
-_u="$1"
-export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
-_nb_ver="$(uname -r | cut -d_ -f1)"
-_nb_maj="${_nb_ver%%.*}"
-_nb_arch="$(uname -m)"
-export PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All;https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All;https://ftp.netbsd.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_maj}.0/All"
-pkg_add doas pkgin || pkg_add doas
-mkdir -p /usr/pkg/etc/pkgin
-echo "https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/${_nb_arch}/${_nb_ver}/All" > /usr/pkg/etc/pkgin/repositories.conf
-echo "permit nopass ${_u} as root" > /usr/pkg/etc/doas.conf
-chmod 0400 /usr/pkg/etc/doas.conf
-EOF
-	fi
-fi
+_vm_server_elev_enable || true
 
 _ui_step "Provisionando (${_prov_preset}) em ${_vm_user}@${_vm_ip}..."
 _setup_run_arg="${_prov_setup_run:-none}"
@@ -253,4 +235,5 @@ if [ "${_use_vault}" -eq 1 ]; then
 	fi
 fi
 
+_vm_server_elev_cleanup
 _ui_ok "Environment provisionado com sucesso na VM (${_guest_id})!"
