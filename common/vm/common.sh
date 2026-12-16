@@ -4,6 +4,16 @@
 # ----------------------------------------------------------------
 set -eu
 
+_vm_ensure_python3() {
+	command -v python3 > "/dev/null" 2>&1 && return 0
+	sh "${_setup_root}/common/cli/python-runtime.sh" >&2
+}
+
+_vm_py() {
+	_vm_ensure_python3 || return 1
+	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 python3 -B -m _vm.cli "$@"
+}
+
 _vm_require_bare_metal() {
 	_venv="${DETECTED_VIRT_ENV:-$(command -v _detect_virt_env > "/dev/null" 2>&1 && _detect_virt_env || echo "bare-metal")}"
 	if [ "${_venv}" != "bare-metal" ]; then
@@ -13,91 +23,19 @@ _vm_require_bare_metal() {
 	return 0
 }
 
-_vm_host_arch() {
-	case "$(uname -m 2> "/dev/null" || echo x86_64)" in
-		arm64|aarch64) echo "arm64" ;;
-		*)             echo "amd64" ;;
-	esac
-}
-
-_vm_find_ssh_pubkey() {
-	_k=""
-	for _k in \
-		"${VM_SSH_PUBKEY:-}" \
-		"${HOME}/.ssh/id_ed25519.pub" \
-		"${HOME}/.ssh/id_ecdsa.pub" \
-		"${HOME}/.ssh/id_rsa.pub"; do
-		if [ -n "${_k}" ] && [ -r "${_k}" ]; then
-			head -n 1 "${_k}"
-			return 0
-		fi
-	done
-	return 1
-}
-
-_vm_default_user() {
-	case "$1" in
-		lx) echo "${LINUX_HOST_USER:-debian}" ;;
-		fb) echo "${FREEBSD_HOST_USER:-${FREEBSD_USER:-freebsd}}" ;;
-		ob) echo "${OPENBSD_HOST_USER:-${OPENBSD_USER:-openbsd}}" ;;
-		nb) echo "${NETBSD_HOST_USER:-${NETBSD_USER:-netbsd}}" ;;
-		ix) echo "${ILLUMOS_HOST_USER:-${OMNIOS_USER:-omnios}}" ;;
-		wn) echo "${WINDOWS_HOST_USER:-${WINDOWS_USER:-windows}}" ;;
-		mx) echo "${MACOS_HOST_USER:-${MACOS_USER:-macos}}" ;;
-		*)  echo "${USER:-admin}" ;;
-	esac
-}
-
-_vm_default_ip() {
-	case "$1" in
-		lx) echo "${LINUX_HOST_IP:-192.168.8.2}" ;;
-		fb) echo "${FREEBSD_HOST_IP:-${FREEBSD_IP:-192.168.8.3}}" ;;
-		ob) echo "${OPENBSD_HOST_IP:-${OPENBSD_IP:-192.168.8.4}}" ;;
-		nb) echo "${NETBSD_HOST_IP:-${NETBSD_IP:-192.168.8.5}}" ;;
-		ix) echo "${ILLUMOS_HOST_IP:-${OMNIOS_IP:-192.168.8.6}}" ;;
-		wn) echo "${WINDOWS_HOST_IP:-${WINDOWS_IP:-192.168.8.7}}" ;;
-		mx) echo "${MACOS_HOST_IP:-${MACOS_IP:-192.168.8.8}}" ;;
-		*)  echo "" ;;
-	esac
-}
+_vm_host_arch()          { _vm_py defaults host-arch; }
+_vm_find_ssh_pubkey()    { _vm_py defaults find-ssh-pubkey; }
+_vm_default_user()       { _vm_py defaults default-user "${1:-}"; }
+_vm_default_ip()         { _vm_py defaults default-ip "${1:-}"; }
+_vm_default_gw()         { _vm_py defaults default-gw; }
+_vm_find_vault_key()     { _vm_py defaults find-vault-key; }
+_vm_validate_share_dir() { _vm_py defaults validate-share-dir "${1:-}" "${2:-rw}"; }
+_vm_image_cache_dir()    { _vm_py defaults image-cache-dir; }
 
 . "${_setup_root}/common/vm/state.sh"
 if [ -z "${ELEVATE+x}" ] && [ -f "${_setup_root:-}/core/elevate.sh" ]; then
 	. "${_setup_root}/core/elevate.sh"
 fi
-
-_vm_find_vault_key() {
-	_k=""
-	for _k in \
-		"${VAULT_KEY_PATH:-}" \
-		"${HOME}/.config/vault/vault.key" \
-		"${HOME}/.local/share/vault.key" \
-		"${HOME}/.ssh/vault.key" \
-		"${HOME}/vault.key"; do
-		if [ -n "${_k}" ] && [ -r "${_k}" ]; then
-			printf '%s\n' "${_k}"
-			return 0
-		fi
-	done
-	return 1
-}
-
-_vm_validate_share_dir() {
-	_sdir="${1:-}"
-	_smode="${2:-rw}"
-	[ -n "${_sdir}" ] || _sdir="${HOME:-}"
-	_sdir="${_sdir%/}"
-	[ -z "${_sdir}" ] && _sdir="/"
-	if [ "${_sdir}" = "/" ] && [ "${_smode}" != "ro" ]; then
-		_ui_err "Montagem em escrita da raiz '/' do host bloqueada por segurança. Use --share <dir> ou --share-ro <dir>."
-		return 1
-	fi
-	printf '%s\n' "${_sdir}"
-}
-
-_vm_default_gw() {
-	echo "${LINUX_HOST_GATEWAY:-192.168.8.1}"
-}
 
 _vm_clean_known_hosts() {
 	_host="${1:-}"
@@ -112,16 +50,6 @@ _vm_clean_known_hosts() {
 	fi
 }
 
-_vm_image_cache_dir() {
-	if [ -n "${VM_IMAGE_CACHE:-}" ]; then
-		echo "${VM_IMAGE_CACHE}"
-	elif [ "$(uname -s 2> "/dev/null")" = "FreeBSD" ] && [ -d "/zroot/vm/.iso" ] && [ -w "/zroot/vm/.iso" ]; then
-		echo "/zroot/vm/.iso"
-	else
-		echo "${XDG_CACHE_HOME:-${HOME}/.cache}/vm-images"
-	fi
-}
-
 _vm_postboot_openbsd() {
 	_ob_user="${1:-openbsd}"
 	_ob_ip="${2:-}"
@@ -130,7 +58,8 @@ _vm_postboot_openbsd() {
 	_vm_clean_known_hosts "${_ob_ip}" "${_ob_port}"
 	_w=0
 	while [ "${_w}" -lt 30 ]; do
-		if ssh -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" 			"printf 'permit nopass %s as root\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
+		if ssh -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
+			"printf 'permit nopass %s as root\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
 			return 0
 		fi
 		sleep 2
@@ -231,11 +160,6 @@ _vm_kvm_ensure_virtinst() {
 	elif command -v zypper > "/dev/null" 2>&1; then ${ELEVATE} zypper install -y virt-install
 	fi
 	command -v virt-install > "/dev/null" 2>&1 || { _ui_err "virt-install não encontrado."; return 1; }
-}
-
-_vm_ensure_python3() {
-	command -v python3 > "/dev/null" 2>&1 && return 0
-	sh "${_setup_root}/common/cli/python-runtime.sh"
 }
 
 . "${_setup_root}/common/vm/cidata.sh"

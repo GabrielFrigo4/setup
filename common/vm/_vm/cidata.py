@@ -1,0 +1,370 @@
+# ----------------------------------------------------------------
+# Module: Cloud-Init NoCloud & Windows Unattend ISO Builder
+# ----------------------------------------------------------------
+"""Template rendering and ISO creation for NoCloud and Windows Unattend."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
+
+from . import defaults, ui
+
+_CLOUD_HEADER = "#" + "cloud-config"
+
+
+def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
+    """Build an ISO 9660 image from src_dir using the first available host tool."""
+    src = str(src_dir)
+    out = str(out_iso)
+    candidates = [
+        ("xorriso", ["xorriso", "-as", "genisoimage", "-output", out, "-volid", label, "-joliet", "-rock", src]),
+        ("genisoimage", ["genisoimage", "-output", out, "-volid", label, "-joliet", "-rock", src]),
+        ("mkisofs", ["mkisofs", "-output", out, "-volid", label, "-joliet", "-rock", src]),
+        ("makefs", ["makefs", "-t", "cd9660", "-o", f"rockridge,label={label}", out, src]),
+        ("hdiutil", ["hdiutil", "makehybrid", "-o", out, "-hfs", "-joliet", "-iso", "-default-volume-name", label, src]),
+    ]
+    for binary, argv in candidates:
+        if shutil.which(binary):
+            proc = subprocess.run(
+                argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            )
+            return proc.returncode == 0
+    return False
+
+
+def render_meta_data(vm_name: str, timestamp: int | None = None) -> str:
+    """Render NoCloud meta-data YAML."""
+    stamp = int(time.time()) if timestamp is None else timestamp
+    return f"instance-id: {vm_name}-{stamp}\nlocal-hostname: {vm_name}\n"
+
+
+def render_user_data(
+    guest_id: str,
+    vm_name: str,
+    vm_user: str,
+    pubkey: str,
+    vm_ip: str = "",
+    gw_ip: str = "",
+    vm_mac: str = "",
+) -> str:
+    """Render cloud-config user-data for lx, fb, or ix guests."""
+    if guest_id == "fb":
+        return (
+            f"{_CLOUD_HEADER}\n"
+            f"hostname: {vm_name}\n"
+            "users:\n"
+            f"  - name: {vm_user}\n"
+            "    groups: wheel\n"
+            "    shell: /bin/sh\n"
+            "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+            "    ssh_authorized_keys:\n"
+            f"      - {pubkey}\n"
+            "runcmd:\n"
+            '  - "echo \'nameserver 1.1.1.1\' > /etc/resolv.conf && echo \'nameserver 9.9.9.9\' >> /etc/resolv.conf"\n'
+            f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
+            '  - "sysrc sshd_enable=YES"\n'
+            '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
+            '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
+            '  - "service sshd restart || service sshd start"\n'
+        )
+    if guest_id == "ix":
+        return (
+            f"{_CLOUD_HEADER}\n"
+            f"hostname: {vm_name}\n"
+            "ssh_authorized_keys:\n"
+            f"  - {pubkey}\n"
+            "users:\n"
+            f"  - name: {vm_user}\n"
+            "    shell: /bin/sh\n"
+            "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+            "    ssh_authorized_keys:\n"
+            f"      - {pubkey}\n"
+            "runcmd:\n"
+            f'  - "if [ -n \'{vm_ip}\' ] && [ -n \'{gw_ip}\' ]; then ipadm delete-if vioif0 2> \'/dev/null\' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a {vm_ip}/24 vioif0/v4; route -p add default {gw_ip} 2> \'/dev/null\' || route add default {gw_ip} || true; fi"\n'
+            '  - "printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
+            '  - "cp /etc/nsswitch.dns /etc/nsswitch.conf 2> \'/dev/null\' || true"\n'
+            f'  - "usermod -P \'Primary Administrator\' {vm_user} 2> \'/dev/null\' || true"\n'
+            f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
+            '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
+            '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
+            '  - "printf \'datasource_list: [ NoCloud, None ]\\\\n\' > /etc/cloud/cloud.cfg.d/99_nocloud.cfg && touch /etc/cloud/cloud-init.disabled"\n'
+            '  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"\n'
+        )
+    uid_line = "    uid: '1001'\n" if guest_id == "lx" else "\n"
+    return (
+        f"{_CLOUD_HEADER}\n"
+        f"hostname: {vm_name}\n"
+        "manage_etc_hosts: true\n"
+        "users:\n"
+        f"  - name: {vm_user}\n"
+        "    shell: /bin/bash\n"
+        f"{uid_line}"
+        "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+        "    ssh_authorized_keys:\n"
+        f"      - {pubkey}\n"
+        "runcmd:\n"
+        f'  - "(getent group sudo > \'/dev/null\' 2>&1 && usermod -aG sudo {vm_user}) || (getent group wheel > \'/dev/null\' 2>&1 && usermod -aG wheel {vm_user}) || true"\n'
+        "  - |\n"
+        f'    if [ -n \'{vm_ip}\' ] && [ -n \'{gw_ip}\' ] && command -v nmcli > "/dev/null" 2>&1 && ! ip -4 addr show | grep -q \'{vm_ip}/\'; then\n'
+        f"      if [ -n '{vm_mac}' ]; then\n"
+        f'        nmcli con add type ethernet con-name static-net0 ifname "*" ethernet.mac-address "{vm_mac}" ipv4.method manual ipv4.addresses "{vm_ip}/24" ipv4.gateway "{gw_ip}" ipv4.dns "1.1.1.1,9.9.9.9" connection.autoconnect yes connection.autoconnect-priority 100 && nmcli con up static-net0 || true\n'
+        "      else\n"
+        '        _if=$(ip -o link show | awk -F\': \' \'$2 != "lo" { sub(/@.*/, "", $2); print $2; exit }\')\n'
+        f'        [ -n "${{_if}}" ] && nmcli con add type ethernet ifname "${{_if}}" con-name static-net0 ipv4.method manual ipv4.addresses "{vm_ip}/24" ipv4.gateway "{gw_ip}" ipv4.dns "1.1.1.1,9.9.9.9" connection.autoconnect yes connection.autoconnect-priority 100 && nmcli con up static-net0 || true\n'
+        "      fi\n"
+        "    fi\n"
+        '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
+        '  - "systemctl restart ssh || systemctl restart sshd || true"\n'
+    )
+
+
+def render_network_config(
+    guest_id: str, vm_ip: str, gw_ip: str, vm_mac: str = ""
+) -> str | None:
+    """Render netplan/cloud-init v2 network-config when static IP and gateway are set."""
+    if not vm_ip or not gw_ip:
+        return None
+    if guest_id in ("fb", "ix"):
+        iface = "vtnet0" if guest_id == "fb" else "vioif0"
+        return (
+            "version: 2\n"
+            "ethernets:\n"
+            "  net0:\n"
+            "    match:\n"
+            f'      name: "{iface}"\n'
+            "    addresses:\n"
+            f"      - {vm_ip}/24\n"
+            f"    gateway4: {gw_ip}\n"
+            "    nameservers:\n"
+            "      addresses:\n"
+            "        - 1.1.1.1\n"
+            "        - 9.9.9.9\n"
+        )
+    match_line = f'macaddress: "{vm_mac}"' if vm_mac else 'name: "e*"'
+    return (
+        "version: 2\n"
+        "ethernets:\n"
+        "  net0:\n"
+        "    match:\n"
+        f"      {match_line}\n"
+        "    dhcp4: false\n"
+        "    addresses:\n"
+        f"      - {vm_ip}/24\n"
+        "    routes:\n"
+        "      - to: default\n"
+        f"        via: {gw_ip}\n"
+        "    nameservers:\n"
+        "      addresses:\n"
+        "        - 1.1.1.1\n"
+        "        - 9.9.9.9\n"
+    )
+
+
+def build_cidata_iso(
+    guest_id: str,
+    vm_name: str,
+    vm_user: str,
+    vm_ip: str,
+    gw_ip: str,
+    out_iso: str,
+    vm_mac: str = "",
+    pubkey: str | None = None,
+) -> bool:
+    """Generate a NoCloud cidata.iso at out_iso."""
+    key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
+    if not key:
+        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada.")
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "meta-data").write_text(
+            render_meta_data(vm_name), encoding="utf-8", newline="\n"
+        )
+        (tmp_path / "user-data").write_text(
+            render_user_data(guest_id, vm_name, vm_user, key, vm_ip, gw_ip, vm_mac),
+            encoding="utf-8",
+            newline="\n",
+        )
+        net_cfg = render_network_config(guest_id, vm_ip, gw_ip, vm_mac)
+        if net_cfg is not None:
+            (tmp_path / "network-config").write_text(
+                net_cfg, encoding="utf-8", newline="\n"
+            )
+        if not pack_iso(tmp_path, out_iso, "cidata"):
+            ui.err(
+                "Nenhum criador de ISO encontrado "
+                "(makefs/xorriso/genisoimage/hdiutil)."
+            )
+            return False
+    return True
+
+
+def _ps_quote(value: str) -> str:
+    return value.replace("'", "''")
+
+
+def render_autounattend_xml(vm_name: str, vm_user: str) -> str:
+    """Render an XML-escaped Windows autounattend.xml with VirtIO drivers."""
+    safe_name = xml_escape(vm_name)
+    safe_user = xml_escape(vm_user)
+    driver_entries = "\n".join(
+        f'        <PathAndCredentials wcm:action="add" wcm:keyValue="{idx}">'
+        f"<Path>{drive}:\\{drv}\\w11\\amd64</Path></PathAndCredentials>"
+        for idx, (drv, drive) in enumerate(
+            [
+                ("viostor", "D"),
+                ("viostor", "E"),
+                ("viostor", "F"),
+                ("NetKVM", "D"),
+                ("NetKVM", "E"),
+                ("NetKVM", "F"),
+            ],
+            1,
+        )
+    )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<unattend xmlns="urn:schemas-microsoft-com:unattend">\n'
+        '  <settings pass="windowsPE">\n'
+        '    <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">\n'
+        "      <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>\n"
+        "      <InputLocale>en-US</InputLocale>\n"
+        "      <SystemLocale>en-US</SystemLocale>\n"
+        "      <UILanguage>en-US</UILanguage>\n"
+        "      <UserLocale>en-US</UserLocale>\n"
+        "    </component>\n"
+        '    <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">\n'
+        "      <DriverPaths>\n"
+        f"{driver_entries}\n"
+        "      </DriverPaths>\n"
+        "    </component>\n"
+        '    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">\n'
+        "      <DiskConfiguration>\n"
+        '        <Disk wcm:action="add">\n'
+        "          <DiskID>0</DiskID>\n"
+        "          <WillWipeDisk>true</WillWipeDisk>\n"
+        "          <CreatePartitions>\n"
+        '            <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>260</Size></CreatePartition>\n'
+        '            <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>128</Size></CreatePartition>\n'
+        '            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>\n'
+        "          </CreatePartitions>\n"
+        "          <ModifyPartitions>\n"
+        '            <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>\n'
+        '            <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID></ModifyPartition>\n'
+        '            <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition>\n'
+        "          </ModifyPartitions>\n"
+        "        </Disk>\n"
+        "      </DiskConfiguration>\n"
+        "      <ImageInstall>\n"
+        "        <OSImage>\n"
+        "          <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>\n"
+        "        </OSImage>\n"
+        "      </ImageInstall>\n"
+        "      <UserData>\n"
+        "        <AcceptEula>true</AcceptEula>\n"
+        "      </UserData>\n"
+        "    </component>\n"
+        "  </settings>\n"
+        '  <settings pass="specialize">\n'
+        '    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">\n'
+        f"      <ComputerName>{safe_name}</ComputerName>\n"
+        "      <TimeZone>UTC</TimeZone>\n"
+        "    </component>\n"
+        "  </settings>\n"
+        '  <settings pass="oobeSystem">\n'
+        '    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">\n'
+        "      <OOBE>\n"
+        "        <HideEULAPage>true</HideEULAPage>\n"
+        "        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>\n"
+        "        <ProtectYourPC>3</ProtectYourPC>\n"
+        "        <SkipMachineOOBE>true</SkipMachineOOBE>\n"
+        "        <SkipUserOOBE>true</SkipUserOOBE>\n"
+        "      </OOBE>\n"
+        "      <UserAccounts>\n"
+        "        <LocalAccounts>\n"
+        '          <LocalAccount wcm:action="add">\n'
+        f"            <Name>{safe_user}</Name>\n"
+        "            <Group>Administrators</Group>\n"
+        "            <Password><Value></Value><PlainText>true</PlainText></Password>\n"
+        "          </LocalAccount>\n"
+        "        </LocalAccounts>\n"
+        "      </UserAccounts>\n"
+        "      <AutoLogon>\n"
+        "        <Enabled>true</Enabled>\n"
+        f"        <Username>{safe_user}</Username>\n"
+        "        <Password><Value></Value><PlainText>true</PlainText></Password>\n"
+        "        <LogonCount>1</LogonCount>\n"
+        "      </AutoLogon>\n"
+        "      <FirstLogonCommands>\n"
+        '        <SynchronousCommand wcm:action="add">\n'
+        "          <Order>1</Order>\n"
+        "          <CommandLine>powershell -NoProfile -ExecutionPolicy Bypass -Command \"Get-PSDrive -PSProvider FileSystem | ForEach-Object { $p = Join-Path $_.Root 'setup-ssh.ps1'; if (Test-Path $p) { &amp; $p; break } }\"</CommandLine>\n"
+        "        </SynchronousCommand>\n"
+        "      </FirstLogonCommands>\n"
+        "    </component>\n"
+        "  </settings>\n"
+        "</unattend>\n"
+    )
+
+
+def render_setup_ssh_ps1(vm_ip: str, vm_gw: str, pubkey: str) -> str:
+    """Render the Windows first-logon OpenSSH bootstrap PowerShell script."""
+    q_ip = _ps_quote(vm_ip)
+    q_gw = _ps_quote(vm_gw)
+    q_key = _ps_quote(pubkey)
+    return (
+        "$ErrorActionPreference = 'SilentlyContinue'\n"
+        f"$ip = '{q_ip}'\n"
+        f"$gw = '{q_gw}'\n"
+        "if ($ip -and $gw) {\n"
+        "\t$nic = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1\n"
+        "\tif ($nic) {\n"
+        "\t\tNew-NetIPAddress -InterfaceIndex $nic.ifIndex -IPAddress $ip -PrefixLength 24 -DefaultGateway $gw\n"
+        "\t\tSet-DnsClientServerAddress -InterfaceIndex $nic.ifIndex -ServerAddresses @('1.1.1.1','9.9.9.9')\n"
+        "\t}\n"
+        "}\n"
+        "Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0\n"
+        "Start-Service sshd\n"
+        "Set-Service -Name sshd -StartupType Automatic\n"
+        "New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22\n"
+        "$sshDir = 'C:\\ProgramData\\ssh'\n"
+        "New-Item -ItemType Directory -Path $sshDir -Force | Out-Null\n"
+        f"Set-Content -Path (Join-Path $sshDir 'administrators_authorized_keys') -Value '{q_key}' -Encoding Ascii\n"
+        "icacls (Join-Path $sshDir 'administrators_authorized_keys') /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null\n"
+        "$pwsh7 = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'\n"
+        "$defSh = if (Test-Path $pwsh7) { $pwsh7 } else { 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' }\n"
+        "New-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name DefaultShell -Value $defSh -PropertyType String -Force | Out-Null\n"
+        "Restart-Service sshd\n"
+    )
+
+
+def build_windows_unattend_iso(
+    vm_name: str,
+    vm_user: str,
+    vm_ip: str,
+    vm_gw: str,
+    out_iso: str,
+    pubkey: str | None = None,
+) -> bool:
+    """Generate a Windows autounattend.iso at out_iso."""
+    key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
+    if not key:
+        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada.")
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "autounattend.xml").write_text(
+            render_autounattend_xml(vm_name, vm_user), encoding="utf-8", newline="\n"
+        )
+        (tmp_path / "setup-ssh.ps1").write_text(
+            render_setup_ssh_ps1(vm_ip, vm_gw, key), encoding="utf-8", newline="\n"
+        )
+        if not pack_iso(tmp_path, out_iso, "UNATTEND"):
+            ui.err("Nenhum criador de ISO encontrado para gerar autounattend.iso.")
+            return False
+    return True

@@ -58,6 +58,12 @@ audit:
 test:
 	$(UI) step "Validando sintaxe POSIX das receitas de provisionamento..."
 	find . -name "*.sh" ! -path "*/.git/*" -exec sh -c 'for _f in "$$@"; do sh -n "$${_f}" || exit 1; done' sh {} +
+	if command -v python3 > "/dev/null" 2>&1; then \
+		$(UI) sub "Executando testes unitários de common/vm (_vm)..."; \
+		PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s common/vm -p "test_*.py" -v; \
+	else \
+		$(UI) warn "python3 ausente; pulando testes unitários de common/vm."; \
+	fi
 	$(UI) sub "Verificando ausência de __pycache__ e *.pyc no Setup..."
 	if [ -n "$$(find . -type d -name "__pycache__" ! -path "*/.git/*")" ] || [ -n "$$(find . -type f -name "*.pyc" ! -path "*/.git/*")" ]; then \
 		$(UI) err "__pycache__ ou *.pyc encontrados!"; \
