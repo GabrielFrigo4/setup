@@ -1,52 +1,36 @@
 <!-- template:sync -->
 
-# 🔍 Suíte Canônica de Auditoria Estática & Quality Gates
+# Suíte Canônica de Auditoria Estática
 
-> Catálogo e documentação técnica dos módulos de auditoria estática do ecossistema.
+> Catálogo e uso dos módulos de auditoria estática do ecossistema em `.scripts/audit/`.
 
----
+## Módulos de Auditoria
 
-## 📖 Visão Geral
+| Módulo             | Escopo e Verificação                                                                         | Referência de Domínio   |
+| :----------------- | :------------------------------------------------------------------------------------------- | :---------------------- |
+| **`all.py`**       | Orquestrador central da suíte completa de auditoria                                          | Quality Gate Integrado  |
+| **`banners.py`**   | Geometria de banners (64 hífens) e réguas de seções (32 colunas)                             | Regra do Não-Vazamento  |
+| **`comments.py`**  | Taxonomia tripartite de comentários em scripts e blocos Markdown                             | Clean Code              |
+| **`formats.py`**   | Validação sintática de arquivos declarativos (JSON, YAML, PS1, REG)                          | Integridade de Formatos |
+| **`links.py`**     | Consistência de links relativos entre documentos Markdown                                    | Hiperlinks Canônicos    |
+| **`monoliths.py`** | Teto de tamanho de scripts (`<= 256` linhas, sweet spot `<= 128`)                            | Orçamento de Linhas     |
+| **`nanos.py`**     | Detecção de micro-scripts fragmentados (`>= 8` linhas)                                       | Consolidação Temática   |
+| **`skills.py`**    | Frontmatter YAML real, `17–128` linhas, `<= 6 KB`, `references/`, `rules/*.md` e `AGENTS.md` | Arquitetura de Skills   |
+| **`syntax.py`**    | Portabilidade POSIX `sh`, shebangs, `set -eu` e modos de arquivo                             | Portabilidade UNIX      |
+| **`tone.py`**      | Densidade de sinal, tom técnico sóbrio e ausência de escapes octais em ANSI                  | Tom Técnico Estilo RFC  |
 
-A suíte em `.scripts/audit/` provê verificação determinística e semântica de conformidade com os princípios canônicos de arquitetura, portabilidade POSIX e higiene de código.
+## Execução Operacional
 
----
-
-## 🛠️ Catálogo dos Módulos de Auditoria
-
-| Módulo             | Escopo & Verificação                                                                     | Referência de Domínio      |
-| :----------------- | :--------------------------------------------------------------------------------------- | :------------------------- |
-| **`all.py`**       | Orquestrador e executor central da suíte completa de testes                              | Quality Gate Integrado     |
-| **`banners.py`**   | Geometria estrutural de banners (64 hífens) e réguas de seções (32 colunas)              | Princípio de Não-Vazamento |
-| **`comments.py`**  | Auditoria da Taxonomia Tripartite de Comentários em scripts e blocos Markdown            | Clean Code & Não-Vazamento |
-| **`formats.py`**   | Validação sintática e integridade de arquivos declarativos (JSON, YAML, PS1, REG)        | Integridade de Formatos    |
-| **`links.py`**     | Validação de consistência e não-quebra de links relativos entre documentos Markdown      | Hiperlinks Canônicos       |
-| **`monoliths.py`** | Controle de teto máximo de complexidade e tamanho de scripts (Regra <= 256 linhas)       | Orçamento de Linhas        |
-| **`nanos.py`**     | Detecção de micro-scripts hiperfragmentados (Regra >= 8 linhas)                          | Consolidação Temática      |
-| **`skills.py`**    | Orçamento de densidade e integridade estrutural de Portable AI Skills (Regra 17-128-256) | Arquitetura de Skills      |
-| **`syntax.py`**    | Portabilidade POSIX `sh`, shebangs, modo defensivo `set -eu` e modos de arquivo          | Portabilidade UNIX         |
-| **`tone.py`**      | Densidade de sinal, economia de tokens e conformidade de escapes ANSI                    | Tom Técnico Estilo RFC     |
-
----
-
-## 🚀 Execução Operacional
-
-A suíte pode ser invocada via Makefile ou diretamente pelo interpretador Python 3:
+Execute a suíte completa via `Makefile` ou diretamente com Python 3 sem gerar bytecode:
 
 ```sh
 make audit
+PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/all.py
 ```
 
-Ou executando o orquestrador diretamente:
+Para auditar skills, rules e `AGENTS.md` de qualquer repositório (com promoção de avisos via `--strict`):
 
 ```sh
-python3 .scripts/audit/all.py
-```
-
-Para executar um módulo individual:
-
-```sh
-python3 .scripts/audit/comments.py
-python3 .scripts/audit/banners.py
-python3 .scripts/audit/syntax.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root .
+PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root ../Shell --strict
 ```
