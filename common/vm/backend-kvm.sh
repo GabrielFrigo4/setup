@@ -192,7 +192,8 @@ case "${_action}" in
 			_unattend_iso="${_pool_dir}/${_vm_name}-autounattend.iso"
 			_tmp_dir="$(mktemp -d)"
 			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_tmp_dir}/autounattend.iso"
-			${ELEVATE} mv -f "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
+			${ELEVATE} install -m 0644 "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
+			command -v restorecon > "/dev/null" 2>&1 && ${ELEVATE} restorecon "${_unattend_iso}" > "/dev/null" 2>&1 || true
 			rm -rf "${_tmp_dir}"
 			_cd_virtio=""
 			[ -n "${_virtio_iso}" ] && _cd_virtio="--disk path=${_virtio_iso},device=cdrom,readonly=on"
