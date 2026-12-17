@@ -95,6 +95,29 @@ class UiTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
         self.assertIn("Escolha: ", err.getvalue())
 
+    def test_emit_raw_tty_keeps_color_without_icons(self) -> None:
+        base = {"TERM": "xterm-256color"}
+        for env_extra, expect_ansi, expect_icon in (
+            ({}, True, True),
+            ({"RAW_TTY": "1"}, True, False),
+            ({"LC_RAW_TTY": "true"}, True, False),
+            ({"NO_ICONS": "1"}, True, False),
+            ({"TERM": "linux"}, True, False),
+            ({"TERM": "linux", "RAW_TTY": "0"}, True, True),
+            ({"NO_COLOR": "1"}, False, False),
+        ):
+            buf = _FakeTty(tty=True)
+            with mock.patch.dict(os.environ, {**base, **env_extra}, clear=True):
+                ui.ok("pronto", stream=buf)
+            rendered = buf.getvalue()
+            self.assertEqual("\x1b[" in rendered, expect_ansi, env_extra)
+            self.assertEqual("✅" in rendered, expect_icon, env_extra)
+            self.assertEqual("OK" in rendered, not expect_icon, env_extra)
+        pipe_buf = _FakeTty(tty=False)
+        with mock.patch.dict(os.environ, base, clear=True):
+            ui.ok("pronto", stream=pipe_buf)
+        self.assertEqual(pipe_buf.getvalue(), "  OK pronto\n")
+
     def test_prompt_eof_returns_default(self) -> None:
         out, err = io.StringIO(), io.StringIO()
         with \
