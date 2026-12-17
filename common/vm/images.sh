@@ -17,4 +17,4 @@ case "${1:-}" in
 esac
 
 _vm_ensure_python3 || exit 1
-exec env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 python3 -B -m _vm.cli images "$@"
+exec env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8 PYTHON_LAZY_IMPORTS=all "${_VM_PY:-python3}" -B -m _vm.cli images "$@"

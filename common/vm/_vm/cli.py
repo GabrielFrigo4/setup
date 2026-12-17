@@ -5,8 +5,20 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = [
+    "_vm.cidata",
+    "_vm.create",
+    "_vm.defaults",
+    "_vm.images",
+    "_vm.profile",
+    "_vm.state",
+    "_vm.ui",
+]
+
 import os
 import sys
+
+import _compat
 
 from . import cidata, create, defaults, images, state, ui
 from .profile import ProvisionProfile, valid_setup_profile
@@ -70,7 +82,8 @@ def _cmd_state(args: list[str]) -> int:
     if sub == "save" and len(rest) >= 4:
         port = rest[4] if len(rest) > 4 else "22"
         backend = rest[5] if len(rest) > 5 else ""
-        state.state_save(rest[0], rest[1], rest[2], rest[3], port, backend)
+        distro = rest[6] if len(rest) > 6 else ""
+        state.state_save(rest[0], rest[1], rest[2], rest[3], port, backend, distro)
         return 0
     if sub == "read" and len(rest) >= 2:
         val = state.state_read(rest[0], rest[1])
@@ -146,6 +159,7 @@ def _cmd_profile(args: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Dispatch a single CLI invocation."""
+    _compat.configure_utf8_stdio()
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
         ui.err("Uso: python3 -B -m _vm.cli <create|images|state|profile|defaults|...>")

@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = ["tempfile"]
+
 import os
 import tempfile
 from pathlib import Path
@@ -27,13 +29,25 @@ def state_save(
     ip: str,
     port: str = "22",
     backend: str = "",
+    distro: str = "",
 ) -> None:
-    """Atomically write a VM instance .env state file."""
+    """Atomically write a VM instance `.env` state file.
+
+    Args:
+        name: VM instance name.
+        guest: Short guest identifier (`lx`, `fb`, etc.).
+        user: Default SSH login user.
+        ip: Assigned IP address.
+        port: SSH port string; defaults to `"22"`.
+        backend: Host backend/OS identifier.
+        distro: Optional Linux distro identifier persisted as `VM_DISTRO`.
+    """
     directory = state_dir()
     try:
         directory.mkdir(parents=True, exist_ok=True)
     except OSError:
         return
+    clean_distro = distro.replace("\r", "").replace("\n", "").strip().lower()
     payload = (
         f"VM_NAME={name}\n"
         f"VM_GUEST_ID={guest}\n"
@@ -41,6 +55,7 @@ def state_save(
         f"VM_IP={ip}\n"
         f"VM_SSH_PORT={port or '22'}\n"
         f"VM_BACKEND={backend}\n"
+        f"VM_DISTRO={clean_distro}\n"
     )
     target = directory / f"{name}.env"
     fd, tmp_path = tempfile.mkstemp(prefix=f".{name}.", suffix=".tmp", dir=directory)

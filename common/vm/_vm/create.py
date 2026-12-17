@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = ["shutil", "subprocess", "tempfile"]
+
 import os
 import shutil
 import subprocess
@@ -495,7 +497,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             f"perfil={opts.profile.summary()})."
         )
         return 0
-    opts.profile.prompt_interactive(f"{opts.vm_name} ({opts.guest_id})")
+    opts.profile.prompt_interactive(opts.vm_name)
     is_srv = opts.profile.is_server()
     env["VM_SERVER"] = "1" if is_srv else "0"
     env["VM_NOPASS"] = "0" if is_srv else "1"
@@ -529,8 +531,19 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         rc, vm_ip, ssh_port = _dispatch_backend(opts, current_os, img_path, root, vdir, env)
         if rc != 0:
             return rc
+        vm_distro = (
+            (opts.distro or "debian").lower()
+            if opts.guest_id == "lx"
+            else opts.distro.lower()
+        )
         state.state_save(
-            opts.vm_name, opts.guest_id, opts.vm_user, vm_ip, ssh_port, current_os
+            opts.vm_name,
+            opts.guest_id,
+            opts.vm_user,
+            vm_ip,
+            ssh_port,
+            current_os,
+            vm_distro,
         )
         if not opts.profile.is_virgin() and vm_ip:
             boot_rc = _run_checked(

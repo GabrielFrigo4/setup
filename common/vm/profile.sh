@@ -61,6 +61,9 @@ _prov_py() {
 	env \
 		PYTHONPATH="${_p_dir}" \
 		PYTHONDONTWRITEBYTECODE=1 \
+		PYTHONUTF8=1 \
+		PYTHONIOENCODING=utf-8 \
+		PYTHON_LAZY_IMPORTS=all \
 		_prov_preset="${_prov_preset:-env}" \
 		_prov_explicit="${_prov_explicit:-0}" \
 		_prov_shell="${_prov_shell:-1}" \

@@ -57,7 +57,7 @@ _vm_ensure_python3() {
 
 _vm_py() {
 	_vm_ensure_python3 || return 1
-	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 "${_VM_PY:-python3}" -B -m _vm.cli "$@"
+	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8 PYTHON_LAZY_IMPORTS=all "${_VM_PY:-python3}" -B -m _vm.cli "$@"
 }
 
 _vm_require_bare_metal() {

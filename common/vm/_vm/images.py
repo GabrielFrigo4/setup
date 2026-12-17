@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = ["gzip", "hashlib", "lzma", "re", "shutil", "subprocess", "urllib.error", "urllib.request"]
+
 import gzip
 import hashlib
 import lzma

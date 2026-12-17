@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = ["shutil", "subprocess", "tempfile", "time"]
+
 import shutil
 import subprocess
 import tempfile

@@ -9,7 +9,7 @@ _vm_state_dir() {
 }
 
 _vm_state_save() {
-	_vm_py state save "$1" "$2" "$3" "$4" "${5:-22}" "${6:-}"
+	_vm_py state save "$1" "$2" "$3" "$4" "${5:-22}" "${6:-}" "${7:-}"
 }
 
 _vm_state_read() {

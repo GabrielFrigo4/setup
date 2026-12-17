@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import TextIO
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import TextIO
 
 _ESC = "\x1b"
 _RESET = f"{_ESC}[0m"

@@ -259,7 +259,11 @@ class StateTests(unittest.TestCase):
                 self.assertEqual(state.state_read("debian", "MISSING"), "")
                 self.assertEqual(state.alloc_ip("lx", "debian"), "192.168.8.2")
                 self.assertEqual(state.alloc_ip("lx", "debian-2"), "192.168.8.10")
-                state.state_save("debian-2", "lx", "debian", "192.168.8.10")
+                state.state_save("debian-2", "lx", "debian", "192.168.8.10", "22", "linux", "rocky")
+                self.assertEqual(state.state_read("debian-2", "VM_DISTRO"), "rocky")
+                self.assertEqual(cli.main(["state", "save", "prod", "lx", "gabriel", "192.168.8.20", "22", "linux", "Rocky"]), 0)
+                self.assertEqual(state.state_read("prod", "VM_DISTRO"), "rocky")
+                state.state_delete("prod")
                 self.assertEqual(state.alloc_ip("lx", "debian-3"), "192.168.8.11")
                 self.assertEqual(state.alloc_ip("wn", "windows"), "192.168.8.11")
                 state.state_delete("debian-2")
@@ -334,10 +338,18 @@ class ProfileTests(unittest.TestCase):
             mock.patch.object(sys, "stdin", _FakeTty("5\ns\n", tty=False)), \
             redirect_stdout(out), \
             redirect_stderr(err):
-            prof.prompt_interactive("debian (lx)")
+            prof.prompt_interactive("rocky")
         self.assertEqual(prof.preset, "dev")
         self.assertEqual(prof.vault, 1)
         self.assertEqual(out.getvalue(), "")
+        self.assertIn("Perfil (rocky) [", err.getvalue())
+        self.assertNotIn("Perfil (rocky (", err.getvalue())
+        import _vm
+        self.assertEqual(_vm.MIN_PYTHON, (3, 11))
+        with self.assertRaises(TypeError):
+            defaults._NAME_DEFAULTS["xx"] = ((), "xx")
+        compat_head = (_VM_DIR / "_compat.py").read_text(encoding="utf-8").splitlines()[:5]
+        self.assertTrue(any("template:sync" in line for line in compat_head))
 
 
 class ImagesTests(unittest.TestCase):
@@ -712,8 +724,9 @@ class CreateTests(unittest.TestCase):
                 '_prov_reset\n'
                 '_prov_consume_flag --server\n'
                 'printf "P=%s|S=%s\\n" "${_prov_preset}" "${_prov_shift}"\n'
-                '_vm_state_save demo lx debian 192.168.8.42 2222 linux\n'
+                '_vm_state_save demo lx gabriel 192.168.8.42 2222 linux rocky\n'
                 'printf "IP=%s\\n" "$(_vm_state_read demo VM_IP)"\n'
+                'printf "DISTRO=%s\\n" "$(_vm_state_read demo VM_DISTRO)"\n'
                 '_vm_state_delete demo\n'
                 'printf "AFTER=%s\\n" "$(_vm_state_read demo VM_IP)"\n'
             )
@@ -731,7 +744,7 @@ class CreateTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(
                 proc.stdout.splitlines(),
-                ["P=server|S=1", "IP=192.168.8.42", "AFTER="],
+                ["P=server|S=1", "IP=192.168.8.42", "DISTRO=rocky", "AFTER="],
             )
 
 
