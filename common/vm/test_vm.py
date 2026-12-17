@@ -189,6 +189,8 @@ class DefaultsTests(unittest.TestCase):
             self.assertEqual(defaults.default_name("lx"), "debian")
             self.assertEqual(defaults.default_name("lx", "rocky"), "rocky")
             self.assertEqual(defaults.default_user("lx", "rocky"), "rocky")
+            self.assertEqual(defaults.default_name("lx", "alpine"), "alpine")
+            self.assertEqual(defaults.default_user("lx", "alpine"), "alpine")
             self.assertEqual(defaults.default_user("fb"), "freebsd")
             self.assertEqual(defaults.default_user("ix"), "omnios")
             self.assertEqual(defaults.default_ip("lx"), "192.168.8.2")
@@ -200,12 +202,16 @@ class DefaultsTests(unittest.TestCase):
             {
                 "FREEBSD_USER": "bsddev",
                 "ROCKY_VM_NAME": "rk",
+                "ALPINE_VM_NAME": "alp",
+                "ALPINE_HOST_USER": "alpuser",
                 "LINUX_HOST_GATEWAY": "10.0.0.1",
             },
             clear=True,
         ):
             self.assertEqual(defaults.default_user("fb"), "bsddev")
             self.assertEqual(defaults.default_name("lx", "rocky"), "rk")
+            self.assertEqual(defaults.default_name("lx", "alpine"), "alp")
+            self.assertEqual(defaults.default_user("lx", "alpine"), "alpuser")
             self.assertEqual(defaults.default_gw(), "10.0.0.1")
 
     def test_validate_share_dir(self) -> None:
@@ -443,6 +449,61 @@ class ImagesTests(unittest.TestCase):
         self.assertEqual(ix_q.img_name, "omnios-r151052.cloud.qcow2")
         self.assertEqual(ix_r.img_name, "omnios-r151054.bhyve.zst")
 
+    def test_resolve_alpine_variants_and_mirror_fallback(self) -> None:
+        listing_latest = (
+            'href="alpine-3.25.0-x86_64-cloudinit-r0.qcow2" '
+            'href="alpine-3.25.1-x86_64-cloudinit-r0.qcow2" '
+            'href="alpine-3.25.1-x86_64-cloudinit-r0.qcow2.sha512" '
+            'href="alpine-3.25.1-x86_64-metal-cloudinit-r0.qcow2" '
+            'href="alpine-3.25.1-x86_64-tiny-r0.qcow2" '
+            'href="alpine-3.25.1-aarch64-cloudinit-r0.vhd"'
+        )
+        listing_v324 = (
+            'href="generic_alpine-3.24.1-x86_64-uefi-cloudinit-r0.qcow2" '
+            'href="alpine-3.24.4-x86_64-cloudinit-r0.qcow2"'
+        )
+        http = _FakeHttp(
+            texts={
+                "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/": listing_latest,
+                "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/": listing_v324,
+                "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/": "",
+                "https://cdn.alpinelinux.org/v3.23/releases/cloud/": (
+                    'href="nocloud_alpine-3.23.2-x86_64-uefi-cloudinit-r0.qcow2"'
+                ),
+            }
+        )
+        alp_q = images.resolve_vm_image("lx", "amd64", "qcow2", distro="alpine", client=http)
+        assert alp_q is not None
+        self.assertEqual(alp_q.img_name, "alpine-3.25.1-x86_64-cloudinit-r0.qcow2")
+        self.assertEqual(alp_q.alg, "sha512")
+        self.assertTrue(alp_q.chk_url.endswith(".qcow2.sha512"))
+        self.assertIn("cdn.alpinelinux.org/latest-stable/releases/cloud/", alp_q.alt_url)
+
+        alp_raw = images.resolve_vm_image("lx", "amd64", "raw", distro="alpine", client=http)
+        assert alp_raw is not None
+        self.assertEqual(alp_raw.img_name, "alpine-3.25.1-x86_64-cloudinit-r0.qcow2")
+
+        alp_vhd = images.resolve_vm_image("lx", "arm64", "vhd", distro="alpine", client=http)
+        assert alp_vhd is not None
+        self.assertEqual(alp_vhd.img_name, "alpine-3.25.1-aarch64-cloudinit-r0.vhd")
+
+        alp_24 = images.resolve_vm_image("lx", "amd64", "qcow2", distro="alpine", version="3.24", client=http)
+        assert alp_24 is not None
+        self.assertEqual(alp_24.img_name, "alpine-3.24.4-x86_64-cloudinit-r0.qcow2")
+
+        alp_24_legacy = images.resolve_vm_image("lx", "amd64", "qcow2", distro="alpine", version="v3.24.1", client=http)
+        assert alp_24_legacy is not None
+        self.assertEqual(alp_24_legacy.img_name, "generic_alpine-3.24.1-x86_64-uefi-cloudinit-r0.qcow2")
+
+        alp_mirror = images.resolve_vm_image("lx", "amd64", "qcow2", distro="alpine", version="3.23", client=http)
+        assert alp_mirror is not None
+        self.assertIn("cdn.alpinelinux.org/v3.23/releases/cloud/", alp_mirror.img_url)
+        self.assertEqual(alp_mirror.img_name, "nocloud_alpine-3.23.2-x86_64-uefi-cloudinit-r0.qcow2")
+
+        with redirect_stderr(io.StringIO()):
+            self.assertIsNone(images.resolve_vm_image("lx", "amd64", "qcow2", distro="alpine", version="abc", client=http))
+            self.assertIsNone(images.resolve_vm_image("lx", "amd64", "qcow2", distro="gentoo", client=http))
+
     def test_parse_and_verify_checksum(self) -> None:
         raw = b"vm-image-bytes"
         s256 = hashlib.sha256(raw).hexdigest()
@@ -593,6 +654,8 @@ class CidataTests(unittest.TestCase):
     def test_render_user_data_server_and_native_elevation(self) -> None:
         lx_std = cidata.render_user_data("lx", "vm1", "debian", "ssh-ed25519 KEY")
         self.assertIn("sudo: ALL=(ALL) NOPASSWD:ALL", lx_std)
+        self.assertIn("opendoas", lx_std)
+        self.assertIn("permit nopass debian as root", lx_std)
         self.assertIn("disable_root: false", lx_std)
         self.assertIn("/root/.ssh/authorized_keys", lx_std)
         self.assertIn("PermitRootLogin prohibit-password", lx_std)
@@ -600,17 +663,42 @@ class CidataTests(unittest.TestCase):
             "lx", "vm1", "debian", "ssh-ed25519 KEY", server=True
         )
         self.assertIn("sudo: ALL=(ALL) ALL", lx_srv)
+        self.assertIn("permit persist debian as root", lx_srv)
         self.assertNotIn("NOPASSWD", lx_srv)
+        self.assertNotIn("permit nopass", lx_srv)
+
+        alp_std = cidata.render_user_data(
+            "lx", "alpine", "alpine", "ssh-ed25519 KEY", "192.168.8.10", "192.168.8.1", distro="alpine"
+        )
+        self.assertIn("shell: /bin/sh", alp_std)
+        self.assertIn("groups: wheel", alp_std)
+        self.assertNotIn("/bin/bash", alp_std)
+        self.assertNotIn("systemctl", alp_std)
+        self.assertIn("apk add --no-cache doas sudo", alp_std)
+        self.assertIn("permit nopass alpine as root", alp_std)
+        self.assertIn("alpine ALL=(ALL:ALL) NOPASSWD: ALL", alp_std)
+        self.assertIn("rc-service sshd restart", alp_std)
+        alp_srv = cidata.render_user_data(
+            "lx", "alpine", "alpine", "ssh-ed25519 KEY", server=True, distro="alpine"
+        )
+        self.assertIn("permit persist alpine as root", alp_srv)
+        self.assertIn("alpine ALL=(ALL:ALL) ALL", alp_srv)
+        self.assertNotIn("NOPASSWD", alp_srv)
+        self.assertNotIn("permit nopass", alp_srv)
 
         fb_std = cidata.render_user_data("fb", "vm1", "freebsd", "ssh-ed25519 KEY")
         self.assertNotIn("sudo:", fb_std)
         self.assertIn("security/doas", fb_std)
+        self.assertIn("security/sudo", fb_std)
         self.assertIn("permit nopass freebsd as root", fb_std)
+        self.assertIn("freebsd ALL=(ALL:ALL) NOPASSWD: ALL", fb_std)
         fb_srv = cidata.render_user_data(
             "fb", "vm1", "freebsd", "ssh-ed25519 KEY", server=True
         )
         self.assertIn("permit persist freebsd as root", fb_srv)
+        self.assertIn("freebsd ALL=(ALL:ALL) ALL", fb_srv)
         self.assertNotIn("permit nopass", fb_srv)
+        self.assertNotIn("NOPASSWD", fb_srv)
 
         ix_std = cidata.render_user_data("ix", "vm1", "omnios", "ssh-ed25519 KEY")
         self.assertNotIn("sudo:", ix_std)
@@ -644,6 +732,15 @@ class CidataTests(unittest.TestCase):
                 rc = cli.main(["cidata", "lx", "vm3", "debian", "", "", "/tmp/c.iso"])
             self.assertEqual(rc, 0)
             self.assertFalse(spy.call_args.kwargs["server"])
+            spy.reset_mock()
+            rc = cli.main(["cidata", "lx", "alp", "alpine", "", "", "/tmp/c.iso", "", "0", "alpine"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(spy.call_args.kwargs["distro"], "alpine")
+            spy.reset_mock()
+            with mock.patch.dict(os.environ, {"VM_DISTRO": "alpine"}, clear=False):
+                rc = cli.main(["cidata", "lx", "alp", "alpine", "", "", "/tmp/c.iso"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(spy.call_args.kwargs["distro"], "alpine")
 
     def test_render_windows_escaping(self) -> None:
         xml_text = cidata.render_autounattend_xml("win<1>&2", "u&<r>")
@@ -668,6 +765,13 @@ class CreateTests(unittest.TestCase):
             assert named is not None
             self.assertEqual(named.vm_name, "rk1")
             self.assertEqual(named.vm_user, "ops")
+            alp = create.parse_args(["lx", "--distro", "Alpine", "--virgin"])
+            assert alp is not None
+            self.assertEqual(alp.distro, "alpine")
+            self.assertEqual(alp.vm_name, "alpine")
+            self.assertEqual(alp.vm_user, "alpine")
+            with redirect_stderr(io.StringIO()):
+                self.assertIsNone(create.parse_args(["lx", "--distro", "gentoo"]))
             hlp = create.parse_args(["lx", "--help"])
             assert hlp is not None
             self.assertTrue(hlp.show_help)
@@ -678,11 +782,17 @@ class CreateTests(unittest.TestCase):
                 "https://deb.debian.org/debian/dists/stable/Release": "Codename: trixie\n",
                 "https://cloud.debian.org/images/cloud/trixie/latest/": "debian-13-generic-amd64.qcow2",
                 "https://download.freebsd.org/releases/VM-IMAGES/": 'href="15.0-RELEASE/"',
+                "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/": (
+                    'href="alpine-3.25.1-x86_64-cloudinit-r0.qcow2" '
+                    'href="alpine-3.25.1-x86_64-cloudinit-r0.vhd"'
+                ),
             },
             heads={
                 images._DEFAULT_VIRTIO_URL: True,
                 "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2": True,
                 "https://download.freebsd.org/releases/VM-IMAGES/15.0-RELEASE/amd64/Latest/FreeBSD-15.0-RELEASE-amd64-BASIC-CLOUDINIT-zfs.raw.xz": True,
+                "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/alpine-3.25.1-x86_64-cloudinit-r0.qcow2": True,
+                "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/alpine-3.25.1-x86_64-cloudinit-r0.vhd": True,
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -725,6 +835,12 @@ class CreateTests(unittest.TestCase):
                     rc = create.run_cli(["fb", "--fs", "zfs", "--dry-run"], client=http)
                 self.assertEqual(rc, 0)
                 self.assertIn("fs=zfs", out_fb.getvalue())
+            with mock.patch.dict(os.environ, {**base_env, "DETECTED_OS": "windows"}), mock.patch.object(create.shutil, "which", return_value=None):
+                out_win_alp = io.StringIO()
+                with redirect_stdout(out_win_alp):
+                    rc = create.run_cli(["lx", "--distro", "alpine", "--dry-run"], client=http)
+                self.assertEqual(rc, 0)
+                self.assertIn("alpine-3.25.1-x86_64-cloudinit-r0.vhd", out_win_alp.getvalue())
 
     def test_cli_help_and_unknown_command(self) -> None:
         out, err = io.StringIO(), io.StringIO()
@@ -752,6 +868,8 @@ class CreateTests(unittest.TestCase):
                 'printf "DISTRO=%s\\n" "$(_vm_state_read demo VM_DISTRO)"\n'
                 '_vm_state_delete demo\n'
                 'printf "AFTER=%s\\n" "$(_vm_state_read demo VM_IP)"\n'
+                'printf "BOOT_DEB=%s\\n" "$(_vm_kvm_boot_arg lx debian)"\n'
+                'printf "BOOT_ALP=%s\\n" "$(VM_DISTRO=alpine _vm_kvm_boot_arg lx)"\n'
             )
             env = os.environ.copy()
             env["XDG_STATE_HOME"] = tmp
@@ -767,7 +885,14 @@ class CreateTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(
                 proc.stdout.splitlines(),
-                ["P=server|S=1", "IP=192.168.8.42", "DISTRO=rocky", "AFTER="],
+                [
+                    "P=server|S=1",
+                    "IP=192.168.8.42",
+                    "DISTRO=rocky",
+                    "AFTER=",
+                    "BOOT_DEB=uefi",
+                    "BOOT_ALP=firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no",
+                ],
             )
 
 

@@ -193,7 +193,7 @@ case "${_action}" in
 	ip)
 		_gid=""
 		case "${_vm_name}" in
-			debian|rocky|lx*) _gid="lx" ;;
+			debian|rocky|alpine|lx*) _gid="lx" ;;
 			freebsd|FreeBSD|fb*) _gid="fb" ;;
 			openbsd|OpenBSD|ob*) _gid="ob" ;;
 			netbsd|NetBSD|nb*)   _gid="nb" ;;
@@ -216,7 +216,7 @@ case "${_action}" in
 		${_elev} zfs destroy -rf "${_pool}/zones/${_vm_name}" > "/dev/null" 2>&1 || true
 		_clean_ip=""
 		case "${_vm_name}" in
-			debian|rocky) _clean_ip="$(_vm_default_ip lx)" ;;
+			debian|rocky|alpine) _clean_ip="$(_vm_default_ip lx)" ;;
 			freebsd|FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 			openbsd|OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;;
 			netbsd|NetBSD)   _clean_ip="$(_vm_default_ip nb)" ;;

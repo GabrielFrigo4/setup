@@ -25,9 +25,11 @@ from . import defaults, ui
 
 _CHUNK_SIZE = 1024 * 1024
 _USAGE = (
-    "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] "
-    "[--fs ufs|zfs] [--distro debian|rocky] [--no-verify] <lx|fb|ob|nb|ix>"
+    "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2|vhd] [--version VER] "
+    "[--fs ufs|zfs] [--distro debian|rocky|alpine] [--no-verify] <lx|fb|ob|nb|ix>"
 )
+_ALPINE_CLOUD_PRIMARY = "https://dl-cdn.alpinelinux.org/alpine"
+_ALPINE_CLOUD_MIRROR = "https://cdn.alpinelinux.org"
 _DEFAULT_VIRTIO_URL = (
     "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/"
     "stable-virtio/virtio-win.iso"
@@ -252,10 +254,76 @@ def _highest_match(text: str, pattern: str) -> str:
     return max(flat, key=version_key)
 
 
+def _resolve_alpine(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec | None:
+    """Resolve the newest official Alpine cloud image and SHA-512 checksum.
+
+    Args:
+        arch: Normalized target architecture (`amd64` or `arm64`).
+        fmt: Requested disk format (`qcow2`, `vhd`, or `raw` mapped to `qcow2`).
+        version: Optional branch (`X.Y`) or release (`X.Y.Z`), empty for latest.
+        fs: Requested filesystem metadata passed through to `ImageSpec`.
+        client: HTTP client used to fetch directory indexes.
+
+    Returns:
+        Resolved `ImageSpec` with mirror fallback, or `None` on failure.
+    """
+    norm = version.strip().lstrip("vV")
+    if not norm:
+        branch = "latest-stable"
+        ver_re = r"[0-9]+\.[0-9]+\.[0-9]+"
+    elif re.fullmatch(r"[0-9]+\.[0-9]+", norm):
+        branch = f"v{norm}"
+        ver_re = rf"{re.escape(norm)}\.[0-9]+"
+    elif re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", norm):
+        maj_min = ".".join(norm.split(".")[:2])
+        branch = f"v{maj_min}"
+        ver_re = re.escape(norm)
+    else:
+        ui.err(f"Versão Alpine inválida: '{version}' (use X.Y ou X.Y.Z).")
+        return None
+    rarch = "aarch64" if arch == "arm64" else "x86_64"
+    ext = "vhd" if fmt == "vhd" else "qcow2"
+    patterns = (
+        rf"(?<![A-Za-z0-9_.-])alpine-{ver_re}-{rarch}-cloudinit-r[0-9]+\.{ext}(?![A-Za-z0-9_.-])",
+        rf"(?<![A-Za-z0-9_.-])(?:nocloud|generic)_alpine-{ver_re}-{rarch}-uefi-cloudinit-r[0-9]+\.{ext}(?![A-Za-z0-9_.-])",
+    )
+    primary = f"{_ALPINE_CLOUD_PRIMARY}/{branch}/releases/cloud"
+    mirror = f"{_ALPINE_CLOUD_MIRROR}/{branch}/releases/cloud"
+    for active, fallback in ((primary, mirror), (mirror, primary)):
+        listing = client.fetch_text(f"{active}/")
+        if not listing:
+            continue
+        for pattern in patterns:
+            img_name = _highest_match(listing, pattern)
+            if img_name:
+                return ImageSpec(
+                    guest="lx",
+                    arch=arch,
+                    fs=fs,
+                    img_name=img_name,
+                    local_name=img_name,
+                    img_url=f"{active}/{img_name}",
+                    chk_url=f"{active}/{img_name}.sha512",
+                    alt_url=f"{fallback}/{img_name}",
+                    alt_chk_url=f"{fallback}/{img_name}.sha512",
+                    alg="sha512",
+                )
+    ui.err(
+        "Falha ao resolver dinamicamente a imagem oficial Alpine "
+        f"({branch}/{rarch}.{ext})."
+    )
+    return None
+
+
 def _resolve_linux(
     arch: str, fmt: str, distro: str, version: str, fs: str, client: HttpClient
 ) -> ImageSpec | None:
-    if distro == "rocky":
+    distro_key = (distro or "debian").strip().lower()
+    if distro_key == "alpine":
+        return _resolve_alpine(arch, fmt, version, fs, client)
+    if distro_key == "rocky":
         if not version:
             defaults.warn_x86_64_v3("Rocky Linux")
             body = client.fetch_text("https://dl.rockylinux.org/pub/rocky/")
@@ -280,6 +348,9 @@ def _resolve_linux(
             img_url=f"{base}/{img_name}",
             chk_url=f"{base}/CHECKSUM",
         )
+    if distro_key != "debian":
+        ui.err(f"Distro Linux inválida: '{distro}' (use debian, rocky ou alpine).")
+        return None
     suite = version
     if not suite:
         rel = client.fetch_text("https://deb.debian.org/debian/dists/stable/Release")
@@ -751,7 +822,7 @@ def run_cli(argv: list[str]) -> int:
             idx += 2
         elif arg in ("-f", "--format"):
             if idx + 1 >= len(argv):
-                ui.err("Opção -f requer raw ou qcow2.")
+                ui.err("Opção -f requer raw, qcow2 ou vhd.")
                 return 1
             fmt = argv[idx + 1]
             idx += 2
@@ -769,7 +840,7 @@ def run_cli(argv: list[str]) -> int:
             idx += 2
         elif arg == "--distro":
             if idx + 1 >= len(argv):
-                ui.err("Opção --distro requer debian ou rocky.")
+                ui.err("Opção --distro requer debian, rocky ou alpine.")
                 return 1
             req_distro = argv[idx + 1]
             idx += 2

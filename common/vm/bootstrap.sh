@@ -101,11 +101,16 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 	fi
 fi
 
-_vm_bootstrap_bsd_doas
-
 if [ "${_elevation_only}" -eq 1 ]; then
-	_ui_ok "Elevação nativa (${_doas_mode_word}) configurada na VM (${_guest_id})."
+	_vm_bootstrap_bsd_doas
+	_ui_ok "Elevação nativa (sudo/doas, ${_doas_mode_word}) configurada na VM (${_guest_id})."
 	exit 0
+fi
+if ! _vm_bootstrap_bsd_doas; then
+	case "${_guest_id}" in
+		lx|ob) _ui_warn "Paridade sudo/doas via root não concluída em ${_vm_ip}; prosseguindo com elevação atual." ;;
+		*) exit 1 ;;
+	esac
 fi
 
 _vm_server_elev_enable || true
@@ -127,7 +132,7 @@ if { [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; } && 
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; else ${_elev} apt update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt install -y ${_pkgs}; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; elif command -v apk > "/dev/null" 2>&1; then ${_elev} apk update && (${_elev} apk upgrade --available || true) && ${_elev} apk add --no-cache ${_pkgs}; else ${_elev} apt update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt install -y ${_pkgs}; fi ;;
 		fb)
 			_fb_p=""; for _x in ${_pkgs}; do case "${_x}" in git) _fb_p="${_fb_p} devel/git" ;; curl) _fb_p="${_fb_p} ftp/curl" ;; git-crypt) _fb_p="${_fb_p} security/git-crypt" ;; *) _fb_p="${_fb_p} ${_x}" ;; esac; done
 			pkg -N > "/dev/null" 2>&1 || ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
@@ -220,7 +225,7 @@ if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/s
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; else ${_elev} apt autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; elif command -v apk > "/dev/null" 2>&1; then true; else ${_elev} apt autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
 		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
 		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
 	esac

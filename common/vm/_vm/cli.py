@@ -33,7 +33,8 @@ def _cmd_defaults(args: list[str]) -> int:
         print(defaults.host_arch())
         return 0
     if sub == "default-user" and rest:
-        print(defaults.default_user(rest[0]))
+        distro = rest[1] if len(rest) > 1 else ""
+        print(defaults.default_user(rest[0], distro))
         return 0
     if sub == "default-ip" and rest:
         print(defaults.default_ip(rest[0]))
@@ -189,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
                 os.environ.get("VM_SERVER") == "1"
                 or os.environ.get("VM_NOPASS") == "0"
             )
+        distro = rest[8] if len(rest) > 8 and rest[8] else os.environ.get("VM_DISTRO", "")
         ok = cidata.build_cidata_iso(
             rest[0],
             rest[1],
@@ -198,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
             rest[5],
             mac,
             server=is_srv,
+            distro=distro,
         )
         return 0 if ok else 1
     if cmd == "unattend" and len(rest) >= 5:

@@ -61,12 +61,14 @@ switch ($Action) {
 			Write-Output "VM Windows '$VmName' iniciada no Hyper-V (instalação unattended em andamento)."
 		} else {
 			if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
-				$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } else { "qcow2" }
+				$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } elseif ($ImagePath -match '\.vhd$') { "vpc" } elseif ($ImagePath -match '\.vhdx$') { "vhdx" } else { "qcow2" }
 				& qemu-img convert -f $srcFmt -O vhdx $ImagePath $vhdxPath
-			} elseif ($ImagePath -match '\.vhdx?$') {
+			} elseif ($ImagePath -match '\.vhd$' -and (Get-Command Convert-VHD -ErrorAction SilentlyContinue)) {
+				Convert-VHD -Path $ImagePath -DestinationPath $vhdxPath -VHDType Dynamic | Out-Null
+			} elseif ($ImagePath -match '\.vhdx$') {
 				Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
 			} else {
-				Write-Error "Instale qemu-img para converter '$ImagePath' para VHDX."
+				Write-Error "Instale qemu-img (ou use Convert-VHD para .vhd) para converter '$ImagePath' para VHDX."
 				exit 1
 			}
 			if (Get-Command Resize-VHD -ErrorAction SilentlyContinue) {

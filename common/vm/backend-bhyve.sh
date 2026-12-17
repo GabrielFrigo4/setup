@@ -209,7 +209,7 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 		[ -z "${_clean_ip}" ] && _clean_ip="$(_vm_state_read "${_vm_name}" "VM_IP")"
 		if [ -z "${_clean_ip}" ]; then
 			case "${_vm_name}" in
-				debian|rocky) _clean_ip="$(_vm_default_ip lx)" ;; freebsd|FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
+				debian|rocky|alpine) _clean_ip="$(_vm_default_ip lx)" ;; freebsd|FreeBSD) _clean_ip="$(_vm_default_ip fb)" ;;
 				openbsd|OpenBSD) _clean_ip="$(_vm_default_ip ob)" ;; netbsd|NetBSD) _clean_ip="$(_vm_default_ip nb)" ;;
 				omnios|OmniOS) _clean_ip="$(_vm_default_ip ix)" ;; windows|Windows) _clean_ip="$(_vm_default_ip wn)" ;;
 				macos|macOS) _clean_ip="$(_vm_default_ip mx)" ;;

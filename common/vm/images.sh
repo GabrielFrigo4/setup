@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 case "${1:-}" in
 	-h|--help)
-		printf '%s\n' "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2] [--version VER] [--fs ufs|zfs] [--distro debian|rocky] [--no-verify] <lx|fb|ob|nb|ix>"
+		printf '%s\n' "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2|vhd] [--version VER] [--fs ufs|zfs] [--distro debian|rocky|alpine] [--no-verify] <lx|fb|ob|nb|ix>"
 		exit 0
 		;;
 esac

@@ -33,7 +33,7 @@ _HELP_TEXT = "\n".join(
         "  --ip IP              IP estático (Bhyve)",
         "  --version VER        Versão específica da imagem (padrão: mais recente)",
         "  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)",
-        "  --distro D           Distro Linux para lx: debian (padrão) ou rocky",
+        "  --distro D           Distro Linux para lx: debian (padrão), rocky ou alpine",
         "  --iso CAMINHO        ISO local opcional para guest wn (Windows)",
         "  --no-verify          Ignora verificação de checksum (não recomendado)",
         "  --virgin|--shell|--env|--server|--dev|--icpc|--contest  Perfis (padrão: --env)",
@@ -158,11 +158,18 @@ def parse_args(argv: list[str]) -> CreateOptions | None:
                 ui.err(f"Opção desconhecida: {arg}")
                 return None
             idx += consumed
-    if opts.guest_id == "lx" and opts.distro == "rocky":
-        if not opts.vm_name_explicit:
-            opts.vm_name = defaults.default_name("lx", "rocky")
-        if not opts.vm_user_explicit:
-            opts.vm_user = defaults.default_user("lx", "rocky")
+    if opts.guest_id == "lx" and opts.distro:
+        if opts.distro not in ("debian", "rocky", "alpine"):
+            ui.err(
+                f"Distro inválida: '{opts.distro}' "
+                "(use debian, rocky ou alpine)."
+            )
+            return None
+        if opts.distro in ("rocky", "alpine"):
+            if not opts.vm_name_explicit:
+                opts.vm_name = defaults.default_name("lx", opts.distro)
+            if not opts.vm_user_explicit:
+                opts.vm_user = defaults.default_user("lx", opts.distro)
     return opts
 
 
@@ -189,7 +196,7 @@ def _assign_value(opts: CreateOptions, key: str, val: str) -> None:
     elif key == "--fs":
         opts.fs = val
     elif key == "--distro":
-        opts.distro = val
+        opts.distro = val.strip().lower()
     elif key == "--iso":
         opts.iso_path = val
     elif key == "--engine":
@@ -267,6 +274,7 @@ def _dispatch_windows(
                 "",
                 ci_iso,
                 server=opts.profile.is_server(),
+                distro=opts.distro or ("debian" if opts.guest_id == "lx" else ""),
             ):
                 return 1, ""
         win_ci = _cygpath_w(ci_iso) if ci_iso else ""
@@ -425,8 +433,14 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         return 1
     root = defaults.setup_root()
     vdir = defaults.vm_dir()
+    vm_distro = (
+        (opts.distro or "debian").lower()
+        if opts.guest_id == "lx"
+        else opts.distro.lower()
+    )
     env = os.environ.copy()
     env["VM_GUI"] = "1" if opts.gui else "0"
+    env["VM_DISTRO"] = vm_distro
     if opts.guest_id == "ad":
         ad_argv = [
             "sh",
@@ -450,7 +464,17 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         return _run_checked(ad_argv, env)
     if not opts.vm_ip_explicit or not opts.vm_ip:
         opts.vm_ip = state.alloc_ip(opts.guest_id, opts.vm_name)
-    img_fmt = "raw" if current_os in ("freebsd", "illumos") else "qcow2"
+    if current_os in ("freebsd", "illumos"):
+        img_fmt = "raw"
+    elif (
+        current_os == "windows"
+        and opts.guest_id == "lx"
+        and opts.distro == "alpine"
+        and shutil.which("qemu-img") is None
+    ):
+        img_fmt = "vhd"
+    else:
+        img_fmt = "qcow2"
     if opts.guest_id == "mx" and current_os != "macos":
         ui.err(
             "Guest 'mx' (macOS VM) é exclusivo de hosts macOS "
@@ -531,11 +555,6 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         rc, vm_ip, ssh_port = _dispatch_backend(opts, current_os, img_path, root, vdir, env)
         if rc != 0:
             return rc
-        vm_distro = (
-            (opts.distro or "debian").lower()
-            if opts.guest_id == "lx"
-            else opts.distro.lower()
-        )
         state.state_save(
             opts.vm_name,
             opts.guest_id,
@@ -562,7 +581,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             if boot_rc != 0:
                 return boot_rc
         elif opts.profile.is_virgin():
-            if vm_ip and opts.guest_id in ("fb", "nb"):
+            if vm_ip and opts.guest_id in ("lx", "fb", "ob", "nb"):
                 elev_rc = _run_checked(
                     [
                         "sh",
@@ -578,7 +597,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
                 )
                 if elev_rc != 0:
                     ui.warn(
-                        f"Não foi possível concluir doas automático em '{opts.vm_name}'; "
+                        f"Não foi possível concluir a elevação automática (sudo/doas) em '{opts.vm_name}'; "
                         f"execute '{opts.guest_id} bootstrap' ou configure via '{opts.guest_id} --root'."
                     )
             ui.info(f"Modo virgin: VM '{opts.vm_name}' criada sem alterações adicionais.")

@@ -9,7 +9,7 @@ _vm_pack_iso() {
 }
 
 _vm_build_cidata_iso() {
-	_vm_py cidata "$1" "$2" "$3" "$4" "$5" "$6" "${7:-}" "${8:-${VM_SERVER:-0}}"
+	_vm_py cidata "$1" "$2" "$3" "$4" "$5" "$6" "${7:-}" "${8:-${VM_SERVER:-0}}" "${9:-${VM_DISTRO:-}}"
 }
 
 _vm_provision_netbsd_offline() {

@@ -45,6 +45,89 @@ def render_meta_data(vm_name: str, timestamp: int | None = None) -> str:
     return f"instance-id: {vm_name}-{stamp}\nlocal-hostname: {vm_name}\n"
 
 
+def _elevation_rules(vm_user: str, server: bool) -> tuple[str, str]:
+    """Return matching doas and sudoers rule lines for VM_USER.
+
+    Args:
+        vm_user: Guest login username.
+        server: When True, require password (`persist` and no `NOPASSWD`).
+
+    Returns:
+        Tuple `(doas_rule, sudo_rule)`.
+    """
+    if server:
+        return (
+            f"permit persist {vm_user} as root",
+            f"{vm_user} ALL=(ALL:ALL) ALL",
+        )
+    return (
+        f"permit nopass {vm_user} as root",
+        f"{vm_user} ALL=(ALL:ALL) NOPASSWD: ALL",
+    )
+
+
+def _render_alpine_user_data(
+    vm_name: str,
+    vm_user: str,
+    pubkey: str,
+    vm_ip: str,
+    gw_ip: str,
+    server: bool,
+) -> str:
+    """Render NoCloud user-data tailored to Alpine Linux and OpenRC.
+
+    Args:
+        vm_name: Target hostname.
+        vm_user: Non-root user created with `/bin/sh` and `wheel` membership.
+        pubkey: SSH public key injected for both `vm_user` and `root`.
+        vm_ip: Optional static IPv4 address for fallback configuration.
+        gw_ip: Optional default gateway IPv4 address.
+        server: When True, disable passwordless `doas` and `sudo`.
+
+    Returns:
+        Rendered `#cloud-config` YAML string.
+    """
+    doas_rule, sudo_rule = _elevation_rules(vm_user, server)
+    return (
+        f"{_CLOUD_HEADER}\n"
+        f"hostname: {vm_name}\n"
+        "manage_etc_hosts: true\n"
+        "disable_root: false\n"
+        "users:\n"
+        f"  - name: {vm_user}\n"
+        "    groups: wheel\n"
+        "    shell: /bin/sh\n"
+        "    uid: '1001'\n"
+        "    ssh_authorized_keys:\n"
+        f"      - {pubkey}\n"
+        "runcmd:\n"
+        f'  - "addgroup {vm_user} wheel > \'/dev/null\' 2>&1 || true"\n'
+        "  - |\n"
+        f"    if [ -n '{vm_ip}' ] && [ -n '{gw_ip}' ] && ! ip -4 addr show | grep -q '{vm_ip}/'; then\n"
+        '      _if=$(ip -o link show | awk -F\': \' \'$2 != "lo" { sub(/@.*/, "", $2); print $2; exit }\')\n'
+        '      if [ -n "${_if}" ]; then\n'
+        f"        printf 'auto lo\\niface lo inet loopback\\n\\nauto %s\\niface %s inet static\\n  address %s/24\\n  gateway %s\\n' \"${{_if}}\" \"${{_if}}\" '{vm_ip}' '{gw_ip}' > /etc/network/interfaces\n"
+        "        printf 'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n' > /etc/resolv.conf\n"
+        "        rc-service networking restart || service networking restart || true\n"
+        "      fi\n"
+        "    fi\n"
+        "  - |\n"
+        '    apk update > "/dev/null" 2>&1 || true\n'
+        '    apk add --no-cache doas sudo || { apk add --no-cache doas || true; apk add --no-cache sudo || true; }\n'
+        '    if command -v doas > "/dev/null" 2>&1; then\n'
+        f"      printf '{doas_rule}\\n' > /etc/doas.conf && chmod 0400 /etc/doas.conf\n"
+        f"      [ -d /etc/doas.d ] && printf '{doas_rule}\\n' > /etc/doas.d/90-vm.conf && chmod 0400 /etc/doas.d/90-vm.conf || true\n"
+        "    fi\n"
+        '    if command -v sudo > "/dev/null" 2>&1; then\n'
+        f"      mkdir -p /etc/sudoers.d && printf '{sudo_rule}\\n' > /etc/sudoers.d/90-vm-{vm_user} && chmod 0440 /etc/sudoers.d/90-vm-{vm_user}\n"
+        "    fi\n"
+        f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && printf \'%s\\\\n\' \'{pubkey}\' > /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
+        '  - "if grep -q \'^Include /etc/ssh/sshd_config.d\' /etc/ssh/sshd_config 2> \'/dev/null\'; then mkdir -p /etc/ssh/sshd_config.d && printf \'PermitRootLogin prohibit-password\\\\n\' > /etc/ssh/sshd_config.d/00-vm-root-login.conf; else sed -i -E \'s/^#?PermitRootLogin.*/PermitRootLogin prohibit-password/\' /etc/ssh/sshd_config; grep -q \'^PermitRootLogin prohibit-password\' /etc/ssh/sshd_config || printf \'PermitRootLogin prohibit-password\\\\n\' >> /etc/ssh/sshd_config; fi"\n'
+        '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
+        '  - "rc-service sshd restart || service sshd restart || /etc/init.d/sshd restart || true"\n'
+    )
+
+
 def render_user_data(
     guest_id: str,
     vm_name: str,
@@ -54,11 +137,11 @@ def render_user_data(
     gw_ip: str = "",
     vm_mac: str = "",
     server: bool = False,
+    distro: str = "",
 ) -> str:
     """Render cloud-config user-data for lx, fb, or ix guests."""
+    doas_rule, sudo_rule = _elevation_rules(vm_user, server)
     if guest_id == "fb":
-        doas_mode = "persist" if server else "nopass"
-        doas_rule = f"permit {doas_mode} {vm_user} as root"
         return (
             f"{_CLOUD_HEADER}\n"
             f"hostname: {vm_name}\n"
@@ -75,7 +158,16 @@ def render_user_data(
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
             '  - "service sshd restart || service sshd start"\n'
-            f'  - "(pkg -N > \'/dev/null\' 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true); if env ASSUME_ALWAYS_YES=yes pkg install -y security/doas; then mkdir -p /usr/local/etc && printf \'{doas_rule}\\\\n\' > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf; fi || true"\n'
+            "  - |\n"
+            '    (pkg -N > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true)\n'
+            "    env ASSUME_ALWAYS_YES=yes pkg install -y security/doas || true\n"
+            "    env ASSUME_ALWAYS_YES=yes pkg install -y security/sudo || true\n"
+            '    if command -v doas > "/dev/null" 2>&1; then\n'
+            f"      mkdir -p /usr/local/etc && printf '{doas_rule}\\n' > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf\n"
+            "    fi\n"
+            '    if command -v sudo > "/dev/null" 2>&1; then\n'
+            f"      mkdir -p /usr/local/etc/sudoers.d && printf '{sudo_rule}\\n' > /usr/local/etc/sudoers.d/90-vm-{vm_user} && chmod 0440 /usr/local/etc/sudoers.d/90-vm-{vm_user}\n"
+            "    fi\n"
         )
     if guest_id == "ix":
         priv_cmd = (
@@ -104,6 +196,8 @@ def render_user_data(
             '  - "printf \'datasource_list: [ NoCloud, None ]\\\\n\' > /etc/cloud/cloud.cfg.d/99_nocloud.cfg && touch /etc/cloud/cloud-init.disabled"\n'
             '  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"\n'
         )
+    if guest_id == "lx" and distro.strip().lower() == "alpine":
+        return _render_alpine_user_data(vm_name, vm_user, pubkey, vm_ip, gw_ip, server)
     uid_line = "    uid: '1001'\n" if guest_id == "lx" else "\n"
     sudo_line = (
         "    sudo: ALL=(ALL) ALL\n" if server else "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
@@ -134,6 +228,27 @@ def render_user_data(
         f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && printf \'%s\\\\n\' \'{pubkey}\' > /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
         '  - "if grep -q \'^Include /etc/ssh/sshd_config.d\' /etc/ssh/sshd_config 2> \'/dev/null\'; then mkdir -p /etc/ssh/sshd_config.d && printf \'PermitRootLogin prohibit-password\\\\n\' > /etc/ssh/sshd_config.d/00-vm-root-login.conf; else sed -i -E \'s/^#?PermitRootLogin.*/PermitRootLogin prohibit-password/\' /etc/ssh/sshd_config; grep -q \'^PermitRootLogin prohibit-password\' /etc/ssh/sshd_config || printf \'PermitRootLogin prohibit-password\\\\n\' >> /etc/ssh/sshd_config; fi"\n'
         '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
+        "  - |\n"
+        '    if ! command -v doas > "/dev/null" 2>&1; then\n'
+        '      if command -v apt > "/dev/null" 2>&1; then\n'
+        '        apt update > "/dev/null" 2>&1 || true\n'
+        '        DEBIAN_FRONTEND=noninteractive apt install -y opendoas || DEBIAN_FRONTEND=noninteractive apt install -y doas || true\n'
+        '      elif command -v dnf > "/dev/null" 2>&1; then\n'
+        '        dnf install -y opendoas || true\n'
+        '      elif command -v pacman > "/dev/null" 2>&1; then\n'
+        '        pacman -Sy --noconfirm opendoas || true\n'
+        '      elif command -v zypper > "/dev/null" 2>&1; then\n'
+        '        zypper --non-interactive install opendoas || true\n'
+        '      elif command -v xbps-install > "/dev/null" 2>&1; then\n'
+        '        xbps-install -Sy opendoas || true\n'
+        '      fi\n'
+        '    fi\n'
+        '    if command -v doas > "/dev/null" 2>&1; then\n'
+        f"      printf '{doas_rule}\\n' > /etc/doas.conf && chmod 0400 /etc/doas.conf\n"
+        '    fi\n'
+        '    if command -v sudo > "/dev/null" 2>&1; then\n'
+        f"      mkdir -p /etc/sudoers.d && printf '{sudo_rule}\\n' > /etc/sudoers.d/90-vm-{vm_user} && chmod 0440 /etc/sudoers.d/90-vm-{vm_user}\n"
+        '    fi\n'
         '  - "systemctl restart ssh || systemctl restart sshd || true"\n'
     )
 
@@ -190,6 +305,7 @@ def build_cidata_iso(
     vm_mac: str = "",
     pubkey: str | None = None,
     server: bool = False,
+    distro: str = "",
 ) -> bool:
     """Generate a NoCloud cidata.iso at out_iso."""
     key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
@@ -203,7 +319,15 @@ def build_cidata_iso(
         )
         (tmp_path / "user-data").write_text(
             render_user_data(
-                guest_id, vm_name, vm_user, key, vm_ip, gw_ip, vm_mac, server=server
+                guest_id,
+                vm_name,
+                vm_user,
+                key,
+                vm_ip,
+                gw_ip,
+                vm_mac,
+                server=server,
+                distro=distro,
             ),
             encoding="utf-8",
             newline="\n",

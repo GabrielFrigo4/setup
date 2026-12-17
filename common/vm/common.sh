@@ -71,7 +71,7 @@ _vm_require_bare_metal() {
 
 _vm_host_arch()          { _vm_py defaults host-arch; }
 _vm_find_ssh_pubkey()    { _vm_py defaults find-ssh-pubkey; }
-_vm_default_user()       { _vm_py defaults default-user "${1:-}"; }
+_vm_default_user()       { _vm_py defaults default-user "${1:-}" "${2:-}"; }
 _vm_default_ip()         { _vm_py defaults default-ip "${1:-}"; }
 _vm_default_gw()         { _vm_py defaults default-gw; }
 _vm_find_vault_key()     { _vm_py defaults find-vault-key; }
@@ -102,13 +102,17 @@ _vm_postboot_openbsd() {
 	_ob_port="${3:-22}"
 	_ob_server="${4:-${VM_SERVER:-0}}"
 	_ob_rule="permit nopass %s as root"
-	[ "${_ob_server}" = "1" ] && _ob_rule="permit persist %s as root"
+	_ob_sudo="%s ALL=(ALL:ALL) NOPASSWD: ALL"
+	if [ "${_ob_server}" = "1" ]; then
+		_ob_rule="permit persist %s as root"
+		_ob_sudo="%s ALL=(ALL:ALL) ALL"
+	fi
 	[ -n "${_ob_ip}" ] || return 0
 	_vm_clean_known_hosts "${_ob_ip}" "${_ob_port}"
 	_w=0
 	while [ "${_w}" -lt 30 ]; do
 		if ssh -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
-			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
+			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (command -v sudo > '/dev/null' 2>&1 || pkg_add -I sudo-- > '/dev/null' 2>&1 || pkg_add -I sudo > '/dev/null' 2>&1 || true) && (if command -v sudo > '/dev/null' 2>&1; then mkdir -p /etc/sudoers.d && printf '${_ob_sudo}\n' '${_ob_user}' > '/etc/sudoers.d/90-vm-${_ob_user}' && chmod 0440 '/etc/sudoers.d/90-vm-${_ob_user}'; fi) && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
 			return 0
 		fi
 		sleep 2
@@ -171,7 +175,14 @@ _vm_kvm_net_cleanup() {
 _vm_kvm_boot_arg() {
 	case "$1" in
 		fb|ob|ix|nb) printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no" ;;
-		*)           printf '%s\n' "uefi" ;;
+		lx)
+			if [ "${2:-${VM_DISTRO:-}}" = "alpine" ]; then
+				printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no"
+			else
+				printf '%s\n' "uefi"
+			fi
+			;;
+		*) printf '%s\n' "uefi" ;;
 	esac
 }
 
