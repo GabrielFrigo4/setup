@@ -10,6 +10,23 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 _os_name="$(uname -s 2> "/dev/null" || echo "unknown")"
 
+_latest_version() {
+	awk '
+		NF {
+			orig = $0; key = ""; rest = orig
+			while (match(rest, /[0-9]+/)) {
+				num = substr(rest, RSTART, RLENGTH)
+				sub(/^0+/, "", num)
+				if (num == "") num = "0"
+				while (length(num) < 12) num = "0" num
+				key = key substr(rest, 1, RSTART - 1) num
+				rest = substr(rest, RSTART + RLENGTH)
+			}
+			printf "%s\t%s\n", key rest, orig
+		}
+	' | LC_ALL=C sort | tail -n 1 | cut -f2-
+}
+
 _install_nu_linux_bin() {
 	command -v nu > "/dev/null" 2>&1 && return 0
 	[ "${_os_name}" = "Linux" ] || return 0
@@ -78,7 +95,7 @@ _install_shells() {
 		${ELEVATE} pkgin -y install nushell 2> "/dev/null" || true
 	elif command -v pkg_add > "/dev/null" 2>&1; then
 		${ELEVATE} pkg_add -I bash zsh
-		_ob_fish="$(pkg_info -Q fish 2> "/dev/null" | awk '/^fish-[0-9]/{print $1}' | sort -V | tail -n 1 || true)"
+		_ob_fish="$(pkg_info -Q fish 2> "/dev/null" | awk '/^fish-[0-9]/{print $1}' | _latest_version || true)"
 		${ELEVATE} pkg_add -I "${_ob_fish:-fish}" 2> "/dev/null" || true
 		${ELEVATE} pkg_add -I nushell 2> "/dev/null" || true
 	elif command -v winget.exe > "/dev/null" 2>&1; then
