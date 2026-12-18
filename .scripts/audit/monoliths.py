@@ -63,10 +63,12 @@ def main():
                         help="Teto do sweet spot (padrão: 128)")
     parser.add_argument("--hard-limit", type=int, default=256,
                         help="Teto rígido fatal (padrão: 256)")
+    parser.add_argument("--root", default="",
+                        help="Diretório raiz do repositório (padrão: ../..)")
     args = parser.parse_args()
 
-    root_dir = os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "../.."))
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    root_dir = os.path.abspath(args.root) if args.root else default_root
     fatal_monoliths, warning_scripts, clean_scripts = scan_repository(
         root_dir, soft_limit=args.soft_limit, hard_limit=args.hard_limit, whitelist=DEFAULT_WHITELIST)
 

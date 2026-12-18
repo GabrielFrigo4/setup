@@ -4,6 +4,7 @@
 # Audit: CI/CD Workflow Symmetry, OS Matrix Order & Runner Standards
 # ----------------------------------------------------------------
 
+import argparse
 import os
 import sys
 
@@ -110,7 +111,12 @@ def audit_workflow(path, rel_path, errors):
 
 
 def main():
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    """Audit GitHub Actions workflows for canonical OS matrix and runner standards."""
+    parser = argparse.ArgumentParser(description="Auditor de padronização CI/CD.")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
+    args = parser.parse_args()
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(args.root) if args.root else default_root
     wf_dir = os.path.join(repo_root, ".github", "workflows")
     errors = []
 

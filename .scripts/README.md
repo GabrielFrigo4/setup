@@ -14,10 +14,10 @@ Esta pasta contém utilitários internos de suporte focados em automações de c
 
 ## 📂 Catálogo de Categorias
 
-| Categoria                       | Tipo             | Descrição                                                             |
-| :------------------------------ | :--------------- | :-------------------------------------------------------------------- |
-| **[`audit/`](audit/README.md)** | Análise Estática | Auditores estáticos (`all.py`, 9 módulos) e diagnóstico (`doctor.sh`) |
-| **[`build/`](build/README.md)** | Compilação       | Compilação a partir do código-fonte (Aseprite e LibreSprite)          |
+| Categoria                       | Tipo             | Descrição                                                              |
+| :------------------------------ | :--------------- | :--------------------------------------------------------------------- |
+| **[`audit/`](audit/README.md)** | Análise Estática | Auditores estáticos (`all.py`, 10 módulos) e diagnóstico (`doctor.sh`) |
+| **[`build/`](build/README.md)** | Compilação       | Compilação a partir do código-fonte (Aseprite e LibreSprite)           |
 
 ---
 

@@ -7,6 +7,7 @@
 Audit Formats: Valida integridade e sintaxe de formatos declarativos e scripts.
 """
 
+import argparse
 import glob
 import json
 import os
@@ -89,8 +90,12 @@ IGNORE_DIRS = {
 
 
 def main():
-    repo_root = os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "../.."))
+    """Audit declarative JSON, YAML, REG, and PS1 files under the repository root."""
+    parser = argparse.ArgumentParser(description="Auditor de formatos declarativos.")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
+    args = parser.parse_args()
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(args.root) if args.root else default_root
     errors = []
     scanned = 0
     for root, dirs, files in os.walk(repo_root):

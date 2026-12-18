@@ -71,9 +71,11 @@ def main():
     parser.add_argument("--hard-min", type=int, default=8, help="Piso mínimo rígido por script (padrão: 8)")
     parser.add_argument("--soft-min", type=int, default=16, help="Limite de averiguação por script (padrão: 16)")
     parser.add_argument("--all", action="store_true", help="Exibe todos os scripts auditados")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..)")
     args = parser.parse_args()
 
-    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    root_dir = os.path.abspath(args.root) if args.root else default_root
     fatal_nanos, warning_scripts, regular_scripts = scan_nano_scripts(
         root_dir, hard_min=args.hard_min, soft_min=args.soft_min, whitelist=DEFAULT_WHITELIST)
 

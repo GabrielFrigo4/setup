@@ -7,6 +7,7 @@
 Valida a geometria estrutural de banners (réguas de 32 e 64) e não-vazamento.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -105,13 +106,19 @@ IGNORE_DIRS = {
 
 
 def main():
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-    fix_mode = "--fix" in sys.argv
-    args = [a for a in sys.argv[1:] if a != "--fix"]
+    """Validate or fix banner ruler geometry across a repository or explicit files."""
+    parser = argparse.ArgumentParser(description="Auditor de geometria de banners e réguas.")
+    parser.add_argument("--fix", action="store_true", help="Normaliza réguas automaticamente.")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
+    parser.add_argument("files", nargs="*", help="Arquivos específicos a validar.")
+    parsed = parser.parse_args()
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(parsed.root) if parsed.root else default_root
+    fix_mode = parsed.fix
 
     script_files = []
-    if args:
-        for arg in args:
+    if parsed.files:
+        for arg in parsed.files:
             full = os.path.abspath(arg)
             if os.path.isfile(full):
                 script_files.append(full)

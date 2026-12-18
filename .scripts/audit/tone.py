@@ -165,9 +165,17 @@ def main():
         default="",
         help="Caminho do diretório a auditar (padrão: raiz do repositório)",
     )
+    parser.add_argument(
+        "--root",
+        type=str,
+        default="",
+        help="Diretório raiz do repositório (padrão: ../..)",
+    )
     args = parser.parse_args()
 
-    if args.path:
+    if args.root:
+        target_dir = os.path.abspath(args.root)
+    elif args.path:
         target_dir = os.path.abspath(args.path)
     else:
         target_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))

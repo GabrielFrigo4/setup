@@ -28,7 +28,7 @@ for _arg in "$@"; do
 		--profile=*) _profile="${_arg#*=}" ;;
 		--host=*) HOST_PROFILE="${_arg#*=}" ;;
 		base|shells|desktop|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop|virtualization|dev-host|icpc|contest|workspace|host|server|doctor) _profile="${_arg}" ;;
-		audit) PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${HOME}/.cache/pycache}" PYTHONDONTWRITEBYTECODE=1 python3 "${_repo_root}/.scripts/audit/all.py"; exit 0 ;;
+		audit) PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${HOME}/.cache/pycache}" PYTHONDONTWRITEBYTECODE=1 python3 -B "${_repo_root}/.scripts/audit/all.py"; exit 0 ;;
 		test) find "${_repo_root}" -name "*.sh" -not -path "*/.git/*" -exec sh -n {} +; _ui_ok "Todas as receitas POSIX estão válidas!"; exit 0 ;;
 		--help|-h|help)
 			_ui_banner "Universal Setup Orchestrator"
@@ -175,7 +175,15 @@ case "${_profile}" in
 		_hid="${HOST_PROFILE:-$(hostname -s 2> "/dev/null" | tr '[:upper:]' '[:lower:]' || true)}"
 		if [ -n "${_hid}" ] && [ -f "${_repo_root}/hosts/${_hid}.sh" ]; then _run_recipe "${_repo_root}/hosts/${_hid}.sh"
 		elif [ -n "${_hid}" ] && [ -f "${_repo_root}/hosts/${_hid}-${DETECTED_OS}.sh" ]; then _run_recipe "${_repo_root}/hosts/${_hid}-${DETECTED_OS}.sh"
-		else _ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: $(ls "${_repo_root}/hosts/"*.sh 2> "/dev/null" | xargs -n1 basename 2> "/dev/null" || echo nenhum)"; fi ;;
+		else
+			_available_hosts=""
+			for _host_file in "${_repo_root}/hosts/"*.sh; do
+				[ -f "${_host_file}" ] || continue
+				_available_hosts="${_available_hosts:+${_available_hosts} }${_host_file##*/}"
+			done
+			_ui_warn "Perfil de hardware '${_hid:-desconhecido}' não encontrado em hosts/. Disponíveis: ${_available_hosts:-nenhum}"
+			unset _available_hosts _host_file
+		fi ;;
 	server)
 		if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
 			_run_recipe "${_repo_root}/common/cli/python-runtime.sh"; _run_recipe "${_repo_root}/common/cli/core.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh"; _run_recipe "${_repo_root}/common/vcs/tools.sh"

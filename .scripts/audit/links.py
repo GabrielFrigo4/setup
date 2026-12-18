@@ -7,6 +7,7 @@
 Audit Links: Valida integridade de links relativos em arquivos Markdown (.md).
 """
 
+import argparse
 import os
 import re
 import sys
@@ -79,8 +80,12 @@ def check_markdown_links(repo_root):
 
 
 def main():
-    repo_root = os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "../.."))
+    """Audit relative Markdown links under the repository root."""
+    parser = argparse.ArgumentParser(description="Auditor de links relativos Markdown.")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
+    args = parser.parse_args()
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(args.root) if args.root else default_root
     md_files, total_links, broken = check_markdown_links(repo_root)
 
     print("=" * 80)

@@ -223,10 +223,12 @@ def audit_file(filepath):
 
 def main():
     parser = argparse.ArgumentParser(description="Auditor estático de arquitetura de comentários e não-vazamento.")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
     parser.add_argument("target", nargs="?", default=".", help="Diretório ou arquivo a ser auditado (padrão: '.')")
     args = parser.parse_args()
 
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(args.root) if args.root else default_root
     if args.target != ".":
         target_path = os.path.abspath(args.target)
     else:

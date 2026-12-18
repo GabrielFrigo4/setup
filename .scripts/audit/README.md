@@ -26,9 +26,10 @@ Execute a suíte completa via `Makefile` ou diretamente com Python 3 sem gerar b
 ```sh
 make audit
 PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/all.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/all.py --root ../OutroRepo
 ```
 
-Para auditar skills, rules e `AGENTS.md` de qualquer repositório (avisos são fatais por padrão; `--warn-only` permite diagnóstico local não bloqueante e `--strict` permanece por compatibilidade):
+Todos os módulos aceitam `--root <dir>` para auditar qualquer repositório externo sem duplicar `.scripts/audit/`. Para auditar skills, rules e `AGENTS.md` (avisos são fatais por padrão; `--warn-only` permite diagnóstico local não bloqueante e `--strict` permanece por compatibilidade):
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -B .scripts/audit/skills.py --root .

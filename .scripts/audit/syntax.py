@@ -89,10 +89,11 @@ IGNORE_DIRS = {
 def main():
     parser = argparse.ArgumentParser(description="Auditor de Sintaxe POSIX e Diretrizes Shell")
     parser.add_argument("--fix", action="store_true", help="Corrige modo executável (100755) no Git Index")
+    parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..)")
     args = parser.parse_args()
 
-    repo_root = os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "../.."))
+    default_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    repo_root = os.path.abspath(args.root) if args.root else default_root
     sh_files = []
 
     for root, dirs, files in os.walk(repo_root):
