@@ -1,7 +1,7 @@
 # ----------------------------------------------------------------
 # Module: Semantic UI Emission & Interactive Prompt Contract
 # ----------------------------------------------------------------
-"""Terminal status emission and 4-step interactive prompt helpers."""
+"""Terminal status emission delegated to ``_ui`` and 4-step interactive prompts."""
 
 from __future__ import annotations
 
@@ -9,112 +9,57 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
+import _ui
+from _ui import (
+    OS_ICONS,
+    STATUS_ASCII,
+    STATUS_GLYPHS,
+    banner,
+    emit,
+    err,
+    has_color,
+    has_icons,
+    info,
+    ok,
+    os_icon,
+    step,
+    sub,
+    ui_tier,
+    warn,
+)
+
 if TYPE_CHECKING:
     from typing import TextIO
 
-_ESC = "\x1b"
-_RESET = f"{_ESC}[0m"
-_CYAN = f"{_ESC}[1;36m"
-_BLUE = f"{_ESC}[1;34m"
-_GREEN = f"{_ESC}[1;32m"
-_YELLOW = f"{_ESC}[1;33m"
-_RED = f"{_ESC}[1;31m"
-_MAGENTA = f"{_ESC}[1;35m"
-_RAW_TTY_TRUE = ("1", "true", "yes")
-_RAW_TTY_FALSE = ("0", "false", "no")
-_RAW_TERM_PREFIXES = ("cons25", "wvt25", "wsvt")
+_has_color = has_color
+_has_icons = has_icons
+_emit = emit
 
-
-def _has_color(stream: TextIO) -> bool:
-    if os.environ.get("NO_COLOR"):
-        return False
-    if os.environ.get("CLICOLOR") == "0":
-        return False
-    if os.environ.get("TERM", "") in ("", "dumb"):
-        return False
-    try:
-        return stream.isatty()
-    except OSError:
-        return False
-
-
-def _has_icons(stream: TextIO) -> bool:
-    """Return whether Unicode icons and emojis are permitted on STREAM.
-
-    Args:
-        stream: Target text stream to inspect.
-
-    Returns:
-        `True` on color-capable PTYs when raw-TTY guards and `NO_ICONS` are off.
-    """
-    if not _has_color(stream) or os.environ.get("NO_ICONS"):
-        return False
-    if os.environ.get("FORCE_RAW_TTY", "") in _RAW_TTY_TRUE:
-        return False
-    flags = (
-        os.environ.get("RAW_TTY", ""),
-        os.environ.get("LC_RAW_TTY", ""),
-        os.environ.get("UNIVERSAL_RAW_TTY", ""),
-    )
-    if any(flag in _RAW_TTY_FALSE for flag in flags):
-        return True
-    if any(flag in _RAW_TTY_TRUE for flag in flags):
-        return False
-    term = os.environ.get("TERM", "")
-    if term == "linux" or term.startswith(_RAW_TERM_PREFIXES):
-        return False
-    if len(term) >= 3 and term.startswith("vt") and term[2].isdigit():
-        return False
-    return True
-
-
-def _emit(
-    color: str,
-    tty_prefix: str,
-    plain_prefix: str,
-    message: str,
-    stream: TextIO,
-) -> None:
-    if _has_icons(stream):
-        stream.write(f"{color}{tty_prefix}{_RESET} {message}\n")
-    elif _has_color(stream):
-        stream.write(f"{color}{plain_prefix}{_RESET} {message}\n")
-    else:
-        stream.write(f"{plain_prefix} {message}\n")
-    stream.flush()
-
-
-def step(message: str, stream: TextIO | None = None) -> None:
-    """Emit a primary step header."""
-    _emit(_CYAN, "==>", "==>", message, stream or sys.stdout)
-
-
-def sub(message: str, stream: TextIO | None = None) -> None:
-    """Emit a secondary sub-step line."""
-    _emit(_BLUE, "  ↳", "  ->", message, stream or sys.stdout)
-
-
-def ok(message: str, stream: TextIO | None = None) -> None:
-    """Emit a success status line."""
-    _emit(_GREEN, "  ✅", "  OK", message, stream or sys.stdout)
-
-
-def warn(message: str, stream: TextIO | None = None) -> None:
-    """Emit a warning status line to stderr by default."""
-    _emit(_YELLOW, "  ⚠️ ", "  WARN", message, stream or sys.stderr)
-
-
-def err(message: str, stream: TextIO | None = None) -> None:
-    """Emit an error status line to stderr by default."""
-    _emit(_RED, "  ❌", "  FAIL", message, stream or sys.stderr)
-
-
-def info(message: str, stream: TextIO | None = None) -> None:
-    """Emit an informational status line."""
-    _emit(_MAGENTA, "  ℹ️ ", "  INFO", message, stream or sys.stdout)
+__all__ = [
+    "OS_ICONS",
+    "STATUS_ASCII",
+    "STATUS_GLYPHS",
+    "banner",
+    "confirm",
+    "emit",
+    "err",
+    "has_color",
+    "has_icons",
+    "has_tty",
+    "info",
+    "is_interactive",
+    "ok",
+    "os_icon",
+    "prompt",
+    "step",
+    "sub",
+    "ui_tier",
+    "warn",
+]
 
 
 def _forced_interactive() -> bool:
+    """Return whether interactive prompt mode is forced via environment flags."""
     return (
         os.environ.get("UI_FORCE_INTERACTIVE", "0") == "1"
         or os.environ.get("HYP_FORCE_INTERACTIVE", "0") == "1"
@@ -122,6 +67,7 @@ def _forced_interactive() -> bool:
 
 
 def _stdin_is_tty() -> bool:
+    """Return whether standard input is attached to a TTY."""
     try:
         return sys.stdin.isatty()
     except OSError:
@@ -129,6 +75,7 @@ def _stdin_is_tty() -> bool:
 
 
 def _stderr_is_tty() -> bool:
+    """Return whether standard error is attached to a TTY."""
     try:
         return sys.stderr.isatty()
     except OSError:
@@ -136,7 +83,7 @@ def _stderr_is_tty() -> bool:
 
 
 def has_tty() -> bool:
-    """Return True when /dev/tty can be opened for reading and writing."""
+    """Return True when ``/dev/tty`` can be opened for reading and writing."""
     try:
         fd = os.open("/dev/tty", os.O_RDWR)
     except OSError:
@@ -155,6 +102,15 @@ def is_interactive() -> bool:
 
 
 def _read_line(reader: TextIO, default: str) -> str:
+    """Read a single stripped line from ``reader``, returning ``default`` on EOF.
+
+    Args:
+        reader: Input text stream.
+        default: Value returned when ``reader`` yields an empty string.
+
+    Returns:
+        Line text without trailing CR/LF characters, or ``default``.
+    """
     raw = reader.readline()
     if raw == "":
         return default
@@ -162,7 +118,15 @@ def _read_line(reader: TextIO, default: str) -> str:
 
 
 def prompt(message: str, default: str = "") -> tuple[bool, str]:
-    """Prompt the user without polluting stdout; return (answered, value)."""
+    """Prompt the user without polluting stdout.
+
+    Args:
+        message: Prompt text emitted to ``/dev/tty`` or ``sys.stderr``.
+        default: Fallback value returned on EOF or non-interactive execution.
+
+    Returns:
+        Tuple ``(answered, value)`` indicating whether input was collected.
+    """
     if _forced_interactive():
         sys.stderr.write(message)
         sys.stderr.flush()
@@ -187,8 +151,18 @@ def prompt(message: str, default: str = "") -> tuple[bool, str]:
 
 
 def confirm(message: str = "Confirmar?") -> bool:
-    """Ask a yes/no confirmation question defaulting to no."""
+    """Ask a yes/no confirmation question defaulting to no.
+
+    Args:
+        message: Confirmation prompt prefix.
+
+    Returns:
+        ``True`` only when the user answers ``s`` or ``y`` (case-insensitive).
+    """
     answered, answer = prompt(f"{message} [s/N]: ", "n")
     if not answered:
         return False
     return answer.strip().lower() in ("s", "y")
+
+
+_UI_MODULE = _ui

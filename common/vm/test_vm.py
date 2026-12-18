@@ -104,19 +104,24 @@ class UiTests(unittest.TestCase):
             ({"NO_ICONS": "1"}, True, False),
             ({"TERM": "linux"}, True, False),
             ({"TERM": "linux", "RAW_TTY": "0"}, True, True),
+            ({"FORCE_RAW_TTY": "1"}, True, False),
             ({"NO_COLOR": "1"}, False, False),
+            ({"CLICOLOR": "0"}, False, False),
         ):
             buf = _FakeTty(tty=True)
             with mock.patch.dict(os.environ, {**base, **env_extra}, clear=True):
                 ui.ok("pronto", stream=buf)
             rendered = buf.getvalue()
             self.assertEqual("\x1b[" in rendered, expect_ansi, env_extra)
-            self.assertEqual("✅" in rendered, expect_icon, env_extra)
+            self.assertEqual("\u2714" in rendered, expect_icon, env_extra)
+            self.assertNotIn("\u2705", rendered, env_extra)
             self.assertEqual("OK" in rendered, not expect_icon, env_extra)
         pipe_buf = _FakeTty(tty=False)
         with mock.patch.dict(os.environ, base, clear=True):
             ui.ok("pronto", stream=pipe_buf)
         self.assertEqual(pipe_buf.getvalue(), "  OK pronto\n")
+        self.assertEqual(ui.os_icon("android", raw=True), "\uf17b ")
+        self.assertEqual(f"1:{ui.os_icon('debian', stream=pipe_buf)}debian", "1:debian")
 
     def test_prompt_eof_returns_default(self) -> None:
         out, err = io.StringIO(), io.StringIO()
@@ -379,6 +384,8 @@ class ProfileTests(unittest.TestCase):
             defaults._NAME_DEFAULTS["xx"] = ((), "xx")
         compat_head = (_VM_DIR / "_compat.py").read_text(encoding="utf-8").splitlines()[:5]
         self.assertTrue(any("template:sync" in line for line in compat_head))
+        ui_head = (_VM_DIR / "_ui.py").read_text(encoding="utf-8").splitlines()[:5]
+        self.assertTrue(any("template:sync" in line for line in ui_head))
 
 
 class ImagesTests(unittest.TestCase):
