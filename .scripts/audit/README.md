@@ -15,7 +15,7 @@
 | **`links.py`**     | Consistência de links relativos entre documentos Markdown                                    | Hiperlinks Canônicos    |
 | **`monoliths.py`** | Teto de tamanho de scripts (`<= 256` linhas, sweet spot `<= 128`)                            | Orçamento de Linhas     |
 | **`nanos.py`**     | Detecção de micro-scripts fragmentados (`>= 8` linhas)                                       | Consolidação Temática   |
-| **`skills.py`**    | Frontmatter YAML real, `17–128` linhas, `<= 6 KB`, `references/`, `rules/*.md` e `AGENTS.md` | Arquitetura de Skills   |
+| **`skills.py`**    | Frontmatter YAML real, `16–128` linhas, `<= 8 KB`, `references/`, `rules/*.md` e `AGENTS.md` | Arquitetura de Skills   |
 | **`syntax.py`**    | Portabilidade POSIX `sh`, shebangs, `set -eu` e modos de arquivo                             | Portabilidade UNIX      |
 | **`tone.py`**      | Densidade de sinal, tom técnico sóbrio e ausência de escapes octais em ANSI                  | Tom Técnico Estilo RFC  |
 

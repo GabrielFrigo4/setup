@@ -189,6 +189,16 @@ _vm_kvm_net_cleanup() {
 	${ELEVATE:-} iptables -t mangle -D POSTROUTING -o "${_nc_br}" -p udp --dport 68 -j CHECKSUM --checksum-fill 2> "/dev/null" || true
 }
 
+_vm_kvm_os_variant() {
+	_kov_pat=""
+	case "$1" in ob) _kov_pat='^openbsd[0-9]' ;; fb) _kov_pat='^freebsd[0-9]' ;; nb) _kov_pat='^netbsd[0-9]' ;; lx) _kov_pat='^debian[0-9]' ;; esac
+	if [ -n "${_kov_pat}" ] && command -v osinfo-query > "/dev/null" 2>&1; then
+		_kov_id="$(osinfo-query os -f short-id 2> "/dev/null" | awk '{print $1}' | grep -E "${_kov_pat}" | sort -V | tail -n 1 || true)"
+		[ -n "${_kov_id}" ] && { printf '%s\n' "${_kov_id}"; return 0; }
+	fi
+	printf '%s\n' "generic"
+}
+
 _vm_kvm_boot_arg() {
 	case "$1" in
 		fb|ob|ix|nb) printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no" ;;

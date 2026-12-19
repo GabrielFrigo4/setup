@@ -43,7 +43,7 @@ case "${_action}" in
 			if [ "${_guest_id}" = "lx" ] && { command -v virtiofsd > "/dev/null" 2>&1 || [ -x /usr/libexec/virtiofsd ] || [ -x /usr/lib/qemu/virtiofsd ]; }; then
 				_mem_arg="--memorybacking source.type=memfd,access.mode=shared"
 				_fs_arg="--filesystem type=mount,driver.type=virtiofs,source=${_share_src},target=hosthome"
-			elif [ "${_guest_id}" != "wn" ]; then
+			elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
 				_can_9p=1
 				for _qu in qemu libvirt-qemu; do
 					if id -u "${_qu}" > "/dev/null" 2>&1; then
@@ -87,7 +87,7 @@ case "${_action}" in
 				--disk "path=${_ci_iso},device=cdrom,bus=sata" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
-				--os-variant generic ${_k_gfx} \
+				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
 				--import --noautoconsole
 			_k_max=45
 			[ "${_guest_id}" = "ix" ] && _k_max=150
@@ -111,8 +111,9 @@ case "${_action}" in
 			${ELEVATE} mkdir -p "${_pxe_dir}"
 			${ELEVATE} chmod 0755 "${_pxe_root}" "${_pxe_dir}"
 			${ELEVATE} chown "$(id -u):$(id -g)" "${_pxe_dir}"
-			_ob_fw_added=0
+			_ob_fw_added=0; _ob_install_ok=0
 			_ob_kvm_cleanup() {
+				[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true
 				[ -f "${_pxe_dir}/http.pid" ] && ${ELEVATE} kill "$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)" 2> "/dev/null" || true
 				_virsh net-destroy "${_pxe_net}" > "/dev/null" 2>&1 || true
 				if [ "${_ob_fw_added:-0}" = "1" ] && command -v firewall-cmd > "/dev/null" 2>&1; then
@@ -147,12 +148,15 @@ case "${_action}" in
 			_vm_kvm_docker_compat "${_pxe_br}"
 			if command -v firewall-cmd > "/dev/null" 2>&1 && ${ELEVATE} firewall-cmd --state > "/dev/null" 2>&1; then
 				if ! ${ELEVATE} firewall-cmd --zone=libvirt --query-service=http > "/dev/null" 2>&1; then
-					${ELEVATE} firewall-cmd --zone=libvirt --add-service=http > "/dev/null" 2>&1 && _ob_fw_added=1 || true
+					if ${ELEVATE} firewall-cmd --zone=libvirt --add-service=http > "/dev/null" 2>&1; then _ob_fw_added=1
+					else _ui_warn "firewalld não liberou HTTP na zona libvirt; autoinstall(8) pode falhar."; fi
 				fi
 			fi
 			${ELEVATE} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind "$2" --directory "$3"' \
 				_ "${_pxe_dir}/http.pid" "${_k_gw}" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
 			sleep 1
+			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
+			[ -n "${_ob_hpid}" ] && ${ELEVATE} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD autoinstall(8) falhou em ${_k_gw}:80."; exit 1; }
 			_k_gfx="--graphics none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
@@ -161,13 +165,10 @@ case "${_action}" in
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network "network=${_pxe_net},model=virtio" \
 				${_fs_arg} \
-				--os-variant generic ${_k_gfx} \
+				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
 				--import --noautoconsole
-			if ! _vm_kvm_wait_ssh "${_vm_name}" "root" 240; then
-				_ui_err "OpenBSD autoinstall(8) não respondeu via SSH em '${_vm_name}' dentro do tempo limite (8 min)."
-				[ -s "${_pxe_dir}/http.log" ] && tail -n 15 "${_pxe_dir}/http.log" >&2 || true
-				exit 1
-			fi
+			_ob_kvm_wait_install "${_vm_name}" "${_pxe_dir}" 256 || exit 1
+			_ob_install_ok=1
 			_ob_pxe_ip="${_KVM_SSH_IP}"
 			_vm_postboot_openbsd "${_vm_user}" "${_ob_pxe_ip}" 22 || true
 			_ob_mac="$(_virsh domiflist "${_vm_name}" 2> "/dev/null" | awk -v n="${_pxe_net}" '$3==n{print $5; exit}' || true)"
@@ -220,7 +221,7 @@ case "${_action}" in
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
-				--os-variant generic ${_k_gfx} \
+				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
 				--import --noautoconsole
 			_nb_tty="$(_virsh ttyconsole "${_vm_name}" 2> "/dev/null" | head -n 1 || true)"
 			if [ -n "${_nb_tty}" ] && [ -e "${_nb_tty}" ]; then

@@ -225,3 +225,26 @@ with open(log, "ab", buffering=0) as out:
 	_ob_pxe_server_stop
 	_vm_postboot_openbsd "${_ob_user}" "${_ob_ip}" 22 || true
 }
+
+_ob_kvm_wait_install() {
+	_okw_vm="$1"; _okw_pxe="$2"; _okw_max="${3:-256}"; _KVM_SSH_IP=""; _okw_i=0
+	_ui_sub "Aguardando OpenBSD autoinstall(8) via PXE/HTTP (acompanhe: virsh console ${_okw_vm})..."
+	while [ "${_okw_i}" -lt "${_okw_max}" ]; do
+		_okw_ip="$(_vm_virsh domifaddr "${_okw_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+		if [ -n "${_okw_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1; then
+			_KVM_SSH_IP="${_okw_ip}"; return 0
+		fi
+		_okw_st="$(_vm_virsh domstate "${_okw_vm}" 2> "/dev/null" || true)"
+		case "${_okw_st}" in "shut off"|"") _ui_err "VM OpenBSD '${_okw_vm}' parou durante o autoinstall(8)."; return 1 ;; esac
+		_okw_sec=$((_okw_i * 2)); _okw_cfg="aguardando"
+		[ -s "${_okw_pxe}/http.log" ] && grep -q 'install\.conf' "${_okw_pxe}/http.log" 2> "/dev/null" && _okw_cfg="baixado"
+		if [ "${_okw_i}" -gt 0 ] && [ $((_okw_i % 8)) -eq 0 ]; then
+			_ui_sub "OpenBSD '${_okw_vm}' [${_okw_sec}s]: estado=${_okw_st:-?}, ip=${_okw_ip:-sem-dhcp}, install.conf=${_okw_cfg}"
+		fi
+		if [ "${_okw_sec}" -ge 128 ] && [ "${_okw_cfg}" != "baixado" ]; then
+			_ui_err "OpenBSD '${_okw_vm}' não baixou install.conf em 128s (verifique firewalld/SELinux ou 'virsh console ${_okw_vm}')."; return 1
+		fi
+		sleep 2; _okw_i=$((_okw_i + 1))
+	done
+	_ui_err "OpenBSD autoinstall(8) não respondeu via SSH em '${_okw_vm}' dentro do tempo limite."; return 1
+}

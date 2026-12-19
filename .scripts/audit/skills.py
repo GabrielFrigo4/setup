@@ -302,8 +302,8 @@ def scan_agents_doc(repo_root, cfg):
     raw = open(agents_md, "rb").read()
     content = raw.decode("utf-8", errors="replace")
     line_count = len(content.splitlines())
-    if line_count > cfg.sweet_spot:
-        warnings.append(("AGENTS.md", f"Acima do sweet spot ({line_count} > {cfg.sweet_spot} linhas)"))
+    if line_count > cfg.agents_max_lines:
+        errors.append(("AGENTS.md", f"Acima do teto de governança ({line_count} > {cfg.agents_max_lines} linhas)"))
     if len(raw) > cfg.max_bytes:
         warnings.append(("AGENTS.md", f"Acima da meta de bytes ({len(raw)} > {cfg.max_bytes} B)"))
     if has_octal_in_code(content):
@@ -315,11 +315,12 @@ def main():
     """Run AI skills, rules, and AGENTS.md audit and exit non-zero on failure."""
     parser = argparse.ArgumentParser(description="Auditor Canônico de Portable AI Skills, Rules e AGENTS.md")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..)")
-    parser.add_argument("--min-lines", type=int, default=17, help="Piso mínimo de linhas (padrão: 17)")
+    parser.add_argument("--min-lines", type=int, default=16, help="Piso mínimo de linhas (padrão: 16)")
     parser.add_argument("--sweet-spot", type=int, default=128, help="Teto do sweet spot (padrão: 128)")
     parser.add_argument("--max-lines", type=int, default=256, help="Teto máximo de linhas (padrão: 256)")
-    parser.add_argument("--max-bytes", type=int, default=6144, help="Meta de bytes por núcleo (padrão: 6144)")
-    parser.add_argument("--desc-soft", type=int, default=360, help="Meta de chars em description (padrão: 360)")
+    parser.add_argument("--max-bytes", type=int, default=8192, help="Meta de bytes por núcleo (padrão: 8192)")
+    parser.add_argument("--desc-soft", type=int, default=512, help="Meta de chars em description (padrão: 512)")
+    parser.add_argument("--agents-max-lines", type=int, default=64, help="Teto rígido de linhas para AGENTS.md (padrão: 64)")
     parser.add_argument("--desc-hard", type=int, default=1024, help="Teto rígido de chars em description (padrão: 1024)")
     parser.add_argument(
         "--strict",

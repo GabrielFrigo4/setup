@@ -84,7 +84,7 @@ jobs:
                       echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                       [ "${DETECTED_OS}" = "openbsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "openbsd" ] || exit 1
-                      find openbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                      find openbsd common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=openbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
 
@@ -105,7 +105,7 @@ jobs:
                       echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                       [ "${DETECTED_OS}" = "netbsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "netbsd" ] || exit 1
-                      find netbsd -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                      find netbsd common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       sh setup.sh --profile=netbsd-desktop --dry-run
                       sh setup.sh --profile=base --dry-run
 
@@ -123,11 +123,12 @@ jobs:
                   run: |
                       set -e
                       export PATH="/usr/gnu/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
-                      sh -n setup.sh core/*.sh common/vm/*.sh illumos/server/base.sh
+                      find illumos common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                      sh -n setup.sh
                       . ./core/detect.sh
                       echo "DETECTED_OS=${DETECTED_OS}"
                       [ "${DETECTED_OS}" = "illumos" ]
-                      sh ./setup.sh --dry-run base
+                      sh ./setup.sh --profile=base --dry-run
 
     macos:
         name: 🍎 macOS (Darwin)
@@ -166,7 +167,8 @@ jobs:
                   echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
                   [ "${DETECTED_OS}" = "windows" ] || exit 1
                   [ "${DETECTED_DISTRO_FAMILY}" = "msys2" ] || exit 1
-                  for _f in windows/msys2/*.sh setup.sh; do
+                  find windows/msys2 common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                  for _f in setup.sh; do
                     sh -n "${_f}" || exit 1
                   done
                   sh setup.sh --profile=base --dry-run

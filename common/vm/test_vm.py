@@ -20,9 +20,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-_VM_DIR = Path(__file__).resolve().parent
-if str(_VM_DIR) not in sys.path:
-    sys.path.insert(0, str(_VM_DIR))
+_vm_dir = Path(__file__).resolve().parent
+if str(_vm_dir) not in sys.path:
+    sys.path.insert(0, str(_vm_dir))
 
 from _vm import cidata, cli, create, defaults, images, state, ui
 from _vm.profile import ProvisionProfile, valid_setup_profile
@@ -382,9 +382,9 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(_vm.MIN_PYTHON, (3, 11))
         with self.assertRaises(TypeError):
             defaults._NAME_DEFAULTS["xx"] = ((), "xx")
-        compat_head = (_VM_DIR / "_compat.py").read_text(encoding="utf-8").splitlines()[:5]
+        compat_head = (_vm_dir / "_compat.py").read_text(encoding="utf-8").splitlines()[:5]
         self.assertTrue(any("template:sync" in line for line in compat_head))
-        ui_head = (_VM_DIR / "_ui.py").read_text(encoding="utf-8").splitlines()[:5]
+        ui_head = (_vm_dir / "_ui.py").read_text(encoding="utf-8").splitlines()[:5]
         self.assertTrue(any("template:sync" in line for line in ui_head))
 
 
@@ -858,7 +858,7 @@ class CreateTests(unittest.TestCase):
             self.assertEqual(cli.main(["nope"]), 1)
 
     def test_shell_wrappers_profile_and_state_integration(self) -> None:
-        setup_root = _VM_DIR.parents[1]
+        setup_root = _vm_dir.parents[1]
         with tempfile.TemporaryDirectory() as tmp:
             script = (
                 'set -eu\n'
@@ -901,6 +901,51 @@ class CreateTests(unittest.TestCase):
                     "BOOT_ALP=firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no",
                 ],
             )
+
+
+    def test_kvm_os_variant_and_ob_wait_failfast(self) -> None:
+        vm_dir = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = Path(td) / "bin"
+            bin_dir.mkdir()
+            osinfo = bin_dir / "osinfo-query"
+            osinfo.write_text("#!/bin/sh\nprintf 'openbsd7.9\nopenbsd8.0\nfreebsd15.0\n'\n", encoding="utf-8")
+            osinfo.chmod(0o755)
+            pxe = Path(td) / "pxe"
+            pxe.mkdir()
+            (pxe / "http.log").write_text("bind failed\n", encoding="utf-8")
+            script = (
+                f'set -eu; _setup_root="{vm_dir.parent.parent}"; '
+                f'. "${{_setup_root}}/core/ui.sh"; '
+                f'. "{vm_dir}/common.sh"; '
+                f'. "{vm_dir}/openbsd-autoinstall.sh"; '
+                f'PATH="{bin_dir}:$PATH"; '
+                f'printf "OB=%s\n" "$(_vm_kvm_os_variant ob)"; '
+                f'printf "FB=%s\n" "$(_vm_kvm_os_variant fb)"; '
+                f'printf "IX=%s\n" "$(_vm_kvm_os_variant ix)"; '
+                f'_vm_virsh() {{ case "$1" in domifaddr) return 0 ;; domstate) echo "shut off" ;; esac; }}; '
+                f'if _ob_kvm_wait_install "test-ob" "{pxe}" 4 2>/dev/null; then echo "WAIT=unexpected"; else echo "WAIT=failfast"; fi'
+            )
+            env = os.environ.copy()
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            proc = subprocess.run(
+                ["sh", "-c", script],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            lines = proc.stdout.splitlines()
+            self.assertIn("OB=openbsd8.0", lines)
+            self.assertIn("FB=freebsd15.0", lines)
+            self.assertIn("IX=generic", lines)
+            self.assertIn("WAIT=failfast", lines)
+            self.assertTrue(any("virsh console test-ob" in line for line in lines), lines)
+            kvm_src = (vm_dir / "backend-kvm.sh").read_text(encoding="utf-8")
+            self.assertIn('elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then', kvm_src)
+            self.assertNotIn('--os-variant generic', kvm_src)
 
 
 if __name__ == "__main__":

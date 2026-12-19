@@ -8,7 +8,7 @@ Audit Nano Scripts: Varredura de integridade contra micro-scripts excessivamente
 Filosofia: Orçamento de Linhas (Regra 8 - 16 - 128 - 256).
 - Piso Rígido: < 8 linhas (Erro Fatal)
 - Averiguação (Aviso): 8 a 16 linhas (Candidatos à consolidação temática)
-- Faixa Canônica: 17 a 128 linhas
+- Faixa Canônica: 16 a 128 linhas
 """
 
 import os
