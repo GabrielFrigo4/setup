@@ -98,11 +98,11 @@ _launch_qemu() {
 }
 
 _wait_qemu_ssh() {
-	_w_user="$1"; _w_port="$2"; _w_max="${3:-45}"; _w=0
+	_w_user="$1"; _w_port="$2"; _w_max="${3:-64}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
-		if ssh -p "${_w_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@127.0.0.1" true > "/dev/null" 2>&1; then
-			return 0
-		fi
+		if ssh -p "${_w_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@127.0.0.1" true > "/dev/null" 2>&1; then return 0; fi
+		_is_running || { _ui_err "QEMU '${_vm_name}' encerrou durante boot."; return 1; }
+		[ "${_w}" -gt 0 ] && [ $((_w % 8)) -eq 0 ] && _ui_sub "Aguardando SSH QEMU '${_vm_name}' (127.0.0.1:${_w_port}) [$((_w * 2))s]..."
 		sleep 2; _w=$((_w + 1))
 	done
 	return 1
@@ -128,7 +128,7 @@ case "${_action}" in
 			qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/cidata.iso"
 			_launch_qemu "${_guest_id}"
-			_wait_qemu_ssh "${_vm_user}" "${_port}" 45 || true
+			_wait_qemu_ssh "${_vm_user}" "${_port}" 64 || _ui_warn "SSH de '${_vm_name}' (127.0.0.1:${_port}) não respondeu no tempo limite."
 			rm -f "${_vm_dir}/cidata.iso" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "nb" ]; then
 			qemu-img convert -f raw -O qcow2 "${_img_path}" "${_vm_dir}/disk0.qcow2"
@@ -164,19 +164,23 @@ case "${_action}" in
 			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
 			_pxe_dir="$(mktemp -d)"
-			trap '_ob_pxe_server_stop' EXIT INT TERM
+			_ob_install_ok=0
+			trap '[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true; _ob_pxe_server_stop' EXIT INT TERM
 			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "" "dhcp"
 			_OB_PXE_DIR="${_pxe_dir}"
 			${ELEVATE:-} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind 127.0.0.1 --directory "$2"' \
 				_ "${_pxe_dir}/http.pid" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
 			_OB_HTTP_PID=$!
+			sleep 1
+			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
+			[ -n "${_ob_hpid}" ] && ${ELEVATE:-} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD falhou em 127.0.0.1:80."; exit 1; }
 			_launch_qemu "${_guest_id}" ",tftp=${_pxe_dir}/tftp,bootfile=auto_install"
 			_ui_sub "OpenBSD autoinstall(8) em andamento via QEMU TFTP + HTTP (zero PTY)..."
-			if ! _wait_qemu_ssh "root" "${_port}" 210; then
-				_ob_pxe_server_stop
+			if ! _wait_qemu_ssh "root" "${_port}" 256; then
 				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em 127.0.0.1:${_port}."
 				exit 1
 			fi
+			_ob_install_ok=1
 			_ob_pxe_server_stop
 			trap - EXIT INT TERM
 			_vm_postboot_openbsd "${_vm_user}" "127.0.0.1" "${_port}" || true
@@ -188,10 +192,12 @@ case "${_action}" in
 		_read_cfg "${1:-lx}"
 		_is_running || _launch_qemu "${_cfg_guest}"
 		_w=0
-		while [ "${_w}" -lt 30 ]; do
+		while [ "${_w}" -lt 32 ]; do
 			nc -z -w 1 127.0.0.1 "${_cfg_port}" > "/dev/null" 2>&1 && exit 0
+			_is_running || { _ui_err "QEMU '${_vm_name}' parou durante ensure."; exit 1; }
 			sleep 1; _w=$((_w + 1))
 		done
+		_ui_err "QEMU '${_vm_name}' não abriu SSH em 127.0.0.1:${_cfg_port} após 32s."; exit 1
 		;;
 	stop)
 		if _is_running; then kill "$(cat "${_vm_dir}/qemu.pid")" 2> "/dev/null" || true; fi

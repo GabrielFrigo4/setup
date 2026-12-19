@@ -50,7 +50,7 @@ _vm_bhyve_create_windows() {
 	EOF
 	${ELEVATE} vm start "${_wb_name}"
 	_ui_sub "Windows unattended em instalação no Bhyve (aguardando OpenSSH em ${_wb_ip})..."
-	_wait_bhyve_ssh "${_wb_user}" "${_wb_ip}" 480 || true
+	_wait_bhyve_ssh "${_wb_user}" "${_wb_ip}" 512 || _ui_warn "Windows '${_wb_name}' não respondeu via SSH em ${_wb_ip}."
 	${ELEVATE} sed -i '' -e '/disk1_/d' -e '/disk2_/d' -e '/disk3_/d' "${_wb_dir}/${_wb_name}.conf" 2> "/dev/null" || true
 	${ELEVATE} rm -f "${_wb_u_iso}" 2> "/dev/null" || true
 }

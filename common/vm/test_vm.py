@@ -946,6 +946,10 @@ class CreateTests(unittest.TestCase):
             kvm_src = (vm_dir / "backend-kvm.sh").read_text(encoding="utf-8")
             self.assertIn('elif [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then', kvm_src)
             self.assertNotIn('--os-variant generic', kvm_src)
+            bhyve_src = (vm_dir / "backend-bhyve.sh").read_text(encoding="utf-8")
+            self.assertIn('[ "${_guest_id}" != "wn" ]', bhyve_src)
+            qemu_src = (vm_dir / "backend-qemu.sh").read_text(encoding="utf-8")
+            self.assertIn('_is_running || { _ui_err "QEMU', qemu_src)
 
 
 if __name__ == "__main__":

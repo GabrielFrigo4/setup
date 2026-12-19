@@ -28,9 +28,11 @@ _vm_root="/${_zfs_root}"
 [ -d "${_vm_root}" ] || _vm_root="/zroot/vm"
 
 _wait_bhyve_ssh() {
-	_w_user="$1"; _w_ip="$2"; _w_max="${3:-240}"; _w=0
+	_w_user="$1"; _w_ip="$2"; _w_max="${3:-256}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
 		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then return 0; fi
+		if [ "${_w}" -ge 4 ] && [ -n "${_vm_name:-}" ] && [ ! -e "/dev/vmm/${_vm_name}" ]; then _ui_err "VM Bhyve '${_vm_name}' encerrou durante boot."; return 1; fi
+		[ "${_w}" -gt 0 ] && [ $((_w % 8)) -eq 0 ] && _ui_sub "Aguardando SSH Bhyve (${_w_ip}) [$((_w * 2))s]..."
 		sleep 2; _w=$((_w + 1))
 	done
 	return 1
@@ -63,7 +65,7 @@ case "${_action}" in
 
 		_vm_clean_known_hosts "${_vm_ip}"
 		_exp_dir="${VM_SHARE_DIR:-${HOME:-}}"
-		if [ -n "${_exp_dir}" ] && [ "${_exp_dir}" != "/" ] && [ "${_exp_dir}" != "/root" ] && [ -d "${_exp_dir}" ]; then
+		if [ "${_guest_id}" != "wn" ] && [ -n "${_exp_dir}" ] && [ "${_exp_dir}" != "/" ] && [ "${_exp_dir}" != "/root" ] && [ -d "${_exp_dir}" ]; then
 			_exp_user="${USER:-$(id -un)}"
 			if [ -f /etc/exports ] && grep -q "^${_exp_dir}[[:space:]]" /etc/exports 2> "/dev/null"; then
 				if ! grep -q "^${_exp_dir}[[:space:]].*-network 192\\.168\\.8\\.0" /etc/exports 2> "/dev/null"; then

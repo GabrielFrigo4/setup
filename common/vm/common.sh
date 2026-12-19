@@ -218,9 +218,10 @@ _vm_kvm_wait_ssh() {
 	_kws_vm="$1"; _kws_user="$2"; _kws_max="${3:-45}"; _KVM_SSH_IP=""; _kws_i=0
 	while [ "${_kws_i}" -lt "${_kws_max}" ]; do
 		_kws_ip="$(_vm_virsh domifaddr "${_kws_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		if [ -n "${_kws_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then
-			_KVM_SSH_IP="${_kws_ip}"; return 0
-		fi
+		if [ -n "${_kws_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then _KVM_SSH_IP="${_kws_ip}"; return 0; fi
+		_kws_st="$(_vm_virsh domstate "${_kws_vm}" 2> "/dev/null" || true)"
+		case "${_kws_st}" in "shut off"|"") _ui_err "VM '${_kws_vm}' parou durante boot."; return 1 ;; esac
+		[ "${_kws_i}" -gt 0 ] && [ $((_kws_i % 8)) -eq 0 ] && _ui_sub "Aguardando SSH em '${_kws_vm}' [$((_kws_i * 2))s]: ip=${_kws_ip:-sem-dhcp}"
 		sleep 2; _kws_i=$((_kws_i + 1))
 	done
 	return 1
