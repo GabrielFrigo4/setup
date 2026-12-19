@@ -19,8 +19,8 @@ from .profile import ProvisionProfile
 
 _SHORT_USAGE = (
     "Uso: vm-create.sh <lx|fb|ob|nb|ix|wn|mx|ad> [--name N] "
-    "[--virgin|--shell|--env|--server|--dev|--icpc|--contest] "
-    "[--distro D] [--iso PATH] [--gui|-g|--cli] [--dry-run]"
+    "[--shell|--no-shell] [--setup[=R]|--no-setup] [--profile|--no-profile] "
+    "[--editors[=L]|--no-editors] [--vault] [--none] [--distro D] [--dry-run]"
 )
 
 _HELP_TEXT = "\n".join(
@@ -36,15 +36,17 @@ _HELP_TEXT = "\n".join(
         "  --distro D           Distro Linux para lx: debian (padrão), rocky ou alpine",
         "  --iso CAMINHO        ISO local opcional para guest wn (Windows)",
         "  --no-verify          Ignora verificação de checksum (não recomendado)",
-        "  --virgin|--shell|--env|--server|--dev|--icpc|--contest  Perfis (padrão: --env)",
-        "  --setup [PERFIL]     Clona e executa setup.sh <perfil>",
-        "  --with CAMADAS       Composição livre: shell,profile,setup,setup:X,vault,nfs,all",
-        "  --vault              Clona Vault privado via ssh -A (opt-in)",
-        "  --share [DIR]        Espelha $HOME (ou DIR) RW (--share-ro para RO, --no-share desliga)",
-        "  --gui, -g | --cli    Modo gráfico (VNC/SPICE) ou serial headless (padrão: --cli)",
-        "  --engine E           Engine Android (waydroid|emulator|x86)",
-        "  --keep-image         Preserva imagem base em cache após criação",
-        "  --no-bootstrap       Alias de --virgin",
+        "  --shell / --no-shell         Habilita/desabilita Shell (padrão: sim)",
+        "  --setup[=R] / --no-setup     Clona Setup e opcionalmente roda receita (dev|server|icpc|contest)",
+        "  --profile / --no-profile     Habilita/desabilita Profile (padrão: sim)",
+        "  --editors[=L] / --no-editors Instala editores (all|emacs,helix,neovim,vim; padrão: não)",
+        "  --vault / --no-vault         Clona Vault privado via ssh -A (padrão: não)",
+        "  --none / --vanilla           Desabilita todas as camadas extras",
+        "  --with CAMADAS               Composição livre: shell,setup[:R],profile,editors[:L],vault,share,all,none",
+        "  --share [DIR]                Espelha $HOME (ou DIR) RW (--share-ro para RO, --no-share desliga)",
+        "  --gui, -g | --cli            Modo gráfico (VNC/SPICE) ou serial headless (padrão: --cli)",
+        "  --engine E                   Engine Android (waydroid|emulator|x86)",
+        "  --keep-image                 Preserva imagem base em cache após criação",
         "  -n, --dry-run        Valida URL de imagem e parâmetros sem criar VM",
     ]
 )
@@ -564,7 +566,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             current_os,
             vm_distro,
         )
-        if not opts.profile.is_virgin() and vm_ip:
+        if not opts.profile.is_empty() and vm_ip:
             boot_rc = _run_checked(
                 [
                     "sh",
@@ -580,7 +582,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             )
             if boot_rc != 0:
                 return boot_rc
-        elif opts.profile.is_virgin():
+        elif opts.profile.is_empty():
             if vm_ip and opts.guest_id in ("lx", "fb", "ob", "nb"):
                 elev_rc = _run_checked(
                     [

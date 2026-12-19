@@ -306,54 +306,52 @@ class StateTests(unittest.TestCase):
 
 
 class ProfileTests(unittest.TestCase):
-    def test_presets_layers_summary_and_virgin(self) -> None:
+    def test_composable_layers_summary_and_empty(self) -> None:
         prof = ProvisionProfile()
-        self.assertEqual(prof.summary(), "env (shell,profile,setup) vault=no share=auto")
-        self.assertFalse(prof.is_virgin())
-        self.assertTrue(prof.apply_preset("virgin"))
-        self.assertTrue(prof.is_virgin())
+        self.assertEqual(prof.summary(), "(shell,setup,profile) vault=no share=auto")
+        self.assertFalse(prof.is_empty())
+        self.assertEqual(prof.editors, "")
+        prof.clear_layers()
+        self.assertTrue(prof.is_empty())
         self.assertEqual(prof.share, 0)
         self.assertEqual(prof.to_boot_argv(), ["--with", "none", "--no-share"])
         prof.reset()
-        prof.share = 1
-        self.assertTrue(prof.apply_preset("shell"))
-        self.assertEqual(prof.share, 1)
-        self.assertTrue(prof.apply_preset("sbc"))
-        self.assertEqual(prof.preset, "icpc")
-        self.assertEqual(prof.setup_run, "icpc")
+        self.assertTrue(valid_setup_profile("dev-host"))
         err = io.StringIO()
         with redirect_stderr(err):
-            self.assertFalse(prof.apply_preset("bogus"))
             self.assertFalse(valid_setup_profile("nope"))
-        self.assertTrue(valid_setup_profile("dev-host"))
 
     def test_apply_with_and_setup(self) -> None:
         prof = ProvisionProfile()
-        self.assertTrue(prof.apply_with("shell,setup:dev,vault,share"))
-        self.assertEqual(prof.layers_str(include_vault=False), "shell,setup:dev")
-        self.assertEqual(prof.layers_str(include_vault=True), "shell,setup:dev,vault")
-        self.assertEqual(prof.to_boot_flags(), "--with shell,setup:dev,vault --share")
+        self.assertTrue(prof.apply_with("shell,setup:dev,editors:neovim,vault,share"))
+        self.assertEqual(prof.layers_str(include_vault=False), "shell,setup:dev,editors:neovim")
+        self.assertEqual(prof.layers_str(include_vault=True), "shell,setup:dev,editors:neovim,vault")
+        self.assertEqual(prof.to_boot_flags(), "--with shell,setup:dev,editors:neovim,vault --share")
         self.assertTrue(prof.apply_setup("contest"))
-        self.assertEqual(prof.preset, "setup:contest")
         self.assertEqual(prof.setup_run, "contest")
         err = io.StringIO()
         with redirect_stderr(err):
             self.assertFalse(prof.apply_with("shell,unknown"))
             self.assertFalse(prof.apply_with("setup:invalid"))
+            self.assertFalse(prof.apply_with("editors:invalid"))
 
     def test_consume_flag_and_shell_roundtrip(self) -> None:
         prof = ProvisionProfile()
-        self.assertEqual(prof.consume_flag(["--dev", "--ram", "4G"]), (True, 1))
+        self.assertEqual(prof.consume_flag(["--editors=emacs,vim", "--ram", "4G"]), (True, 1))
         self.assertEqual(prof.explicit, 1)
+        self.assertEqual(prof.editors, "emacs,vim")
         self.assertEqual(prof.consume_flag(["--setup=server"]), (True, 1))
+        self.assertTrue(prof.is_server())
         self.assertEqual(prof.consume_flag(["--share-ro", "/tmp/data/"]), (True, 2))
         self.assertEqual(prof.share_mode, "ro")
         self.assertEqual(prof.share_dir, "/tmp/data")
-        self.assertEqual(prof.to_boot_argv(), ["--with", "shell,profile,setup:server", "--share-ro", "--share-dir", "/tmp/data"])
+        self.assertEqual(prof.to_boot_argv(), ["--with", "shell,setup:server,profile,editors:emacs,vim", "--share-ro", "--share-dir", "/tmp/data"])
         self.assertEqual(prof.consume_flag(["--unknown"]), (False, 0))
+        self.assertEqual(prof.consume_flag(["--none"]), (True, 1))
+        self.assertTrue(prof.is_empty())
         with self.assertRaises(ValueError):
             with redirect_stderr(io.StringIO()):
-                prof.consume_flag(["--preset", "bad"])
+                prof.consume_flag(["--editors=bogus"])
         with self.assertRaises(ValueError):
             with redirect_stderr(io.StringIO()):
                 prof.consume_flag(["--share", "/"])
@@ -369,15 +367,21 @@ class ProfileTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with \
             mock.patch.dict(os.environ, {"HYP_FORCE_INTERACTIVE": "1"}, clear=False), \
-            mock.patch.object(sys, "stdin", _FakeTty("5\ns\n", tty=False)), \
+            mock.patch.object(sys, "stdin", _FakeTty("s\ns\ndev\ns\ns\nneovim,vim\ns\n", tty=False)), \
             redirect_stdout(out), \
             redirect_stderr(err):
             prof.prompt_interactive("rocky")
-        self.assertEqual(prof.preset, "dev")
+        self.assertEqual(prof.shell, 1)
+        self.assertEqual(prof.setup_clone, 1)
+        self.assertEqual(prof.setup_run, "dev")
+        self.assertEqual(prof.profile, 1)
+        self.assertEqual(prof.editors, "neovim,vim")
         self.assertEqual(prof.vault, 1)
         self.assertEqual(out.getvalue(), "")
-        self.assertIn("Perfil (rocky) [", err.getvalue())
-        self.assertNotIn("Perfil (rocky (", err.getvalue())
+        self.assertIn("Shell? [S/n]:", err.getvalue())
+        self.assertIn("↳ Receita", err.getvalue())
+        self.assertIn("Editors? [s/N]:", err.getvalue())
+        self.assertIn("↳ Quais", err.getvalue())
         import _vm
         self.assertEqual(_vm.MIN_PYTHON, (3, 11))
         with self.assertRaises(TypeError):
@@ -718,7 +722,7 @@ class CidataTests(unittest.TestCase):
     def test_profile_is_server_and_cli_cidata_server(self) -> None:
         prof = ProvisionProfile()
         self.assertFalse(prof.is_server())
-        prof.apply_preset("server")
+        prof.apply_setup("server")
         self.assertTrue(prof.is_server())
         prof.reset()
         prof.apply_with("shell,setup:server")
@@ -762,17 +766,18 @@ class CidataTests(unittest.TestCase):
 class CreateTests(unittest.TestCase):
     def test_parse_args_and_rocky_defaults(self) -> None:
         with mock.patch.dict(os.environ, {"SHELL_VIRT_ENV_OVERRIDE": "bare-metal"}):
-            opts = create.parse_args(["lx", "--distro", "rocky", "--shell", "--dry-run"])
+            opts = create.parse_args(["lx", "--distro", "rocky", "--shell", "--no-profile", "--no-setup", "--dry-run"])
             assert opts is not None
             self.assertEqual(opts.vm_name, "rocky")
             self.assertEqual(opts.vm_user, "rocky")
-            self.assertEqual(opts.profile.preset, "shell")
+            self.assertEqual(opts.profile.shell, 1)
+            self.assertEqual(opts.profile.profile, 0)
             self.assertTrue(opts.dry_run)
             named = create.parse_args(["lx", "--distro=rocky", "--name=rk1", "--user=ops"])
             assert named is not None
             self.assertEqual(named.vm_name, "rk1")
             self.assertEqual(named.vm_user, "ops")
-            alp = create.parse_args(["lx", "--distro", "Alpine", "--virgin"])
+            alp = create.parse_args(["lx", "--distro", "Alpine", "--none"])
             assert alp is not None
             self.assertEqual(alp.distro, "alpine")
             self.assertEqual(alp.vm_name, "alpine")
@@ -868,8 +873,8 @@ class CreateTests(unittest.TestCase):
                 '. "${_setup_root}/common/vm/common.sh"\n'
                 '. "${_sd}/common/vm/profile.sh"\n'
                 '_prov_reset\n'
-                '_prov_consume_flag --server\n'
-                'printf "P=%s|S=%s\\n" "${_prov_preset}" "${_prov_shift}"\n'
+                '_prov_consume_flag --setup=server\n'
+                'printf "P=%s|S=%s\\n" "${_prov_setup_run}" "${_prov_shift}"\n'
                 '_vm_state_save demo lx gabriel 192.168.8.42 2222 linux rocky\n'
                 'printf "IP=%s\\n" "$(_vm_state_read demo VM_IP)"\n'
                 'printf "DISTRO=%s\\n" "$(_vm_state_read demo VM_DISTRO)"\n'

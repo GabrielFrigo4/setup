@@ -6,7 +6,6 @@ set -eu
 
 _repo="${SETUP_REPO:-https://github.com/GabrielFrigo4/setup.git}"
 _branch="${SETUP_BRANCH:-main}"
-_dir="${SETUP_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/setup}"
 
 _elevate=""
 if [ "$(id -u)" -ne 0 ]; then
@@ -15,6 +14,14 @@ if [ "$(id -u)" -ne 0 ]; then
 	elif command -v sudo > "/dev/null" 2>&1; then
 		_elevate="sudo"
 	fi
+fi
+
+if [ -n "${SETUP_DIR:-}" ]; then
+	_dir="${SETUP_DIR}"
+elif [ "$(id -u)" -eq 0 ] || [ -w "/usr/local/share" ] || [ -n "${_elevate}" ]; then
+	_dir="/usr/local/share/setup"
+else
+	_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/setup"
 fi
 
 if ! command -v git > "/dev/null" 2>&1; then
@@ -52,13 +59,17 @@ if ! command -v git > "/dev/null" 2>&1; then
 	fi
 fi
 
+_dir_elev=""
+case "${_dir}" in
+	/usr/local/*) [ "$(id -u)" -ne 0 ] && [ ! -w "$(dirname "${_dir}")" ] && _dir_elev="${_elevate}" ;;
+esac
 if [ -d "${_dir}/.git" ]; then
 	echo "==> Atualizando Setup soberano em: ${_dir}"
-	git -C "${_dir}" pull --ff-only 2> "/dev/null" || git -C "${_dir}" pull --rebase 2> "/dev/null" || true
+	${_dir_elev} git -C "${_dir}" pull --ff-only 2> "/dev/null" || ${_dir_elev} git -C "${_dir}" pull --rebase 2> "/dev/null" || true
 else
 	echo "==> Clonando Setup soberano em: ${_dir}"
-	mkdir -p "$(dirname "${_dir}")"
-	git clone --branch "${_branch}" "${_repo}" "${_dir}"
+	${_dir_elev} mkdir -p "$(dirname "${_dir}")"
+	${_dir_elev} git clone --branch "${_branch}" "${_repo}" "${_dir}"
 fi
 
 chmod 0755 "${_dir}/bootstrap.sh" "${_dir}/setup.sh" 2> "/dev/null" || true

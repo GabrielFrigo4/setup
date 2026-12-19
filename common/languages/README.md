@@ -17,7 +17,7 @@ Esta pasta centraliza receitas de instalação e configuração de toolchains de
 | [`rust-ewm.sh`](rust-ewm.sh) | Toolchain Rust (Cargo/Rustc) e bibliotecas DRM/Wayland para módulos nativos do EWM                                              | Linux / FreeBSD / Arch            |
 | [`python.sh`](python.sh)     | Stack Python (PyQt6, Rich, Textual, OpenCV, NumPy, Pillow, python-docx, tqdm, SDK Ollama)                                       | Linux / FreeBSD / MSYS2 / Win     |
 | [`java.sh`](java.sh)         | OpenJDK multiplataforma (`pkg`, `apt`, `dnf`, `pacman`, `apk`, `zypper`, `xbps`, `brew`, `pkg_add`, `pkgin`, `winget`, `scoop`) | Linux / BSD / macOS / MSYS2 / Win |
-| [`ruby.sh`](ruby.sh)         | Ruby, RubyGems e headers nativos (`ruby.h` / `ruby-devel` / `ruby-dev`) resolvidos dinamicamente em todas as plataformas        | Linux / BSD / macOS / MSYS2 / Win |
+| [`ruby.sh`](ruby.sh)         | Ruby, RubyGems e headers nativos (`ruby.h`, `yaml.h` / `libyaml`) resolvidos dinamicamente em todas as plataformas              | Linux / BSD / macOS / MSYS2 / Win |
 
 ---
 

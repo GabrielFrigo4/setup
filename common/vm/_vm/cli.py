@@ -113,11 +113,6 @@ def _cmd_profile(args: list[str]) -> int:
         return 0
     if sub == "valid-setup":
         return 0 if valid_setup_profile(rest[0] if rest else "") else 1
-    if sub == "apply-preset":
-        if not prof.apply_preset(rest[0] if rest else ""):
-            return 1
-        print(prof.to_shell_assignments())
-        return 0
     if sub == "apply-with":
         if not prof.apply_with(rest[0] if rest else ""):
             return 1
@@ -128,8 +123,8 @@ def _cmd_profile(args: list[str]) -> int:
             return 1
         print(prof.to_shell_assignments())
         return 0
-    if sub == "is-virgin":
-        return 0 if prof.is_virgin() else 1
+    if sub == "is-empty":
+        return 0 if prof.is_empty() else 1
     if sub == "layers":
         print(prof.layers_str(include_vault=(rest[:1] == ["1"])))
         return 0

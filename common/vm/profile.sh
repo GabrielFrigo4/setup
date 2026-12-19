@@ -9,8 +9,8 @@ _prov_vm_dir() {
 		"${_setup_root:-}/common/vm" \
 		"${_sd:-}/common/vm" \
 		"${SETUP_DIR:-}/common/vm" \
-		"${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm" \
-		"/usr/local/share/setup/common/vm"; do
+		"/usr/local/share/setup/common/vm" \
+		"${XDG_DATA_HOME:-${HOME}/.local/share}/setup/common/vm"; do
 		if [ -d "${_p_cand}/_vm" ]; then
 			printf '%s\n' "${_p_cand}"
 			return 0
@@ -64,12 +64,12 @@ _prov_py() {
 		PYTHONUTF8=1 \
 		PYTHONIOENCODING=utf-8 \
 		PYTHON_LAZY_IMPORTS=all \
-		_prov_preset="${_prov_preset:-env}" \
 		_prov_explicit="${_prov_explicit:-0}" \
 		_prov_shell="${_prov_shell:-1}" \
 		_prov_profile="${_prov_profile:-1}" \
 		_prov_setup_clone="${_prov_setup_clone:-1}" \
 		_prov_setup_run="${_prov_setup_run:-}" \
+		_prov_editors="${_prov_editors:-}" \
 		_prov_vault="${_prov_vault:-0}" \
 		_prov_share="${_prov_share:--1}" \
 		_prov_share_mode="${_prov_share_mode:-rw}" \
@@ -85,10 +85,9 @@ _prov_eval() {
 
 _prov_reset()               { _prov_eval reset; }
 _prov_valid_setup_profile() { _prov_py valid-setup "${1:-}"; }
-_prov_apply_preset()        { _prov_eval apply-preset "${1:-}"; }
 _prov_apply_with()          { _prov_eval apply-with "${1:-}"; }
 _prov_apply_setup()         { _prov_eval apply-setup "${1:-}"; }
-_prov_is_virgin()           { _prov_py is-virgin; }
+_prov_is_empty()            { _prov_py is-empty; }
 _prov_layers_str()          { _prov_py layers "${1:-0}"; }
 _prov_summary()             { _prov_py summary; }
 _prov_to_boot_flags()       { _prov_py boot-flags; }

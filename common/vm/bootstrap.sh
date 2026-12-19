@@ -11,7 +11,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/bootstrap-desktop.sh"
 . "${_setup_root}/common/vm/bootstrap-elev.sh"
 
-[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--elevation-only] [--virgin|--shell|--env|--server|--dev|--icpc|--contest] [--with L] [--vault] [--share|--share-ro|--no-share]"; exit 1; }
+[ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--elevation-only] [--shell|--no-shell] [--setup[=R]|--no-setup] [--profile|--no-profile] [--editors[=L]|--no-editors] [--vault] [--none] [--with L] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 
 _ssh_port=22
@@ -51,14 +51,14 @@ if [ "${_use_share}" -eq 1 ]; then
 fi
 
 _is_server=0
-if [ "${_prov_preset:-}" = "server" ] || [ "${_prov_setup_run:-}" = "server" ] || [ "${VM_SERVER:-0}" = "1" ] || [ "${VM_NOPASS:-1}" = "0" ]; then
+if [ "${_prov_setup_run:-}" = "server" ] || [ "${VM_SERVER:-0}" = "1" ] || [ "${VM_NOPASS:-1}" = "0" ]; then
 	_is_server=1
 fi
 _doas_mode_word="nopass"
 [ "${_is_server}" -eq 1 ] && _doas_mode_word="persist"
 
-if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
-	_ui_info "Modo virgin: nenhuma camada selecionada para ${_guest_id}."
+if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ -z "${_prov_editors:-}" ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
+	_ui_info "Nenhuma camada selecionada para ${_guest_id}."
 	exit 0
 fi
 
@@ -115,13 +115,14 @@ fi
 
 _vm_server_elev_enable || true
 
-_ui_step "Provisionando (${_prov_preset}) em ${_vm_user}@${_vm_ip}..."
+_ui_step "Provisionando ($(_prov_layers_str 1)) em ${_vm_user}@${_vm_ip}..."
 _setup_run_arg="${_prov_setup_run:-none}"
-${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" "${_share_mode}" << 'EOF'
+_editors_arg="${_prov_editors:-none}"
+${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_guest_id}" "${_prov_shell}" "${_prov_profile}" "${_prov_setup_clone}" "${_setup_run_arg}" "${_use_vault}" "${_host_os}" "${_use_share}" "${_host_home}" "${_nfs_ip}" "${_share_mode}" "${_editors_arg}" << 'EOF'
 set -eu
 export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
 _gid="$1"; _p_sh="$2"; _p_pr="$3"; _p_sc="$4"; _p_sr="$5"; _vault="$6"; _hos="$7"; _share="$8"; _hhome="$9"
-shift 9; _nip="${1:-192.168.8.1}"; _smode="${2:-rw}"
+shift 9; _nip="${1:-192.168.8.1}"; _smode="${2:-rw}"; _p_ed="${3:-none}"
 _elev=""
 if [ "$(id -u)" -ne 0 ]; then
 	if command -v doas > "/dev/null" 2>&1 && { [ -f "/etc/doas.conf" ] || [ -f "/usr/local/etc/doas.conf" ] || [ -f "/usr/pkg/etc/doas.conf" ]; }; then _elev="doas"; elif command -v pfexec > "/dev/null" 2>&1; then _elev="pfexec"; elif command -v sudo > "/dev/null" 2>&1; then _elev="sudo"; elif command -v doas > "/dev/null" 2>&1; then _elev="doas"; fi
@@ -204,24 +205,23 @@ if [ "${_vault}" -eq 1 ]; then
 	_vdst="${HOME}/.local/share/vault"
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
 fi
+_stp_dir=""; [ -f "/usr/local/share/setup/setup.sh" ] && _stp_dir="/usr/local/share/setup" || { [ -f "${HOME}/.local/share/setup/setup.sh" ] && _stp_dir="${HOME}/.local/share/setup"; }
 if [ "${_p_sh}" -eq 1 ]; then
-	if [ -f "${HOME}/.local/share/setup/setup.sh" ]; then
-		sh "${HOME}/.local/share/setup/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
-	else
-		_tmp_setup="$(mktemp -d)"
-		if git clone --depth 1 "https://github.com/GabrielFrigo4/setup.git" "${_tmp_setup}"; then
-			sh "${_tmp_setup}/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
-		fi
-		rm -rf "${_tmp_setup}"
-	fi
+	if [ -n "${_stp_dir}" ]; then sh "${_stp_dir}/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
+	else _tmp_setup="$(mktemp -d)"; git clone --depth 1 "https://github.com/GabrielFrigo4/setup.git" "${_tmp_setup}" && sh "${_tmp_setup}/setup.sh" shells || true; rm -rf "${_tmp_setup}"; fi
 	SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
 fi
-if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then
-	sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2
+if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2; fi
+if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -n "${_stp_dir}" ]; then
+	if [ "${_p_sr}" = "dev" ]; then sh "${_stp_dir}/setup.sh" base; sh "${_stp_dir}/setup.sh" dev-host; else sh "${_stp_dir}/setup.sh" "${_p_sr}"; fi
 fi
-if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -f "${HOME}/.local/share/setup/setup.sh" ]; then
-	if [ "${_p_sr}" = "dev" ]; then sh "${HOME}/.local/share/setup/setup.sh" base; sh "${HOME}/.local/share/setup/setup.sh" dev-host
-	else sh "${HOME}/.local/share/setup/setup.sh" "${_p_sr}"; fi
+if [ -n "${_p_ed}" ] && [ "${_p_ed}" != "none" ]; then
+	[ -n "${_stp_dir}" ] && [ -f "${_stp_dir}/common/editors/install.sh" ] && sh "${_stp_dir}/common/editors/install.sh" "${_p_ed}" || true
+	for _ed in "emacs:${HOME}/.emacs.d:emacs" "helix:${HOME}/.config/helix:helix" "neovim:${HOME}/.config/nvim:neovim" "vim:${HOME}/.vim:vim"; do
+		_ek="${_ed%%:*}"; _er="${_ed#*:}"; _edst="${_er%%:*}"; _erep="${_er##*:}"
+		case ",${_p_ed}," in *,all,*|*,"${_ek}",*) [ -d "${_edst}/.git" ] || { mkdir -p "$(dirname "${_edst}")"; git clone --depth 1 "https://github.com/GabrielFrigo4/${_erep}.git" "${_edst}" || true; } ;; esac
+	done
+	[ -f "${HOME}/.vim/vimrc" ] && [ ! -e "${HOME}/.vimrc" ] && ln -sf "${HOME}/.vim/vimrc" "${HOME}/.vimrc" || true
 fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
