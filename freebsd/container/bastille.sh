@@ -4,7 +4,14 @@
 # ----------------------------------------------------------------
 set -eu
 
-_setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
+_dir="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+	status|--json)
+		exec /usr/libexec/flua "${_dir}/bastille-inspect.lua" "$@"
+		;;
+esac
+
+_setup_root="$(cd "${_dir}/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
 

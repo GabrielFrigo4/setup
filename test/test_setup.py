@@ -1,4 +1,4 @@
-"""Unit tests for Setup Onda 9B (common/iso Python engine & FreeBSD flua)."""
+"""Unit tests for Setup (common/iso Python engine & FreeBSD flua contracts)."""
 
 from __future__ import annotations
 
@@ -67,24 +67,41 @@ class SetupOnda9BTests(unittest.TestCase):
             self.assertEqual(dst.read_bytes(), b"freebsd-disc1-bytes")
 
     def test_freebsd_flua_contracts(self) -> None:
-        """All 3 FreeBSD flua modules enforce shebang, size cap, and probe-first."""
-        targets = (
+        """All 9 FreeBSD flua scripts enforce shebang, size cap, and probe-first."""
+        paired = (
             SETUP_ROOT / "freebsd/desktop/system/zfs-arc.lua",
+            SETUP_ROOT / "freebsd/desktop/system/ttys.lua",
+            SETUP_ROOT / "freebsd/desktop/system/vt-autofont.lua",
+            SETUP_ROOT / "freebsd/desktop/gui/ly.lua",
             SETUP_ROOT / "freebsd/desktop/network/net-auto-switch.lua",
+            SETUP_ROOT / "freebsd/desktop/network/wifibox.lua",
             SETUP_ROOT / "freebsd/container/bhyve.lua",
+            SETUP_ROOT / "freebsd/container/jails.lua",
         )
-        for lua_path in targets:
+        inspect_lua = SETUP_ROOT / "freebsd/container/bastille-inspect.lua"
+
+        for lua_path in (*paired, inspect_lua):
             text = lua_path.read_text(encoding="utf-8")
             lines = text.splitlines()
             self.assertEqual(lines[0], "#!/usr/libexec/flua", f"Bad shebang in {lua_path.name}")
             self.assertLessEqual(len(lines), 256, f"Monolith cap exceeded in {lua_path.name}")
             self.assertIn("pcall(require", text)
+            self.assertIn('rawget(_G, "arg")', text)
+
+        for lua_path in paired:
             sh_wrapper = lua_path.with_suffix(".sh")
             self.assertTrue(sh_wrapper.is_file())
             self.assertIn("/usr/libexec/flua", sh_wrapper.read_text(encoding="utf-8"))
 
+        vt_sh = (SETUP_ROOT / "freebsd/desktop/system/vt-autofont.sh").read_text(encoding="utf-8")
+        self.assertIn(". /etc/rc.subr", vt_sh)
+
+        bastille_sh = (SETUP_ROOT / "freebsd/container/bastille.sh").read_text(encoding="utf-8")
+        self.assertIn("bastille-inspect.lua", bastille_sh)
+
         net_iso = (SETUP_ROOT / "freebsd/desktop/network/net-isolation.sh").read_text(encoding="utf-8")
         self.assertIn("net-auto-switch.lua", net_iso)
+        self.assertIn("net-auto-switch watch", net_iso)
 
 
 if __name__ == "__main__":

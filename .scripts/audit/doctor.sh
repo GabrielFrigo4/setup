@@ -51,6 +51,14 @@ fi
 ### ================================
 _ui_step "3. Subsistema gráfico, áudio, storage e containers (${DETECTED_OS})"
 if [ "${DETECTED_OS}" = "freebsd" ]; then
+	if [ -x "/usr/libexec/flua" ]; then
+		_flua_ver="$(/usr/libexec/flua -e 'io.write(_VERSION)' 2> "/dev/null" || echo "desconhecida")"
+		_flua_mods="$(/usr/libexec/flua -e 'local r={} for _,m in ipairs({"jail","ucl","lfs","hash","fbsd","freebsd.kenv","freebsd.sys.linker"}) do if pcall(require,m) then r[#r+1]=m end end io.write(table.concat(r,","))' 2> "/dev/null" || true)"
+		_ui_ok "FreeBSD-flua (/usr/libexec/flua, ${_flua_ver}): módulos [${_flua_mods:-nenhum}]"
+	else
+		_ui_warn "FreeBSD-flua (/usr/libexec/flua) ausente (verifique pacote pkgbase FreeBSD-flua)"
+		_warn=$((_warn + 1))
+	fi
 	if command -v zpool > "/dev/null" 2>&1; then
 		_pools="$(zpool list -H -o name,health 2> "/dev/null" | tr '\n' ' ' || true)"
 		_arc="$(sysctl -n vfs.zfs.arc.max 2> "/dev/null" || echo "desconhecido")"

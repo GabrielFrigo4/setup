@@ -23,9 +23,13 @@ _target_font="${DETECTED_CONSOLE_FONT:-spleen-12x24}"
 [ "$(sysrc -n allscreens_flags 2> "/dev/null" || true)" != "-f ${_target_font}" ] && ${ELEVATE} sysrc allscreens_flags="-f ${_target_font}" > "/dev/null" 2>&1 || true
 
 _rcd_dir="/usr/local/etc/rc.d"
+_libexec_dir="/usr/local/libexec"
 [ -d "${_rcd_dir}" ] || ${ELEVATE} mkdir -p "${_rcd_dir}"
+[ -d "${_libexec_dir}" ] || ${ELEVATE} mkdir -p "${_libexec_dir}"
 ${ELEVATE} cp "${_setup_root}/freebsd/desktop/system/vt-autofont.sh" "${_rcd_dir}/vt_autofont"
 ${ELEVATE} chmod 0755 "${_rcd_dir}/vt_autofont"
+${ELEVATE} cp "${_setup_root}/freebsd/desktop/system/vt-autofont.lua" "${_libexec_dir}/vt-autofont.lua"
+${ELEVATE} chmod 0755 "${_libexec_dir}/vt-autofont.lua"
 
 for _sr in \
 	"vt_autofont_enable=YES" \
@@ -65,7 +69,7 @@ ${ELEVATE} sysrc -x ntpdate_flags ntpdate_hosts > "/dev/null" 2>&1 || true
 [ -x "/etc/rc.d/syscons" ] && ${ELEVATE} /etc/rc.d/syscons restart > "/dev/null" 2>&1 || true
 
 if command -v kbdcontrol > "/dev/null" 2>&1; then
-	_esc=$'\e'
+	_esc="$(awk 'BEGIN{printf "%c",27}')"
 	${ELEVATE} kbdcontrol -f 65 "${_esc}[1;5D" -f 66 "${_esc}[1;5C" > "/dev/null" 2>&1 || true
 fi
 

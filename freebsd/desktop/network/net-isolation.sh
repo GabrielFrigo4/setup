@@ -18,31 +18,7 @@ ${ELEVATE} install -m 0755 "${_setup_root}/freebsd/desktop/network/net-auto-swit
 cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-watchdog" > "/dev/null"
 	#!/usr/bin/env sh
 	set -eu
-	_fails=0; _last_heal=0
-	_probe() {
-		ping -c 1 -t 2 1.1.1.1 > "/dev/null" 2>&1 && return 0
-		ping -c 1 -t 2 9.9.9.9 > "/dev/null" 2>&1 && return 0
-		return 1
-	}
-	while :; do
-		sleep 20
-		_def_if="$(route -n get -inet default 2> "/dev/null" | awk '/interface:/{print $2; exit}' || true)"
-		case "${_def_if}" in
-			wifibox*|wlan*|"")
-				if _probe; then
-					_fails=0
-				else
-					_fails=$((_fails + 1))
-					_now="$(date +%s 2> "/dev/null" || echo 0)"
-					if [ "${_fails}" -ge 3 ] && [ $((_now - _last_heal)) -ge 60 ]; then
-						_last_heal="${_now}"; _fails=0
-						/usr/local/sbin/net-auto-switch heal > "/dev/null" 2>&1 || true
-					fi
-				fi
-				;;
-			*) _fails=0 ;;
-		esac
-	done
+	exec /usr/local/sbin/net-auto-switch watch "$@"
 EOF
 ${ELEVATE} chmod 0755 "/usr/local/sbin/net-watchdog"
 

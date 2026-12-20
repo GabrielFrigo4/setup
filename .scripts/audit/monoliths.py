@@ -25,6 +25,14 @@ IGNORE_DIRS = {
 }
 
 
+def _is_flua_script(full_path, rel_path, lines):
+    """Return True when a .lua file targets FreeBSD flua."""
+    parts = rel_path.replace("\\", "/").split("/")
+    if "_flua" in parts:
+        return True
+    return bool(lines and lines[0].strip().startswith("#!/usr/libexec/flua"))
+
+
 def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
     if whitelist is None:
         whitelist = set()
@@ -36,11 +44,13 @@ def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
     for root, dirs, files in os.walk(root_dir):
         dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in sorted(files):
-            if f.endswith((".sh", ".cmd", ".ps1")):
+            if f.endswith((".sh", ".cmd", ".ps1", ".lua")):
                 rel_path = os.path.relpath(os.path.join(root, f), root_dir)
                 full_path = os.path.join(root, f)
                 with open(full_path, "r", encoding="utf-8", errors="ignore") as file:
                     lines = file.readlines()
+                if f.endswith(".lua") and not _is_flua_script(full_path, rel_path, lines):
+                    continue
                 count = len(lines)
 
                 is_whitelisted = rel_path in whitelist

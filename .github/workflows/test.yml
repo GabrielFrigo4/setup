@@ -53,7 +53,7 @@ jobs:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-            - name: Verify Detection & Dry-Run Profiles in FreeBSD
+            - name: Verify Detection, flua & Dry-Run Profiles in FreeBSD
               uses: vmactions/freebsd-vm@v1
               with:
                   usesh: true
@@ -64,6 +64,23 @@ jobs:
                       [ "${DETECTED_OS}" = "freebsd" ] || exit 1
                       [ "${DETECTED_DISTRO_FAMILY}" = "freebsd" ] || exit 1
                       find freebsd common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
+                      [ -x /usr/libexec/flua ] || { echo "ERRO: /usr/libexec/flua ausente"; exit 1; }
+                      /usr/libexec/flua -e 'print("flua:", _VERSION)'
+                      find freebsd -name "*.lua" -exec sh -c 'for _f in "$@"; do /usr/libexec/flua -e "assert(loadfile(arg[1]))" "${_f}" || exit 1; done' sh {} +
+                      /usr/libexec/flua freebsd/container/bhyve.lua --help
+                      /usr/libexec/flua freebsd/container/jails.lua --help
+                      /usr/libexec/flua freebsd/container/jails.lua status --json
+                      /usr/libexec/flua freebsd/container/bastille-inspect.lua --help
+                      /usr/libexec/flua freebsd/container/bastille-inspect.lua --json
+                      /usr/libexec/flua freebsd/desktop/system/zfs-arc.lua --help
+                      /usr/libexec/flua freebsd/desktop/system/ttys.lua --help
+                      /usr/libexec/flua freebsd/desktop/system/ttys.lua --dry-run
+                      /usr/libexec/flua freebsd/desktop/system/vt-autofont.lua --help
+                      /usr/libexec/flua freebsd/desktop/system/vt-autofont.lua --detect
+                      /usr/libexec/flua freebsd/desktop/gui/ly.lua --help
+                      /usr/libexec/flua freebsd/desktop/network/net-auto-switch.lua --help
+                      /usr/libexec/flua freebsd/desktop/network/wifibox.lua --help
+                      /usr/libexec/flua freebsd/desktop/network/wifibox.lua --probe
                       sh setup.sh --profile=base --dry-run
                       sh setup.sh --profile=dev-host --dry-run
 

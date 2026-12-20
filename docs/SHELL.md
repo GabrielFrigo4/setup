@@ -37,7 +37,7 @@ Shell/
 ```
 
 - **`core/` (9 módulos):** Núcleo de boot e runtime (`detect.sh`, `ui.sh`, `elevate.sh`, `perms.sh`, `path.sh`, `environment.sh`, `userland.sh`, `vault.sh`, `deploy.sh`).
-- **`library/` (5 dispatchers + subpastas):** Bibliotecas de domínio organizadas em `desktop.sh` (`desktop/`), `system.sh` (`system/`), `functions.sh` (`functions/`), `ecosystem.sh` (`ecosystem/`) e `hypervisor.sh` (`hypervisor/`).
+- **`library/` (5 dispatchers + subpastas):** Bibliotecas de domínio organizadas em `desktop.sh` (`desktop/`), `system.sh` (`system/`), `functions.sh` (`functions/`), `ecosystem.sh` (`ecosystem/`) e `hypervisor.sh` (`virtualization/`).
 - **`context/`:** Especializações por tipo de máquina (`desktop`, `server`, `container`, `wsl`).
 - **`target/`:** Especializações por sistema operacional (`linux`, `freebsd`, `openbsd`, `netbsd`, `illumos`, `macos`, `windows`, `common`).
 - **`theme/`:** Temas visuais e prompts rápidos (`bash.sh`, `zsh.sh`, `sh.sh`, `ksh.sh`).
