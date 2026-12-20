@@ -325,7 +325,14 @@ def _resolve_linux(
         return _resolve_alpine(arch, fmt, version, fs, client)
     if distro_key == "rocky":
         if not version:
-            defaults.warn_x86_64_v3("Rocky Linux")
+            if arch == "amd64" and not defaults.cpu_supports_x86_64_v3():
+                ui.err(
+                    "CPU x86_64 deste host não suporta x86-64-v3 "
+                    "(AVX2/BMI1/BMI2/FMA/MOVBE/F16C), exigido pela release atual "
+                    "do Rocky Linux. Escolha outra distro ou informe --version "
+                    "explicitamente."
+                )
+                return None
             body = client.fetch_text("https://dl.rockylinux.org/pub/rocky/")
             rver = _highest_match(body, r'href="([0-9]+)/"')
             if not rver:

@@ -429,11 +429,25 @@ class ImagesTests(unittest.TestCase):
         with \
             mock.patch.dict( os.environ, {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": "sse4_2"}, ), \
             redirect_stderr(err):
-            rocky = images.resolve_vm_image("lx", "amd64", "qcow2", distro="rocky", client=http)
-        self.assertIsNotNone(rocky)
-        assert rocky is not None
-        self.assertIn("Rocky-10-GenericCloud-Base.latest.x86_64.qcow2", rocky.img_name)
+            rocky_v2 = images.resolve_vm_image("lx", "amd64", "qcow2", distro="rocky", client=http)
+        self.assertIsNone(rocky_v2)
         self.assertIn("x86-64-v3", err.getvalue())
+
+        with mock.patch.dict(
+            os.environ,
+            {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": "sse4_2"},
+        ):
+            rocky_explicit = images.resolve_vm_image("lx", "amd64", "qcow2", distro="rocky", version="9", client=http)
+        assert rocky_explicit is not None
+        self.assertIn("Rocky-9-GenericCloud-Base.latest.x86_64.qcow2", rocky_explicit.img_name)
+
+        with mock.patch.dict(
+            os.environ,
+            {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": "avx2 bmi1 bmi2 fma movbe f16c"},
+        ):
+            rocky_v3 = images.resolve_vm_image("lx", "amd64", "qcow2", distro="rocky", client=http)
+        assert rocky_v3 is not None
+        self.assertIn("Rocky-10-GenericCloud-Base.latest.x86_64.qcow2", rocky_v3.img_name)
 
         fb = images.resolve_vm_image("fb", "arm64", "raw", fs="zfs", client=http)
         assert fb is not None

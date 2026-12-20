@@ -54,13 +54,12 @@ _install_nu_linux_bin() {
 
 _install_shells() {
 	if [ "${_os_name}" = "SunOS" ] && command -v pkg > "/dev/null" 2>&1; then
-		for _p in shell/bash shell/zsh; do
-			if ! ${ELEVATE} pkg install --accept "${_p}"; then
-				_ui_warn "Falha ao instalar ${_p} via IPS."
-			fi
-		done
+		${ELEVATE} pkg install --accept shell/bash 2> "/dev/null" || _ui_warn "Falha ao instalar shell/bash via IPS."
+		if ! command -v zsh > "/dev/null" 2>&1; then
+			${ELEVATE} pkg install --accept shell/zsh 2> "/dev/null" 				|| ${ELEVATE} pkg install --accept ooce/shell/zsh 2> "/dev/null" 				|| _ui_warn "Falha ao instalar zsh (shell/zsh ou ooce/shell/zsh) via IPS."
+		fi
 		${ELEVATE} pkg install --accept shell/fish 2> "/dev/null" || true
-		command -v zsh > "/dev/null" 2>&1 || command -v bash > "/dev/null" 2>&1 || return 1
+		PATH="/opt/ooce/bin:${PATH}" command -v zsh > "/dev/null" 2>&1 || command -v bash > "/dev/null" 2>&1 || return 1
 		return 0
 	fi
 	if command -v pkg > "/dev/null" 2>&1; then
@@ -111,7 +110,7 @@ _install_shells() {
 }
 
 _set_default_zsh() {
-	_zsh_bin="$(command -v zsh 2> "/dev/null" || true)"
+	_zsh_bin="$(PATH="/opt/ooce/bin:${PATH}" command -v zsh 2> "/dev/null" || true)"
 	[ -n "${_zsh_bin}" ] || return 0
 	if [ -f "/etc/shells" ]; then
 		grep -qx "${_zsh_bin}" /etc/shells 2> "/dev/null" || echo "${_zsh_bin}" | ${ELEVATE} tee -a /etc/shells > "/dev/null" 2>&1 || true

@@ -120,10 +120,14 @@ def _render_alpine_user_data(
         "    groups: wheel\n"
         "    shell: /bin/sh\n"
         "    uid: '1001'\n"
+        "    lock_passwd: false\n"
+        "    passwd: '*'\n"
         "    ssh_authorized_keys:\n"
         f"      - {pubkey}\n"
         "runcmd:\n"
         f'  - "addgroup {vm_user} wheel > \'/dev/null\' 2>&1 || true"\n'
+        f'  - "sed -i \'s/^{vm_user}:!/{vm_user}:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
+        f'  - "mkdir -p /home/{vm_user}/.ssh && chmod 0700 /home/{vm_user}/.ssh && printf \'%s\\n\' \'{pubkey}\' > /home/{vm_user}/.ssh/authorized_keys && chmod 0600 /home/{vm_user}/.ssh/authorized_keys && chown -R {vm_user}:{vm_user} /home/{vm_user}/.ssh 2> \'/dev/null\' || true"\n'
         "  - |\n"
         f"    if [ -n '{vm_ip}' ] && [ -n '{gw_ip}' ] && ! ip -4 addr show | grep -q '{vm_ip}/'; then\n"
         '      _if=$(ip -o link show | awk -F\': \' \'$2 != "lo" { sub(/@.*/, "", $2); print $2; exit }\')\n'
@@ -146,7 +150,8 @@ def _render_alpine_user_data(
         f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && printf \'%s\\\\n\' \'{pubkey}\' > /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
         '  - "if grep -q \'^Include /etc/ssh/sshd_config.d\' /etc/ssh/sshd_config 2> \'/dev/null\'; then mkdir -p /etc/ssh/sshd_config.d && printf \'PermitRootLogin prohibit-password\\\\n\' > /etc/ssh/sshd_config.d/00-vm-root-login.conf; else sed -i -E \'s/^#?PermitRootLogin.*/PermitRootLogin prohibit-password/\' /etc/ssh/sshd_config; grep -q \'^PermitRootLogin prohibit-password\' /etc/ssh/sshd_config || printf \'PermitRootLogin prohibit-password\\\\n\' >> /etc/ssh/sshd_config; fi"\n'
         '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
-        '  - "rc-service sshd restart || service sshd restart || /etc/init.d/sshd restart || true"\n'
+        '  - "rc-update add sshd default > \'/dev/null\' 2>&1 || true"\n'
+        '  - "rc-service sshd restart || rc-service sshd start || service sshd restart || /etc/init.d/sshd start || true"\n'
     )
 
 

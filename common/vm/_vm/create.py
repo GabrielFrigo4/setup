@@ -608,6 +608,11 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
             )
             if opts.distro == "rocky":
                 defaults.warn_x86_64_v3("Rocky Linux")
+            if not opts.profile.is_empty():
+                ui.err(
+                    f"Provisionamento solicitado para '{opts.vm_name}' falhou: IP não resolvido."
+                )
+                return 1
     finally:
         _cleanup_image_cache(img_path, opts.keep_image)
     ui.ok(f"VM '{opts.vm_name}' ({opts.guest_id}) pronta para uso!")
