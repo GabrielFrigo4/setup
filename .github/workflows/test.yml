@@ -66,7 +66,7 @@ jobs:
                       find freebsd common core -name "*.sh" -exec sh -c 'for _f in "$@"; do sh -n "${_f}" || exit 1; done' sh {} +
                       [ -x /usr/libexec/flua ] || { echo "ERRO: /usr/libexec/flua ausente"; exit 1; }
                       /usr/libexec/flua -e 'print("flua:", _VERSION)'
-                      find freebsd -name "*.lua" -exec sh -c 'for _f in "$@"; do /usr/libexec/flua -e "assert(loadfile(arg[1]))" "${_f}" || exit 1; done' sh {} +
+                      for _f in $(find freebsd -name "*.lua"); do F="${_f}" /usr/libexec/flua -e 'assert(loadfile(os.getenv("F")))' || exit 1; done
                       /usr/libexec/flua freebsd/container/bhyve.lua --help
                       /usr/libexec/flua freebsd/container/jails.lua --help
                       /usr/libexec/flua freebsd/container/jails.lua status --json
