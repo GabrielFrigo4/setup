@@ -83,8 +83,9 @@ if [ "${_ssh_ok}" -eq 0 ]; then
 	_ui_err "SSH não respondeu em ${_vm_user}@${_vm_ip}:${_ssh_port}."; exit 1
 fi
 
-if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
-	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true"
+if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
+	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true" || true
+	_rw=0; while [ "${_rw}" -lt 8 ] && ! ssh -x -p "${_ssh_port}" -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; do sleep 2; _rw=$((_rw + 1)); done
 	[ "${_elevation_only}" -eq 0 ] && _vm_server_elev_enable || true
 fi
 
@@ -137,8 +138,9 @@ if [ -n "${_pkgs}" ]; then
 		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; elif command -v apk > "/dev/null" 2>&1; then ${_elev} apk update && (${_elev} apk upgrade --available || true) && ${_elev} apk add --no-cache ${_pkgs}; else ${_elev} apt-get update -qq && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs}; fi ;;
 		fb)
 			_fb_p=""; for _x in ${_pkgs}; do case "${_x}" in git) _fb_p="${_fb_p} devel/git" ;; curl) _fb_p="${_fb_p} ftp/curl" ;; git-crypt) _fb_p="${_fb_p} security/git-crypt" ;; *) _fb_p="${_fb_p} ${_x}" ;; esac; done
+			_pw=0; while pgrep -x pkg > "/dev/null" 2>&1 && [ "${_pw}" -lt 30 ]; do sleep 2; _pw=$((_pw + 1)); done
 			pkg -N > "/dev/null" 2>&1 || ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
-			${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p} ;;
+			${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p} || { sleep 4; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p}; } ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
 			if command -v pkgin > "/dev/null" 2>&1; then

@@ -83,8 +83,13 @@ _install_shells() {
 			${ELEVATE} pacman -S --needed --noconfirm bash zsh fish nushell
 		fi
 	elif command -v apk > "/dev/null" 2>&1; then
-		${ELEVATE} apk add --no-cache bash zsh fish
-		${ELEVATE} apk add --no-cache nushell 2> "/dev/null" || _install_nu_linux_bin
+		if ! ${ELEVATE} apk add --no-cache bash zsh fish; then
+			case "$(uname -v 2> "/dev/null" || true) $(cat /proc/version 2> "/dev/null" || true)" in
+				*FreeBSD*) apk info -e bash zsh > "/dev/null" 2>&1 || return 1 ;;
+				*) return 1 ;;
+			esac
+		fi
+		${ELEVATE} apk add --no-cache nushell 2> "/dev/null" || command -v nu > "/dev/null" 2>&1 || _install_nu_linux_bin
 	elif command -v zypper > "/dev/null" 2>&1; then
 		${ELEVATE} zypper --non-interactive install bash zsh fish
 		${ELEVATE} zypper --non-interactive install nushell 2> "/dev/null" || _install_nu_linux_bin

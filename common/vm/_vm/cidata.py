@@ -126,7 +126,8 @@ def _render_alpine_user_data(
         f"      - {pubkey}\n"
         "runcmd:\n"
         f'  - "addgroup {vm_user} wheel > \'/dev/null\' 2>&1 || true"\n'
-        f'  - "sed -i \'s/^{vm_user}:!/{vm_user}:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
+        f'  - "sed -i -e \'s/^{vm_user}:!/{vm_user}:*/\' -e \'s/^root:!/root:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
+        '  - "printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
         f'  - "mkdir -p /home/{vm_user}/.ssh && chmod 0700 /home/{vm_user}/.ssh && printf \'%s\\n\' \'{pubkey}\' > /home/{vm_user}/.ssh/authorized_keys && chmod 0600 /home/{vm_user}/.ssh/authorized_keys && chown -R {vm_user}:{vm_user} /home/{vm_user}/.ssh 2> \'/dev/null\' || true"\n'
         "  - |\n"
         f"    if [ -n '{vm_ip}' ] && [ -n '{gw_ip}' ] && ! ip -4 addr show | grep -q '{vm_ip}/'; then\n"

@@ -54,7 +54,14 @@ _pkg_install() {
 				${ELEVATE:-} pacman -S --needed --noconfirm "$@"
 			fi
 			;;
-		apk)     ${ELEVATE:-} apk add --no-cache "$@" ;;
+		apk)
+			if ! ${ELEVATE:-} apk add --no-cache "$@"; then
+				case "$(uname -v 2> "/dev/null" || true) $(cat /proc/version 2> "/dev/null" || true)" in
+					*FreeBSD*) apk info -e "$@" > "/dev/null" 2>&1 || return 1 ;;
+					*) return 1 ;;
+				esac
+			fi
+			;;
 		zypper)  ${ELEVATE:-} zypper --non-interactive install "$@" ;;
 		brew)    brew install "$@" ;;
 		pkg_add) ${ELEVATE:-} pkg_add "$@" ;;
