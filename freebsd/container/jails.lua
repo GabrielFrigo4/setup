@@ -99,9 +99,9 @@ local function list_running_jails()
 			if avail["env"] then params[#params + 1] = "env" end
 		end
 	end
-	local ok, iter = pcall(jail_mod.list, params)
+	local ok, iter, state, init = pcall(jail_mod.list, params)
 	if not ok or type(iter) ~= "function" then return items end
-	for j in iter do
+	for j in iter, state, init do
 		items[#items + 1] = {
 			jid = j.jid,
 			name = j.name or "",

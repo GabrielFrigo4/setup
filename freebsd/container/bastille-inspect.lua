@@ -55,9 +55,9 @@ local function list_running_bastille()
 			if avail["env"] then params[#params + 1] = "env" end
 		end
 	end
-	local ok, iter = pcall(jail_mod.list, params)
+	local ok, iter, state, init = pcall(jail_mod.list, params)
 	if not ok or type(iter) ~= "function" then return items end
-	for j in iter do
+	for j in iter, state, init do
 		local path = j.path or ""
 		if path:find("/bastille/", 1, true) then
 			items[#items + 1] = {
