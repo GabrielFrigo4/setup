@@ -54,9 +54,13 @@ _install_nu_linux_bin() {
 
 _install_shells() {
 	if [ "${_os_name}" = "SunOS" ] && command -v pkg > "/dev/null" 2>&1; then
-		for _p in shell/bash shell/zsh shell/fish; do
-			${ELEVATE} pkg install "${_p}" 2> "/dev/null" || true
+		for _p in shell/bash shell/zsh; do
+			if ! ${ELEVATE} pkg install --accept "${_p}"; then
+				_ui_warn "Falha ao instalar ${_p} via IPS."
+			fi
 		done
+		${ELEVATE} pkg install --accept shell/fish 2> "/dev/null" || true
+		command -v zsh > "/dev/null" 2>&1 || command -v bash > "/dev/null" 2>&1 || return 1
 		return 0
 	fi
 	if command -v pkg > "/dev/null" 2>&1; then
@@ -69,9 +73,9 @@ _install_shells() {
 			${ELEVATE} dnf install --assumeyes fish 2> "/dev/null" || true
 		fi
 		${ELEVATE} dnf install --assumeyes nushell 2> "/dev/null" || _install_nu_linux_bin
-	elif command -v apt > "/dev/null" 2>&1; then
-		${ELEVATE} apt update -qq 2> "/dev/null" || true
-		${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y bash zsh fish
+	elif command -v apt-get > "/dev/null" 2>&1; then
+		${ELEVATE} apt-get update -qq 2> "/dev/null" || true
+		${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y bash zsh fish
 		_install_nu_linux_bin
 	elif command -v pacman > "/dev/null" 2>&1; then
 		if [ -n "${MSYSTEM-}" ]; then
@@ -120,12 +124,26 @@ _set_default_zsh() {
 	fi
 }
 
-if command -v bash > "/dev/null" 2>&1 && command -v zsh > "/dev/null" 2>&1 && command -v fish > "/dev/null" 2>&1 && command -v nu > "/dev/null" 2>&1; then
-	_ui_ok "Shells interativos (bash, zsh, fish, nu) já instalados."
+_shells_ready=0
+if command -v bash > "/dev/null" 2>&1 && command -v zsh > "/dev/null" 2>&1; then
+	case "${_os_name}" in
+		SunOS|OpenBSD|NetBSD) _shells_ready=1 ;;
+		*)
+			if command -v fish > "/dev/null" 2>&1 && { [ -n "${MSYSTEM:-}" ] || command -v nu > "/dev/null" 2>&1; }; then
+				_shells_ready=1
+			fi ;;
+	esac
+fi
+if [ "${_shells_ready}" -eq 1 ]; then
+	_ui_ok "Shells interativos já instalados."
 else
 	_ui_step "Instalando shells interativos (bash, zsh, fish, nu)..."
 	_install_shells
 fi
 
-_set_default_zsh
-_ui_ok "Shells configurados com sucesso!"
+if command -v zsh > "/dev/null" 2>&1; then
+	_set_default_zsh
+	_ui_ok "Shells configurados com sucesso!"
+else
+	_ui_warn "zsh não está disponível após a instalação; verifique os repositórios do sistema."
+fi

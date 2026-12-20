@@ -18,42 +18,144 @@ if TYPE_CHECKING:
 
 from . import defaults, ui
 
+BASE_RECIPES_ALL = ("base", "server", "desktop")
+BASE_RECIPES_CONTAINER = ("base", "server")
+DERIVED_RECIPES_BAREMETAL = (
+    "dev",
+    "icpc",
+    "contest",
+    "ai",
+    "security",
+    "workspace",
+    "virtualization",
+    "host",
+)
+DERIVED_RECIPES_VM = (
+    "dev",
+    "icpc",
+    "contest",
+    "ai",
+    "security",
+    "workspace",
+    "virtualization",
+)
+DERIVED_RECIPES_CONTAINER = (
+    "dev",
+    "icpc",
+    "contest",
+    "ai",
+    "security",
+    "workspace",
+)
+
 VALID_SETUP_PROFILES = (
     "base",
     "shells",
     "server",
-    "dev-host",
     "desktop",
     "dev",
+    "dev-host",
     "icpc",
     "contest",
+    "ai",
+    "security",
+    "workspace",
+    "virtualization",
+    "host",
 )
+
+_RECIPE_ALIASES = {
+    "dev-host": "dev",
+}
 
 VALID_EDITORS = ("emacs", "helix", "neovim", "vim")
 
 _EDITOR_ALIASES = {
+    "0": "all",
+    "1": "emacs",
+    "2": "helix",
+    "3": "neovim",
+    "4": "vim",
     "nvim": "neovim",
     "hx": "helix",
 }
 
 
+def _recipe_groups(context: str = "vm") -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return (base_recipes, derived_recipes) allowed for CONTEXT."""
+    if context == "container":
+        return BASE_RECIPES_CONTAINER, DERIVED_RECIPES_CONTAINER
+    if context == "bare-metal":
+        return BASE_RECIPES_ALL, DERIVED_RECIPES_BAREMETAL
+    return BASE_RECIPES_ALL, DERIVED_RECIPES_VM
+
+
+def render_recipe_grid(context: str = "vm") -> str:
+    """Format an aligned 3-column recipe table for interactive prompts."""
+    bases, derived = _recipe_groups(context)
+    lines: list[str] = []
+    idx = 1
+    base_cells = []
+    for name in bases:
+        base_cells.append(f"{idx:>2}) {name:<15}")
+        idx += 1
+    lines.append("    Base:       " + " ".join(base_cells).rstrip())
+    for row_start in range(0, len(derived), 3):
+        chunk = derived[row_start : row_start + 3]
+        cells = []
+        for name in chunk:
+            cells.append(f"{idx:>2}) {name:<15}")
+            idx += 1
+        prefix = "    Derivadas:  " if row_start == 0 else "                "
+        lines.append(prefix + " ".join(cells).rstrip())
+    return "\n".join(lines)
+
+
+def render_editors_grid() -> str:
+    """Format an aligned single-line editors table for interactive prompts."""
+    items = [("0", "all")] + [(str(i + 1), ed) for i, ed in enumerate(VALID_EDITORS)]
+    cells = [f"{k}) {v:<10}" for k, v in items]
+    return "    " + " ".join(cells).rstrip()
+
+
+def normalize_setup_profiles(spec: str, context: str = "vm") -> str | None:
+    """Normalize a Setup recipe spec (empty, number, name, or CSV)."""
+    raw = spec.strip().lower()
+    if not raw or raw in ("0", "none", "nenhuma", "no", "nao", "não"):
+        return ""
+    bases, derived = _recipe_groups(context)
+    ordered = bases + derived
+    num_map = {str(i + 1): name for i, name in enumerate(ordered)}
+    picked: list[str] = []
+    for tok in raw.split(","):
+        t = tok.strip()
+        if not t:
+            continue
+        if t in ("0", "none", "nenhuma"):
+            continue
+        item = num_map.get(t, _RECIPE_ALIASES.get(t, t))
+        if item not in VALID_SETUP_PROFILES:
+            ui.err(
+                f"Receita de setup inválida: '{tok}' "
+                "(use base, server, desktop, dev, icpc, contest, ai, security, workspace, virtualization ou shells)."
+            )
+            return None
+        if item not in picked:
+            picked.append(item)
+    return ",".join(picked)
+
+
 def valid_setup_profile(name: str) -> bool:
-    """Validate a setup.sh recipe name and emit an error when invalid."""
-    if name in VALID_SETUP_PROFILES:
-        return True
-    ui.err(
-        f"Receita de setup inválida: '{name}' "
-        "(use base, shells, server, dev-host, desktop, dev, icpc ou contest)."
-    )
-    return False
+    """Validate a setup.sh recipe name or CSV and emit an error when invalid."""
+    return normalize_setup_profiles(name, context="bare-metal") is not None
 
 
 def normalize_editors(spec: str) -> str | None:
-    """Normalize an editors specification ('all' or CSV of valid editors)."""
+    """Normalize an editors specification ('all', number, name, or CSV)."""
     raw = spec.strip().lower()
     if not raw or raw in ("none", "nenhum", "no", "nao", "não"):
         return ""
-    if raw == "all":
+    if raw in ("0", "all"):
         return "all"
     picked: list[str] = []
     for tok in raw.split(","):
@@ -65,7 +167,7 @@ def normalize_editors(spec: str) -> str | None:
         if item not in VALID_EDITORS:
             ui.err(
                 f"Editor inválido: '{tok}' "
-                "(use all, emacs, helix, neovim ou vim)."
+                "(use 0/all, 1/emacs, 2/helix, 3/neovim ou 4/vim)."
             )
             return None
         if item not in picked:
@@ -201,14 +303,11 @@ class ProvisionProfile:
 
     def apply_setup(self, name: str) -> bool:
         """Enable Setup clone and optional recipe execution."""
-        if not name or name in ("none", "nenhuma"):
-            self.setup_clone = 1
-            self.setup_run = ""
-            return True
-        if not valid_setup_profile(name):
+        norm = normalize_setup_profiles(name, context="bare-metal")
+        if norm is None:
             return False
         self.setup_clone = 1
-        self.setup_run = name
+        self.setup_run = norm
         return True
 
     def is_empty(self) -> bool:
@@ -224,10 +323,10 @@ class ProvisionProfile:
 
     def is_server(self) -> bool:
         """Return True when the selected Setup recipe targets hardened server mode."""
-        return self.setup_run == "server"
+        return "server" in [t.strip() for t in self.setup_run.split(",") if t.strip()]
 
     def layers_str(self, include_vault: bool = False) -> str:
-        """Format enabled layers as a comma-separated string."""
+        """Format enabled layers in canonical order: Shell, Setup, Profile, Vault, Editors."""
         layers: list[str] = []
         if self.shell == 1:
             layers.append("shell")
@@ -235,12 +334,12 @@ class ProvisionProfile:
             layers.append(f"setup:{self.setup_run}" if self.setup_run else "setup")
         if self.profile == 1:
             layers.append("profile")
+        if include_vault and self.vault == 1:
+            layers.append("vault")
         if self.editors:
             layers.append(
                 "editors" if self.editors == "all" else f"editors:{self.editors}"
             )
-        if include_vault and self.vault == 1:
-            layers.append("vault")
         return ",".join(layers) if layers else "none"
 
     def summary(self) -> str:
@@ -265,8 +364,8 @@ class ProvisionProfile:
         """Return space-joined bootstrap.sh flags matching profile.sh output."""
         return " ".join(self.to_boot_argv())
 
-    def prompt_interactive(self, label: str = "guest") -> None:
-        """Prompt interactively with clean component names and indented sub-options."""
+    def prompt_interactive(self, label: str = "guest", context: str = "vm") -> None:
+        """Prompt interactively in canonical order: Shell => Setup => Profile => Vault => Editors."""
         if self.explicit == 1 or self.vault == 1:
             return
         if not ui.is_interactive():
@@ -279,30 +378,34 @@ class ProvisionProfile:
         self.setup_clone = 1 if _parse_yn(ans_setup, True) else 0
         self.setup_run = ""
         if self.setup_clone == 1:
-            _, ans_rec = ui.prompt(
-                "  ↳ Receita [nenhuma/dev/server/icpc/contest]: ", "nenhuma"
+            sys.stderr.write(
+                "  Receita (Enter = nenhuma | número, nome ou CSV ex: dev,ai):\n"
+                f"{render_recipe_grid(context)}\n"
             )
-            rec = ans_rec.strip().lower()
-            if rec and rec not in ("nenhuma", "none"):
-                if valid_setup_profile(rec):
-                    self.setup_run = rec
-                else:
-                    ui.warn(f"Receita '{rec}' inválida; mantendo nenhuma.")
+            _, ans_rec = ui.prompt("  ↳ Receita [nenhuma]: ", "nenhuma")
+            norm_rec = normalize_setup_profiles(ans_rec, context=context)
+            if norm_rec is None:
+                ui.warn(f"Receita '{ans_rec}' inválida; mantendo nenhuma.")
+                self.setup_run = ""
+            else:
+                self.setup_run = norm_rec
 
         _, ans_prof = ui.prompt("Profile? [S/n]: ", "s")
         self.profile = 1 if _parse_yn(ans_prof, True) else 0
 
+        _, ans_vault = ui.prompt("Vault? [s/N]: ", "n")
+        self.vault = 1 if _parse_yn(ans_vault, False) else 0
+
         _, ans_ed = ui.prompt("Editors? [s/N]: ", "n")
         self.editors = ""
         if _parse_yn(ans_ed, False):
-            _, ans_list = ui.prompt(
-                "  ↳ Quais [all/emacs/helix/neovim/vim]: ", "all"
+            sys.stderr.write(
+                "  Editores (Enter = all | número, nome ou CSV ex: vim,neovim):\n"
+                f"{render_editors_grid()}\n"
             )
+            _, ans_list = ui.prompt("  ↳ Editores [all]: ", "all")
             norm = normalize_editors(ans_list or "all")
             self.editors = norm if norm is not None else "all"
-
-        _, ans_vault = ui.prompt("Vault? [s/N]: ", "n")
-        self.vault = 1 if _parse_yn(ans_vault, False) else 0
 
         if self.is_empty() and self.share == -1:
             self.share = 0

@@ -70,7 +70,9 @@ _ob_prepare_pxe_dir() {
 		printf 'Password for user %s = *************\n' "${_ob_user}"
 		printf 'Public ssh key for user %s = %s\n' "${_ob_user}" "${_ob_pubkey}"
 		printf 'Allow root ssh login = prohibit-password\n'
-		printf 'What timezone are you in = UTC\n'
+		_ob_tz="${TZ:-}"; _ob_tz="${_ob_tz#:}"
+		[ -z "${_ob_tz}" ] && [ -L /etc/localtime ] && { _ob_lt="$(readlink /etc/localtime 2> "/dev/null" || true)"; case "${_ob_lt}" in *zoneinfo/*) _ob_tz="${_ob_lt#*zoneinfo/}" ;; esac; }
+		printf 'What timezone are you in = %s\n' "${_ob_tz:-UTC}"
 		printf 'Which disk is the root disk = sd0\n'
 		printf 'Encrypt the root disk with a = no\n'
 		printf 'Use (W)hole disk MBR, whole disk (G)PT = gpt\n'
@@ -231,7 +233,7 @@ _ob_kvm_wait_install() {
 	_ui_sub "Aguardando OpenBSD autoinstall(8) via PXE/HTTP (acompanhe: virsh console ${_okw_vm})..."
 	while [ "${_okw_i}" -lt "${_okw_max}" ]; do
 		_okw_ip="$(_vm_virsh domifaddr "${_okw_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		if [ -n "${_okw_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1; then
+		if [ -n "${_okw_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1; then
 			_KVM_SSH_IP="${_okw_ip}"; return 0
 		fi
 		_okw_st="$(_vm_virsh domstate "${_okw_vm}" 2> "/dev/null" || true)"

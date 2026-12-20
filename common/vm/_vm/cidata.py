@@ -19,6 +19,28 @@ from . import defaults, ui
 _CLOUD_HEADER = "#" + "cloud-config"
 
 
+def _host_timezone() -> str:
+    """Detect host IANA timezone (TZ, /etc/timezone, /etc/localtime), fallback UTC."""
+    import os as _os
+    tz = _os.environ.get("TZ", "").strip().lstrip(":")
+    if tz and "/" in tz:
+        return tz
+    tz_file = Path("/etc/timezone")
+    if tz_file.is_file():
+        val = tz_file.read_text(encoding="utf-8", errors="ignore").strip()
+        if val and "/" in val:
+            return val
+    lt = Path("/etc/localtime")
+    if lt.is_symlink():
+        target = str(lt.resolve())
+        marker = "/zoneinfo/"
+        if marker in target:
+            val = target.split(marker, 1)[1].strip()
+            if val:
+                return val
+    return "UTC"
+
+
 def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
     """Build an ISO 9660 image from src_dir using the first available host tool."""
     src = str(src_dir)
@@ -90,7 +112,7 @@ def _render_alpine_user_data(
     doas_rule, sudo_rule = _elevation_rules(vm_user, server)
     return (
         f"{_CLOUD_HEADER}\n"
-        f"hostname: {vm_name}\n"
+        f"hostname: {vm_name}\ntimezone: {_host_timezone()}\n"
         "manage_etc_hosts: true\n"
         "disable_root: false\n"
         "users:\n"
@@ -144,7 +166,7 @@ def render_user_data(
     if guest_id == "fb":
         return (
             f"{_CLOUD_HEADER}\n"
-            f"hostname: {vm_name}\n"
+            f"hostname: {vm_name}\ntimezone: {_host_timezone()}\n"
             "users:\n"
             f"  - name: {vm_user}\n"
             "    groups: wheel\n"
@@ -160,8 +182,8 @@ def render_user_data(
             '  - "service sshd restart || service sshd start"\n'
             "  - |\n"
             '    (pkg -N > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true)\n'
-            "    env ASSUME_ALWAYS_YES=yes pkg install -y security/doas || true\n"
-            "    env ASSUME_ALWAYS_YES=yes pkg install -y security/sudo || true\n"
+            "    env ASSUME_ALWAYS_YES=yes pkg install -y doas || true\n"
+            "    env ASSUME_ALWAYS_YES=yes pkg install -y sudo || true\n"
             '    if command -v doas > "/dev/null" 2>&1; then\n'
             f"      mkdir -p /usr/local/etc && printf '{doas_rule}\\n' > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf\n"
             "    fi\n"
@@ -177,7 +199,7 @@ def render_user_data(
         )
         return (
             f"{_CLOUD_HEADER}\n"
-            f"hostname: {vm_name}\n"
+            f"hostname: {vm_name}\ntimezone: {_host_timezone()}\n"
             "ssh_authorized_keys:\n"
             f"  - {pubkey}\n"
             "users:\n"
@@ -204,7 +226,7 @@ def render_user_data(
     )
     return (
         f"{_CLOUD_HEADER}\n"
-        f"hostname: {vm_name}\n"
+        f"hostname: {vm_name}\ntimezone: {_host_timezone()}\n"
         "manage_etc_hosts: true\n"
         "disable_root: false\n"
         "users:\n"
@@ -230,9 +252,9 @@ def render_user_data(
         '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
         "  - |\n"
         '    if ! command -v doas > "/dev/null" 2>&1; then\n'
-        '      if command -v apt > "/dev/null" 2>&1; then\n'
-        '        apt update > "/dev/null" 2>&1 || true\n'
-        '        DEBIAN_FRONTEND=noninteractive apt install -y opendoas || DEBIAN_FRONTEND=noninteractive apt install -y doas || true\n'
+        '      if command -v apt-get > "/dev/null" 2>&1; then\n'
+        '        apt-get update -qq > "/dev/null" 2>&1 || true\n'
+        '        DEBIAN_FRONTEND=noninteractive apt-get install -y opendoas || DEBIAN_FRONTEND=noninteractive apt-get install -y doas || true\n'
         '      elif command -v dnf > "/dev/null" 2>&1; then\n'
         '        dnf install -y opendoas || true\n'
         '      elif command -v pacman > "/dev/null" 2>&1; then\n'

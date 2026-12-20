@@ -325,8 +325,8 @@ class ProfileTests(unittest.TestCase):
         prof = ProvisionProfile()
         self.assertTrue(prof.apply_with("shell,setup:dev,editors:neovim,vault,share"))
         self.assertEqual(prof.layers_str(include_vault=False), "shell,setup:dev,editors:neovim")
-        self.assertEqual(prof.layers_str(include_vault=True), "shell,setup:dev,editors:neovim,vault")
-        self.assertEqual(prof.to_boot_flags(), "--with shell,setup:dev,editors:neovim,vault --share")
+        self.assertEqual(prof.layers_str(include_vault=True), "shell,setup:dev,vault,editors:neovim")
+        self.assertEqual(prof.to_boot_flags(), "--with shell,setup:dev,vault,editors:neovim --share")
         self.assertTrue(prof.apply_setup("contest"))
         self.assertEqual(prof.setup_run, "contest")
         err = io.StringIO()
@@ -367,7 +367,7 @@ class ProfileTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with \
             mock.patch.dict(os.environ, {"HYP_FORCE_INTERACTIVE": "1"}, clear=False), \
-            mock.patch.object(sys, "stdin", _FakeTty("s\ns\ndev\ns\ns\nneovim,vim\ns\n", tty=False)), \
+            mock.patch.object(sys, "stdin", _FakeTty("s\ns\ndev\ns\ns\ns\nneovim,vim\n", tty=False)), \
             redirect_stdout(out), \
             redirect_stderr(err):
             prof.prompt_interactive("rocky")
@@ -381,7 +381,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("Shell? [S/n]:", err.getvalue())
         self.assertIn("↳ Receita", err.getvalue())
         self.assertIn("Editors? [s/N]:", err.getvalue())
-        self.assertIn("↳ Quais", err.getvalue())
+        self.assertIn("↳ Editores", err.getvalue())
         import _vm
         self.assertEqual(_vm.MIN_PYTHON, (3, 11))
         with self.assertRaises(TypeError):
@@ -699,8 +699,10 @@ class CidataTests(unittest.TestCase):
 
         fb_std = cidata.render_user_data("fb", "vm1", "freebsd", "ssh-ed25519 KEY")
         self.assertNotIn("sudo:", fb_std)
-        self.assertIn("security/doas", fb_std)
-        self.assertIn("security/sudo", fb_std)
+        self.assertIn("pkg install -y doas", fb_std)
+        self.assertIn("pkg install -y sudo", fb_std)
+        self.assertNotIn("security/sudo", fb_std)
+        self.assertNotIn("security/doas", fb_std)
         self.assertIn("permit nopass freebsd as root", fb_std)
         self.assertIn("freebsd ALL=(ALL:ALL) NOPASSWD: ALL", fb_std)
         fb_srv = cidata.render_user_data(

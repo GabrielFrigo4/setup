@@ -104,11 +104,11 @@ if command -v apk > "/dev/null" 2>&1; then
 			apk add --no-cache sudo > "/dev/null" 2>&1 || true
 		}
 	fi
-elif command -v apt > "/dev/null" 2>&1; then
+elif command -v apt-get > "/dev/null" 2>&1; then
 	if ! command -v doas > "/dev/null" 2>&1 || ! command -v sudo > "/dev/null" 2>&1; then
-		apt update > "/dev/null" 2>&1 || true
-		command -v sudo > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt install -y sudo > "/dev/null" 2>&1 || true
-		command -v doas > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt install -y opendoas > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt install -y doas > "/dev/null" 2>&1 || true
+		apt-get update -qq > "/dev/null" 2>&1 || true
+		command -v sudo > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y sudo > "/dev/null" 2>&1 || true
+		command -v doas > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y opendoas > "/dev/null" 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y doas > "/dev/null" 2>&1 || true
 	fi
 elif command -v dnf > "/dev/null" 2>&1; then
 	command -v sudo > "/dev/null" 2>&1 || dnf install -y sudo > "/dev/null" 2>&1 || true
@@ -153,8 +153,8 @@ grep -q '^nameserver ' /etc/resolv.conf 2> "/dev/null" || {
 	echo 'nameserver 9.9.9.9' >> /etc/resolv.conf
 }
 pkg -N > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
-command -v doas > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg install -y security/doas
-command -v sudo > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg install -y security/sudo || true
+command -v doas > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg install -y doas
+command -v sudo > "/dev/null" 2>&1 || env ASSUME_ALWAYS_YES=yes pkg install -y sudo || true
 mkdir -p /usr/local/etc
 printf 'permit %s %s as root\n' "${_mode}" "${_u}" > /usr/local/etc/doas.conf
 chmod 0400 /usr/local/etc/doas.conf

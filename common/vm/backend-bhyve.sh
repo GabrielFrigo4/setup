@@ -30,7 +30,7 @@ _vm_root="/${_zfs_root}"
 _wait_bhyve_ssh() {
 	_w_user="$1"; _w_ip="$2"; _w_max="${3:-256}"; _w=0
 	while [ "${_w}" -lt "${_w_max}" ]; do
-		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then return 0; fi
+		if nc -z -w 1 "${_w_ip}" 22 > "/dev/null" 2>&1 && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_w_user}@${_w_ip}" true > "/dev/null" 2>&1; then return 0; fi
 		if [ "${_w}" -ge 4 ] && [ -n "${_vm_name:-}" ] && [ ! -e "/dev/vmm/${_vm_name}" ]; then _ui_err "VM Bhyve '${_vm_name}' encerrou durante boot."; return 1; fi
 		[ "${_w}" -gt 0 ] && [ $((_w % 8)) -eq 0 ] && _ui_sub "Aguardando SSH Bhyve (${_w_ip}) [$((_w * 2))s]..."
 		sleep 2; _w=$((_w + 1))
@@ -122,7 +122,10 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			[ "${VM_GUI:-0}" = "1" ] && printf 'graphics="yes"\nxhci_mouse="yes"\n' | ${ELEVATE} tee -a "${_vm_dir}/${_vm_name}.conf" > "/dev/null"
 			${ELEVATE} vm start "${_vm_name}"
 			_wait_max=240
-			_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}" || true
+			if ! _wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" "${_wait_max}"; then
+				_ui_err "VM Bhyve '${_vm_name}' (${_guest_id}) não respondeu via SSH em ${_vm_ip} dentro do tempo limite."
+				exit 1
+			fi
 			if [ "${_guest_id}" = "ix" ]; then
 				sleep 4
 				_vm_clean_known_hosts "${_vm_ip}"

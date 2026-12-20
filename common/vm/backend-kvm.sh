@@ -113,7 +113,7 @@ case "${_action}" in
 			${ELEVATE} chown "$(id -u):$(id -g)" "${_pxe_dir}"
 			_ob_fw_added=0; _ob_install_ok=0
 			_ob_kvm_cleanup() {
-				[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true
+				if [ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ]; then _ui_warn "Últimas requisições HTTP do autoinstall(8):"; tail -n 8 "${_pxe_dir}/http.log" >&2 || true; fi
 				[ -f "${_pxe_dir}/http.pid" ] && ${ELEVATE} kill "$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)" 2> "/dev/null" || true
 				_virsh net-destroy "${_pxe_net}" > "/dev/null" 2>&1 || true
 				if [ "${_ob_fw_added:-0}" = "1" ] && command -v firewall-cmd > "/dev/null" 2>&1; then
@@ -173,7 +173,7 @@ case "${_action}" in
 			_vm_postboot_openbsd "${_vm_user}" "${_ob_pxe_ip}" 22 || true
 			_ob_mac="$(_virsh domiflist "${_vm_name}" 2> "/dev/null" | awk -v n="${_pxe_net}" '$3==n{print $5; exit}' || true)"
 			if [ -n "${_ob_mac}" ]; then
-				ssh -o BatchMode=yes -o ConnectTimeout=2 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new "root@${_ob_pxe_ip}" 'shutdown -hp now' > "/dev/null" 2>&1 \
+				ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new "root@${_ob_pxe_ip}" 'shutdown -hp now' > "/dev/null" 2>&1 \
 					|| _virsh shutdown "${_vm_name}" > "/dev/null" 2>&1 || true
 				if ! _vm_kvm_wait_shutoff "${_vm_name}" 30; then
 					_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true

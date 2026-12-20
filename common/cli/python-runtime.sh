@@ -21,28 +21,53 @@ _py_version() {
 	"$1" -B -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2> "/dev/null" || printf 'desconhecida\n'
 }
 
+_ensure_python3_symlink() {
+	_eps_target="$1"
+	[ -n "${_eps_target}" ] && [ -x "${_eps_target}" ] || return 0
+	command -v python3 > "/dev/null" 2>&1 && return 0
+	_eps_dir="$(dirname "${_eps_target}")"
+	if [ ! -e "${_eps_dir}/python3" ]; then
+		${ELEVATE:-} ln -sf "${_eps_target}" "${_eps_dir}/python3" 2> "/dev/null" || true
+	fi
+}
+
 _find_python311() {
 	_cur="$(command -v python3 2> "/dev/null" || true)"
 	if _py_is_supported "${_cur}"; then
 		printf '%s\n' "${_cur}"
 		return 0
 	fi
+	for _ver in 3.15 3.14 3.13 3.12 3.11; do
+		_vbin="$(command -v "python${_ver}" 2> "/dev/null" || true)"
+		if _py_is_supported "${_vbin}"; then
+			_ensure_python3_symlink "${_vbin}"
+			printf '%s\n' "${_vbin}"
+			return 0
+		fi
+	done
+	_bp=""
 	if [ "${DETECTED_OS:-}" = "macos" ] || [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
-		_bp=""
 		command -v brew > "/dev/null" 2>&1 && _bp="$(brew --prefix 2> "/dev/null" || true)"
-		for _cand in \
-			"${_bp:+${_bp}/bin/python3}" \
-			"${_bp:+${_bp}/opt/python/libexec/bin/python3}" \
-			"/opt/homebrew/bin/python3" \
-			"/opt/homebrew/opt/python/libexec/bin/python3" \
-			"/usr/local/bin/python3" \
-			"/usr/local/opt/python/libexec/bin/python3"; do
-			if _py_is_supported "${_cand}"; then
-				printf '%s\n' "${_cand}"
-				return 0
-			fi
-		done
 	fi
+	for _cand in \
+		"${_bp:+${_bp}/bin/python3}" \
+		"${_bp:+${_bp}/opt/python/libexec/bin/python3}" \
+		"/opt/homebrew/bin/python3" \
+		"/opt/homebrew/opt/python/libexec/bin/python3" \
+		"/usr/local/bin/python3" \
+		"/usr/local/opt/python/libexec/bin/python3" \
+		"/usr/pkg/bin/python3" \
+		/usr/local/bin/python3.* \
+		/usr/pkg/bin/python3.*; do
+		case "${_cand}" in
+			*"*"*|*-config) continue ;;
+		esac
+		if _py_is_supported "${_cand}"; then
+			_ensure_python3_symlink "${_cand}"
+			printf '%s\n' "${_cand}"
+			return 0
+		fi
+	done
 	return 1
 }
 
@@ -97,8 +122,8 @@ case "${DETECTED_PKG_MGR:-unknown}" in
 		_pkg_install python3
 		;;
 	apt)
-		${ELEVATE:-} apt update --quiet 2> "/dev/null" || true
-		${ELEVATE:-} env DEBIAN_FRONTEND=noninteractive apt install --yes --no-install-recommends python3
+		${ELEVATE:-} apt-get update -qq 2> "/dev/null" || true
+		${ELEVATE:-} env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
 		;;
 	pacman)
 		if [ -n "${MSYSTEM:-}" ]; then
@@ -111,7 +136,11 @@ case "${DETECTED_PKG_MGR:-unknown}" in
 		_pkg_install python
 		;;
 	pkg_add)
-		${ELEVATE:-} pkg_add -I python3
+		${ELEVATE:-} pkg_add -I python%3 || {
+			_ob_py="$(pkg_info -Q python 2> "/dev/null" | awk '/^python-3\.[0-9]/{print $1}' | _latest_version || true)"
+			[ -n "${_ob_py}" ] || { _ui_err "Falha ao resolver pacote python3 dinâmico no OpenBSD."; exit 1; }
+			${ELEVATE:-} pkg_add -I "${_ob_py}"
+		}
 		;;
 	pkgin)
 		_nb_py="$(pkgin search '^python3[0-9]' 2> "/dev/null" | awk '{print $1}' | sed -n 's/^\(python3[0-9][0-9]*\)-.*/\1/p' | _latest_version || true)"

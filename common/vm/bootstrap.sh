@@ -51,7 +51,8 @@ if [ "${_use_share}" -eq 1 ]; then
 fi
 
 _is_server=0
-if [ "${_prov_setup_run:-}" = "server" ] || [ "${VM_SERVER:-0}" = "1" ] || [ "${VM_NOPASS:-1}" = "0" ]; then
+case ",${_prov_setup_run:-}," in *,server,*) _is_server=1 ;; esac
+if [ "${VM_SERVER:-0}" = "1" ] || [ "${VM_NOPASS:-1}" = "0" ]; then
 	_is_server=1
 fi
 _doas_mode_word="nopass"
@@ -62,7 +63,7 @@ if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_pr
 	exit 0
 fi
 
-_ssh_base="ssh -p ${_ssh_port} -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+_ssh_base="ssh -x -p ${_ssh_port} -o ForwardX11=no -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
 _ssh_tty=""
 [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
@@ -72,7 +73,7 @@ if [ "${_guest_id}" = "wn" ]; then _bootstrap_windows; exit $?; fi
 _ui_step "Aguardando SSH em ${_vm_user}@${_vm_ip}:${_ssh_port}..."
 _w=0; _ssh_ok=0
 while [ "${_w}" -lt 45 ]; do
-	if ssh -p "${_ssh_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; then
+	if ssh -x -p "${_ssh_port}" -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; then
 		_ssh_ok=1; break
 	fi
 	sleep 2; _w=$((_w + 1))
@@ -82,7 +83,7 @@ if [ "${_ssh_ok}" -eq 0 ]; then
 	_ui_err "SSH não respondeu em ${_vm_user}@${_vm_ip}:${_ssh_port}."; exit 1
 fi
 
-if [ "${_guest_id}" = "lx" ]; then
+if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ]; then
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true"
 	[ "${_elevation_only}" -eq 0 ] && _vm_server_elev_enable || true
 fi
@@ -133,11 +134,11 @@ if { [ "${_p_sh}" -eq 1 ] || [ "${_p_pr}" -eq 1 ] || [ "${_p_sc}" -eq 1 ]; } && 
 [ "${_vault}" -eq 1 ] && _pkgs="${_pkgs:+${_pkgs} }git-crypt"
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; elif command -v apk > "/dev/null" 2>&1; then ${_elev} apk update && (${_elev} apk upgrade --available || true) && ${_elev} apk add --no-cache ${_pkgs}; else ${_elev} apt update && ${_elev} env DEBIAN_FRONTEND=noninteractive apt upgrade -y && ${_elev} env DEBIAN_FRONTEND=noninteractive apt install -y ${_pkgs}; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y upgrade && ${_elev} dnf -y install ${_pkgs}; elif command -v apk > "/dev/null" 2>&1; then ${_elev} apk update && (${_elev} apk upgrade --available || true) && ${_elev} apk add --no-cache ${_pkgs}; else ${_elev} apt-get update -qq && ${_elev} env DEBIAN_FRONTEND=noninteractive apt-get install -y ${_pkgs}; fi ;;
 		fb)
 			_fb_p=""; for _x in ${_pkgs}; do case "${_x}" in git) _fb_p="${_fb_p} devel/git" ;; curl) _fb_p="${_fb_p} ftp/curl" ;; git-crypt) _fb_p="${_fb_p} security/git-crypt" ;; *) _fb_p="${_fb_p} ${_x}" ;; esac; done
 			pkg -N > "/dev/null" 2>&1 || ${_elev} env ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
-			${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg upgrade -y || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p} ;;
+			${_elev} env ASSUME_ALWAYS_YES=yes pkg update || true; ${_elev} env ASSUME_ALWAYS_YES=yes pkg install -y ${_fb_p} ;;
 		ob) ${_elev} pkg_add -I ${_pkgs} || true ;;
 		nb)
 			if command -v pkgin > "/dev/null" 2>&1; then
@@ -206,26 +207,20 @@ if [ "${_vault}" -eq 1 ]; then
 	[ -d "${_vdst}/.git" ] || git clone "git@github.com:GabrielFrigo4/vault.git" "${_vdst}" || true
 fi
 _stp_dir=""; [ -f "/usr/local/share/setup/setup.sh" ] && _stp_dir="/usr/local/share/setup" || { [ -f "${HOME}/.local/share/setup/setup.sh" ] && _stp_dir="${HOME}/.local/share/setup"; }
+_vm_sh_ctx="server"
+case ",${_p_sr}," in *,desktop,*) _vm_sh_ctx="desktop" ;; esac
 if [ "${_p_sh}" -eq 1 ]; then
 	if [ -n "${_stp_dir}" ]; then sh "${_stp_dir}/setup.sh" shells || echo "WARN: setup.sh shells retornou erro" >&2
 	else _tmp_setup="$(mktemp -d)"; git clone --depth 1 "https://github.com/GabrielFrigo4/setup.git" "${_tmp_setup}" && sh "${_tmp_setup}/setup.sh" shells || true; rm -rf "${_tmp_setup}"; fi
-	SHELL_CONTEXT=server sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
+	SHELL_CONTEXT="${_vm_sh_ctx}" sh "${HOME}/.local/share/shell/install.sh" || echo "WARN: shell/install.sh retornou erro" >&2
+fi
+if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -n "${_stp_dir}" ]; then
+	sh "${_stp_dir}/setup.sh" "${_p_sr}"
 fi
 if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2; fi
-if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -n "${_stp_dir}" ]; then
-	if [ "${_p_sr}" = "dev" ]; then sh "${_stp_dir}/setup.sh" base; sh "${_stp_dir}/setup.sh" dev-host; else sh "${_stp_dir}/setup.sh" "${_p_sr}"; fi
-fi
-if [ -n "${_p_ed}" ] && [ "${_p_ed}" != "none" ]; then
-	[ -n "${_stp_dir}" ] && [ -f "${_stp_dir}/common/editors/install.sh" ] && sh "${_stp_dir}/common/editors/install.sh" "${_p_ed}" || true
-	for _ed in "emacs:${HOME}/.emacs.d:emacs" "helix:${HOME}/.config/helix:helix" "neovim:${HOME}/.config/nvim:neovim" "vim:${HOME}/.vim:vim"; do
-		_ek="${_ed%%:*}"; _er="${_ed#*:}"; _edst="${_er%%:*}"; _erep="${_er##*:}"
-		case ",${_p_ed}," in *,all,*|*,"${_ek}",*) [ -d "${_edst}/.git" ] || { mkdir -p "$(dirname "${_edst}")"; git clone --depth 1 "https://github.com/GabrielFrigo4/${_erep}.git" "${_edst}" || true; } ;; esac
-	done
-	[ -f "${HOME}/.vim/vimrc" ] && [ ! -e "${HOME}/.vimrc" ] && ln -sf "${HOME}/.vim/vimrc" "${HOME}/.vimrc" || true
-fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
-		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; elif command -v apk > "/dev/null" 2>&1; then true; else ${_elev} apt autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
+		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; elif command -v apk > "/dev/null" 2>&1; then true; else ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;
 		fb) ${_elev} pkg clean -ay > "/dev/null" 2>&1 || true ;;
 		nb) ${_elev} pkgin -y clean > "/dev/null" 2>&1 || true ;;
 	esac
@@ -238,6 +233,21 @@ if [ "${_use_vault}" -eq 1 ]; then
 		_ui_sub "Transferindo vault.key (0700/0600) e destravando Vault com git-crypt..."
 		${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -c 'set -eu; umask 077; mkdir -p "${HOME}/.config/vault"; chmod 0700 "${HOME}/.config/vault"; cat > "${HOME}/.config/vault/vault.key"; chmod 0600 "${HOME}/.config/vault/vault.key"; if [ -d "${HOME}/.local/share/vault/.git" ] && command -v git-crypt > "/dev/null" 2>&1; then (cd "${HOME}/.local/share/vault" && git-crypt unlock "${HOME}/.config/vault/vault.key") > "/dev/null" 2>&1 || true; fi' < "${_vkey}"
 	fi
+fi
+
+if [ -n "${_editors_arg}" ] && [ "${_editors_arg}" != "none" ]; then
+	${_ssh_base} "${_vm_user}@${_vm_ip}" /bin/sh -s -- "${_editors_arg}" << 'EDEOF'
+set -eu
+export PATH="/usr/pkg/bin:/usr/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sbin:${PATH}"
+_p_ed="$1"
+_stp_dir=""; [ -f "/usr/local/share/setup/setup.sh" ] && _stp_dir="/usr/local/share/setup" || { [ -f "${HOME}/.local/share/setup/setup.sh" ] && _stp_dir="${HOME}/.local/share/setup"; }
+[ -n "${_stp_dir}" ] && [ -f "${_stp_dir}/common/editors/install.sh" ] && sh "${_stp_dir}/common/editors/install.sh" "${_p_ed}" || true
+for _ed in "emacs:${HOME}/.emacs.d:emacs" "helix:${HOME}/.config/helix:helix" "neovim:${HOME}/.config/nvim:neovim" "vim:${HOME}/.vim:vim"; do
+	_ek="${_ed%%:*}"; _er="${_ed#*:}"; _edst="${_er%%:*}"; _erep="${_er##*:}"
+	case ",${_p_ed}," in *,all,*|*,"${_ek}",*) [ -d "${_edst}/.git" ] || { mkdir -p "$(dirname "${_edst}")"; git clone --depth 1 "https://github.com/GabrielFrigo4/${_erep}.git" "${_edst}" || true; } ;; esac
+done
+[ -f "${HOME}/.vim/vimrc" ] && [ ! -e "${HOME}/.vimrc" ] && ln -sf "${HOME}/.vim/vimrc" "${HOME}/.vimrc" || true
+EDEOF
 fi
 
 _vm_server_elev_cleanup

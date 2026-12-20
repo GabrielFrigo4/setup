@@ -128,7 +128,7 @@ _vm_postboot_openbsd() {
 	_vm_clean_known_hosts "${_ob_ip}" "${_ob_port}"
 	_w=0
 	while [ "${_w}" -lt 30 ]; do
-		if ssh -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
+		if ssh -x -o ForwardX11=no -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
 			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (command -v sudo > '/dev/null' 2>&1 || pkg_add -I sudo-- > '/dev/null' 2>&1 || pkg_add -I sudo > '/dev/null' 2>&1 || true) && (if command -v sudo > '/dev/null' 2>&1; then mkdir -p /etc/sudoers.d && printf '${_ob_sudo}\n' '${_ob_user}' > '/etc/sudoers.d/90-vm-${_ob_user}' && chmod 0440 '/etc/sudoers.d/90-vm-${_ob_user}'; fi) && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
 			return 0
 		fi
@@ -218,7 +218,7 @@ _vm_kvm_wait_ssh() {
 	_kws_vm="$1"; _kws_user="$2"; _kws_max="${3:-45}"; _KVM_SSH_IP=""; _kws_i=0
 	while [ "${_kws_i}" -lt "${_kws_max}" ]; do
 		_kws_ip="$(_vm_virsh domifaddr "${_kws_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		if [ -n "${_kws_ip}" ] && ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then _KVM_SSH_IP="${_kws_ip}"; return 0; fi
+		if [ -n "${_kws_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then _KVM_SSH_IP="${_kws_ip}"; return 0; fi
 		_kws_st="$(_vm_virsh domstate "${_kws_vm}" 2> "/dev/null" || true)"
 		case "${_kws_st}" in "shut off"|"") _ui_err "VM '${_kws_vm}' parou durante boot."; return 1 ;; esac
 		[ "${_kws_i}" -gt 0 ] && [ $((_kws_i % 8)) -eq 0 ] && _ui_sub "Aguardando SSH em '${_kws_vm}' [$((_kws_i * 2))s]: ip=${_kws_ip:-sem-dhcp}"
@@ -242,7 +242,7 @@ _vm_kvm_ensure_virtinst() {
 	command -v virt-install > "/dev/null" 2>&1 && return 0
 	_ui_step "Instalando virt-install ausente no host..."
 	if command -v dnf > "/dev/null" 2>&1; then ${ELEVATE} dnf install -y virt-install
-	elif command -v apt > "/dev/null" 2>&1; then ${ELEVATE} apt update && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt install -y virtinst
+	elif command -v apt-get > "/dev/null" 2>&1; then ${ELEVATE} apt-get update -qq && ${ELEVATE} env DEBIAN_FRONTEND=noninteractive apt-get install -y virtinst
 	elif command -v pacman > "/dev/null" 2>&1; then ${ELEVATE} pacman -S --noconfirm virt-install
 	elif command -v apk > "/dev/null" 2>&1; then ${ELEVATE} apk add virt-install
 	elif command -v zypper > "/dev/null" 2>&1; then ${ELEVATE} zypper install -y virt-install

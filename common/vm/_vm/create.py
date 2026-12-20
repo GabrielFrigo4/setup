@@ -208,13 +208,11 @@ def _assign_value(opts: CreateOptions, key: str, val: str) -> None:
 def _cleanup_image_cache(img_path: str, keep_image: bool) -> None:
     if keep_image or not img_path:
         return
+    if img_path.endswith("-bsd.rd"):
+        return
     path = Path(img_path)
     if path.is_file():
         path.unlink(missing_ok=True)
-    if img_path.endswith("-bsd.rd"):
-        prefix = img_path[: -len("-bsd.rd")]
-        for suffix in ("-BOOTX64.EFI", "-BOOTAA64.EFI"):
-            Path(f"{prefix}{suffix}").unlink(missing_ok=True)
     xdg_cache = os.environ.get("XDG_CACHE_HOME", "") or str(Path.home() / ".cache")
     cache_dir = Path(xdg_cache) / "vm-images"
     try:
