@@ -13,7 +13,7 @@ _ui_step "Configurando isolamento, failover e watchdog de rede..."
 WIRED_IF="${1:-re0}"
 USB_IF="${2:-ue0}"
 
-${ELEVATE} install -m 0755 "${_setup_root}/freebsd/desktop/network/net-auto-switch.sh" "/usr/local/sbin/net-auto-switch"
+${ELEVATE} install -m 0755 "${_setup_root}/freebsd/desktop/network/net-auto-switch.lua" "/usr/local/sbin/net-auto-switch"
 
 cat <<- "EOF" | ${ELEVATE} tee "/usr/local/sbin/net-watchdog" > "/dev/null"
 	#!/usr/bin/env sh

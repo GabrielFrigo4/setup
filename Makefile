@@ -123,6 +123,7 @@ test:
 	if [ "$$($(TASKS) check-py 2> "/dev/null" || true)" = "ok" ]; then \
 		$(UI) sub "Executando testes unitários de common/vm (_vm)..."; \
 		$(PY) -m unittest discover -s common/vm -p "test_*.py" -v; \
+		$(PY) -m unittest discover -s test -p "test_*.py" -v; \
 		$(TASKS) doctest; \
 		$(UI) sub "Verificando ausência de __pycache__ e *.py[cod] no Setup..."; \
 		$(TASKS) check-bytecode; \
