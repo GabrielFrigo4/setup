@@ -219,7 +219,7 @@ fi
 if [ -n "${_p_sr}" ] && [ "${_p_sr}" != "none" ] && [ -n "${_stp_dir}" ]; then
 	sh "${_stp_dir}/setup.sh" "${_p_sr}"
 fi
-if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then sh "${HOME}/.local/share/profile/profile.sh" sync || echo "WARN: profile.sh sync retornou erro" >&2; fi
+if [ "${_p_pr}" -eq 1 ] && [ -f "${HOME}/.local/share/profile/profile.sh" ]; then _pr_f=""; [ "${_vm_sh_ctx}" != "desktop" ] && _pr_f="--headless"; sh "${HOME}/.local/share/profile/profile.sh" sync ${_pr_f} || echo "WARN: profile.sh sync retornou erro" >&2; fi
 if [ -n "${_pkgs}" ]; then
 	case "${_gid}" in
 		lx) if command -v dnf > "/dev/null" 2>&1; then ${_elev} dnf -y autoremove > "/dev/null" 2>&1 || true; ${_elev} dnf clean all > "/dev/null" 2>&1 || true; elif command -v apk > "/dev/null" 2>&1; then true; else ${_elev} apt-get autoremove -y > "/dev/null" 2>&1 || true; ${_elev} apt-get clean > "/dev/null" 2>&1 || true; ${_elev} rm -f /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* > "/dev/null" 2>&1 || true; fi ;;

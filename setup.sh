@@ -148,7 +148,10 @@ _exec_single_profile() {
 			if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ] || [ "${SHELL_CONTEXT:-}" = "container" ]; then
 				for _r in common/vcs/tools.sh common/languages/toolchain.sh common/languages/python.sh common/linters/ruff.sh; do _run_recipe "${_repo_root}/${_r}"; done
 			else
-				for _r in common/vcs/tools.sh common/vcs/got.sh common/languages/toolchain.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/languages/ruby.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do _run_recipe "${_repo_root}/${_r}"; done
+				for _r in common/cli/multiplexers.sh common/vcs/tools.sh common/vcs/got.sh common/vcs/git-crypt.sh common/languages/toolchain.sh common/editors/install.sh common/languages/python.sh common/languages/java.sh common/languages/ruby.sh common/docs/typesetting.sh common/graphics/shaders.sh common/ai/ollama.sh common/linters/prettier.sh common/linters/ruff.sh common/linters/mermaid.sh; do _run_recipe "${_repo_root}/${_r}"; done
+				if [ "${DETECTED_OS}" = "windows" ] && [ "${DETECTED_DISTRO}" = "msys2" ]; then
+					for _r in windows/msys2/toolchains.sh windows/msys2/languages.sh windows/msys2/libraries.sh; do _run_recipe "${_repo_root}/${_r}"; done
+				fi
 			fi ;;
 		shells)    _run_recipe "${_repo_root}/common/cli/python-runtime.sh"; _run_recipe "${_repo_root}/common/cli/shells.sh" ;;
 		icpc)      _run_recipe "${_repo_root}/common/languages/icpc.sh" ;;
@@ -160,7 +163,7 @@ _exec_single_profile() {
 				[ -f "${_repo_root}/common/security/wireshark.sh" ] && _run_recipe "${_repo_root}/common/security/wireshark.sh"
 				[ "${DETECTED_OS}" = "linux" ] && _run_recipe "${_repo_root}/linux/common/security/firewall.sh"
 			fi ;;
-		workspace) _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
+		workspace) _run_recipe "${_repo_root}/common/vcs/git-crypt.sh"; _run_recipe "${_repo_root}/common/vcs/workspace.sh" ;;
 		host)
 			if [ "${DETECTED_VIRT_ENV:-bare-metal}" = "container" ]; then
 				_ui_warn "Perfil 'host' ignorado dentro de container."; return 0

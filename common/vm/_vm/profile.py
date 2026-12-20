@@ -93,7 +93,7 @@ def _recipe_groups(context: str = "vm") -> tuple[tuple[str, ...], tuple[str, ...
 def render_recipe_grid(context: str = "vm") -> str:
     """Format an aligned 3-column recipe table for interactive prompts."""
     bases, derived = _recipe_groups(context)
-    lines: list[str] = []
+    lines: list[str] = [f"    Padrão:      0) {'nenhuma (padrão)':<15}"]
     idx = 1
     base_cells = []
     for name in bases:
@@ -379,10 +379,10 @@ class ProvisionProfile:
         self.setup_run = ""
         if self.setup_clone == 1:
             sys.stderr.write(
-                "  Receita (Enter = nenhuma | número, nome ou CSV ex: dev,ai):\n"
+                "  Receita (número, nome ou CSV ex: dev,ai):\n"
                 f"{render_recipe_grid(context)}\n"
             )
-            _, ans_rec = ui.prompt("  ↳ Receita [nenhuma]: ", "nenhuma")
+            _, ans_rec = ui.prompt("  ↳ Receita [0]: ", "0")
             norm_rec = normalize_setup_profiles(ans_rec, context=context)
             if norm_rec is None:
                 ui.warn(f"Receita '{ans_rec}' inválida; mantendo nenhuma.")
