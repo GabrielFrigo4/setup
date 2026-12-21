@@ -14,7 +14,7 @@ Esta pasta centraliza as receitas de provisionamento para o ambiente **MSYS2 UCR
 
 | Recurso             | Receita                          | Descrição                                                                                                                                  |
 | :------------------ | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
-| **`system.sh`**     | [`system.sh`](system.sh)         | Sistema base, `SHELL=/usr/bin/bash` idempotente, coreutils, Make e ferramentas cross                                                       |
+| **`system.sh`**     | [`system.sh`](system.sh)         | Sistema base, `SHELL` padrão idempotente nos `.ini` (preserva configuração existente), coreutils, Make e ferramentas cross                 |
 | **`tools.sh`**      | [`tools.sh`](tools.sh)           | Utilitários modernos de CLI (Git, GitHub CLI, bat, eza, ripgrep, zoxide, fastfetch, ffmpeg)                                                |
 | **`editors.sh`**    | [`editors.sh`](editors.sh)       | Editores de terminal (Emacs nativo e Micro)                                                                                                |
 | **`toolchains.sh`** | [`toolchains.sh`](toolchains.sh) | Compiladores nativos (GCC, Clang/LLVM, Emscripten, Ninja, CMake, NASM, AVR)                                                                |
