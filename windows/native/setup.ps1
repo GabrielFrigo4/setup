@@ -115,10 +115,14 @@ $RegUser = 'HKCU:\Environment'
 $RawUserPath = (Get-Item -LiteralPath $RegUser).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 	$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
+	$ProgramFilesDir = [Environment]::GetFolderPath('ProgramFiles')
 	$CanonicalPrefix = @(
 		(Join-Path $MsysRoot 'ucrt64\bin'),
 		(Join-Path $MsysRoot 'usr\local\bin'),
 		(Join-Path $MsysRoot 'usr\bin')
+	) | Where-Object { Test-Path -LiteralPath $_ }
+	$CanonicalSuffix = @(
+		(Join-Path $ProgramFilesDir 'qemu')
 	) | Where-Object { Test-Path -LiteralPath $_ }
 	$UserParts = $RawUserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
 	$Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -131,6 +135,10 @@ if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 	foreach ($Part in $UserParts) {
 		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
 		if ($Seen.Add($Norm)) { $Clean.Add($Part) }
+	}
+	foreach ($Dir in $CanonicalSuffix) {
+		$Norm = $Dir.TrimEnd('\')
+		if ($Seen.Add($Norm)) { $Clean.Add($Dir) }
 	}
 	$NewUserPath = $Clean -join ';'
 	if ($NewUserPath -ne $RawUserPath) {
