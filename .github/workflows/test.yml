@@ -11,6 +11,9 @@ concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
 
+permissions:
+    contents: read
+
 env:
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -18,11 +21,12 @@ jobs:
     linux:
         name: 🐧 Linux (Ubuntu)
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-            - name: Set up Python
+            - name: Setup Python
               uses: actions/setup-python@v7
               with:
                   python-version: "3.x"
@@ -49,6 +53,7 @@ jobs:
     freebsd:
         name: 😈 FreeBSD
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
@@ -87,6 +92,7 @@ jobs:
     openbsd:
         name: 🐡 OpenBSD
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
@@ -108,6 +114,7 @@ jobs:
     netbsd:
         name: 🚩 NetBSD
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
@@ -129,14 +136,16 @@ jobs:
     illumos:
         name: ☀️ illumos (OmniOS)
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-            - name: Verify Detection & Dry-Run Profiles in OmniOS
+            - name: Verify Detection & Dry-Run Profiles in illumos
               uses: vmactions/omnios-vm@v1
               with:
                   usesh: true
+                  envs: "CI GITHUB_ACTIONS"
                   run: |
                       set -e
                       export PATH="/usr/gnu/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
@@ -150,11 +159,12 @@ jobs:
     macos:
         name: 🍎 macOS (Darwin)
         runs-on: macos-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
 
-            - name: Verify Detection, Syntax & Dry-Run Profiles
+            - name: Verify Detection, Syntax & Dry-Run Profiles in macOS
               run: |
                   . ./core/detect.sh
                   echo "Detected OS: ${DETECTED_OS} | Family: ${DETECTED_DISTRO_FAMILY}"
@@ -165,8 +175,9 @@ jobs:
                   sh setup.sh --profile=base --dry-run
 
     windows:
-        name: 🪟 Windows (MSYS2)
+        name: 🪟 Windows
         runs-on: windows-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7
@@ -175,9 +186,9 @@ jobs:
               uses: msys2/setup-msys2@v2
               with:
                   msystem: UCRT64
-                  update: true
+                  update: false
 
-            - name: Verify Detection, Syntax & Dry-Run Profile
+            - name: Verify Detection, Syntax & Dry-Run Profile in Windows
               shell: msys2 {0}
               run: |
                   . ./core/detect.sh
