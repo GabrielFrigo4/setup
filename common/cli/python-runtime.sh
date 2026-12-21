@@ -46,19 +46,33 @@ _find_python311() {
 		fi
 	done
 	_bp=""
-	if [ "${DETECTED_OS:-}" = "macos" ] || [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
-		command -v brew > "/dev/null" 2>&1 && _bp="$(brew --prefix 2> "/dev/null" || true)"
+	_os_name="${DETECTED_OS:-}"
+	if [ -z "${_os_name}" ]; then
+		_os_name="$(uname -s 2> "/dev/null" | tr '[:upper:]' '[:lower:]' || true)"
 	fi
-	for _cand in \
-		"${_bp:+${_bp}/bin/python3}" \
-		"${_bp:+${_bp}/opt/python/libexec/bin/python3}" \
-		"/opt/homebrew/bin/python3" \
-		"/opt/homebrew/opt/python/libexec/bin/python3" \
-		"/usr/local/bin/python3" \
-		"/usr/local/opt/python/libexec/bin/python3" \
-		"/usr/pkg/bin/python3" \
-		/usr/local/bin/python3.* \
-		/usr/pkg/bin/python3.*; do
+	case "${_os_name}" in
+		macos|darwin)
+			command -v brew > "/dev/null" 2>&1 && _bp="$(brew --prefix 2> "/dev/null" || true)"
+			set -- \
+				"${_bp:+${_bp}/bin/python3}" \
+				"${_bp:+${_bp}/opt/python/libexec/bin/python3}" \
+				"/opt/homebrew/bin/python3" \
+				"/opt/homebrew/opt/python/libexec/bin/python3" \
+				"/usr/local/bin/python3" \
+				"/usr/local/opt/python/libexec/bin/python3"
+			;;
+		freebsd|openbsd|netbsd|dragonfly|illumos|sunos|omnios)
+			set -- \
+				"/usr/local/bin/python3" \
+				"/usr/pkg/bin/python3" \
+				/usr/local/bin/python3.* \
+				/usr/pkg/bin/python3.*
+			;;
+		*)
+			set --
+			;;
+	esac
+	for _cand in "$@"; do
 		case "${_cand}" in
 			*"*"*|*-config) continue ;;
 		esac
