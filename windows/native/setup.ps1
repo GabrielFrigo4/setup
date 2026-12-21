@@ -111,10 +111,10 @@ if (Test-Path $OllamaAppPath) {
 ### ================================
 Write-Host "[*] Normalizando ordem do PATH do usuario (MSYS2 antes de Scoop/GnuWin32)..." -ForegroundColor Cyan
 
+$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
 $RegUser = 'HKCU:\Environment'
 $RawUserPath = (Get-Item -LiteralPath $RegUser).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
-	$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
 	$ProgramFilesDir = [Environment]::GetFolderPath('ProgramFiles')
 	$CanonicalPrefix = @(
 		(Join-Path $MsysRoot 'ucrt64\bin'),
@@ -146,8 +146,8 @@ if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 	}
 }
 
-$PrettierShim = Join-Path (if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }) 'ucrt64\bin\prettier'
-$NodeExe = Join-Path (if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }) 'ucrt64\bin\node.exe'
+$PrettierShim = Join-Path $MsysRoot 'ucrt64\bin\prettier'
+$NodeExe = Join-Path $MsysRoot 'ucrt64\bin\node.exe'
 if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe)) {
 	$ShimContent = Get-Content -LiteralPath $PrettierShim -Raw
 	if ($ShimContent -match '\$basedir/node"') {
