@@ -30,6 +30,7 @@ pacman --needed --noconfirm -S \
 	net-utils \
 	man-db \
 	bash \
-	zsh
+	zsh \
+	fish
 
 _ui_ok "Sistema base MSYS2 configurado com sucesso!"

@@ -121,12 +121,16 @@ function Get-PathPriority {
 	if ($Low -eq "$Base\usr\bin")       { return 2 }
 	if ($Low -eq $Base -or $Low.StartsWith("$Base\")) { return 3 }
 	if ($Low -like '*\microsoft\windowsapps*') { return 50 }
-	if ($Low -like '*\winget\links*' -or $Low -like '*\winget\packages*' -or $Low -like '*\gnuwin32*') { return 40 }
-	if ($Low -like '*\programs\python*' -or $Low -like '*\scoop\apps*' -or $Low -like '*\scoop\shims*' -or
-		$Low -like '*\go\bin' -or $Low -like '*\.dotnet\tools' -or $Low -like '*\.cargo\bin' -or
-		$Low -like '*\coursier\*' -or $Low -like '*\programs\nu\*') { return 10 }
-	if ($Low -like '*\program files*' -or $Low -like '*\appdata\local\programs\*' -or
-		$Low -like '*\githubdesktop\*' -or $Low -like '*\unity\bin' -or $Low -like '*\powertoys\*') { return 20 }
+	if ($Low -like '*\winget\links*')          { return 40 }
+	if ($Low -like '*\winget\packages*')       { return 41 }
+	if ($Low -like '*\programs\python*')       { return 10 }
+	if ($Low -like '*\go\bin' -or $Low -like '*\.dotnet\tools' -or $Low -like '*\.cargo\bin' -or
+		$Low -like '*\coursier\*' -or $Low -like '*\programs\nu\*') { return 11 }
+	if ($Low -like '*\scoop\apps*' -or $Low -like '*\scoop\shims*') { return 12 }
+	if ($Low -like '*\appdata\local\programs\*' -or $Low -like '*\githubdesktop\*' -or
+		$Low -like '*\unity\bin' -or $Low -like '*\powertoys\*') { return 20 }
+	if ($Low -like '*\program files (x86)\*' -or $Low -like '*\program files (x86)') { return 22 }
+	if ($Low -like '*\program files\*' -or $Low -like '*\program files')             { return 21 }
 	return 30
 }
 
