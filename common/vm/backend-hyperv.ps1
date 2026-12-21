@@ -1,4 +1,4 @@
-﻿# ----------------------------------------------------------------
+# ----------------------------------------------------------------
 # Backend: Windows Hyper-V VM Lifecycle
 # ----------------------------------------------------------------
 param(
@@ -12,10 +12,24 @@ param(
 	[string]$DiskSize = "20GB"
 )
 
+$ErrorActionPreference = "Stop"
+
 function _Parse-ByteSize([string]$val) {
 	if ($val -match '^(\d+)[gG][bB]?$') { return ([int64]$Matches[1] * 1GB) }
 	if ($val -match '^(\d+)[mM][bB]?$') { return ([int64]$Matches[1] * 1MB) }
 	return 2GB
+}
+
+function _Clear-VhdxAttributes([string]$Path) {
+	if (-not (Test-Path -LiteralPath $Path)) { return }
+	$prev = $ErrorActionPreference
+	$ErrorActionPreference = "Continue"
+	try {
+		& fsutil sparse setflag $Path 0 2>$null | Out-Null
+		& compact /u $Path 2>$null | Out-Null
+	} finally {
+		$ErrorActionPreference = $prev
+	}
 }
 
 if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) {
@@ -39,7 +53,12 @@ switch ($Action) {
 			if (Get-Command New-VHD -ErrorAction SilentlyContinue) {
 				New-VHD -Path $vhdxPath -SizeBytes $diskBytes -Dynamic | Out-Null
 			} elseif (Get-Command qemu-img -ErrorAction SilentlyContinue) {
-				& qemu-img create -f vhdx $vhdxPath $DiskSize | Out-Null
+				& qemu-img create -f vhdx -o subformat=dynamic $vhdxPath $DiskSize | Out-Null
+				if ($LASTEXITCODE -ne 0) {
+					Write-Error "Falha ao criar '$vhdxPath' via qemu-img (código $LASTEXITCODE)."
+					exit $LASTEXITCODE
+				}
+				_Clear-VhdxAttributes $vhdxPath
 			} else {
 				Write-Error "New-VHD ou qemu-img necessário para criar '$vhdxPath'."
 				exit 1
@@ -53,20 +72,30 @@ switch ($Action) {
 				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
 			}
 			Start-VM -Name $VmName | Out-Null
-			for ($i = 0; $i -lt 150; $i++) {
-				$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-				if ($ips) { break }
-				Start-Sleep -Seconds 2
+			if ($GuestId -eq "wn") {
+				for ($i = 0; $i -lt 150; $i++) {
+					$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
+					if ($ips) { break }
+					Start-Sleep -Seconds 2
+				}
+				Write-Output "VM Windows '$VmName' iniciada no Hyper-V (instalação unattended em andamento)."
+			} else {
+				Write-Output "VM '$VmName' iniciada no Hyper-V via ISO (abra o console com 'console' para concluir a instalação)."
 			}
-			Write-Output "VM Windows '$VmName' iniciada no Hyper-V (instalação unattended em andamento)."
 		} else {
 			if (Get-Command qemu-img -ErrorAction SilentlyContinue) {
 				$srcFmt = if ($ImagePath -match '\.(raw|img)$') { "raw" } elseif ($ImagePath -match '\.vhd$') { "vpc" } elseif ($ImagePath -match '\.vhdx$') { "vhdx" } else { "qcow2" }
-				& qemu-img convert -f $srcFmt -O vhdx $ImagePath $vhdxPath
+				& qemu-img convert -f $srcFmt -O vhdx -o subformat=dynamic $ImagePath $vhdxPath
+				if ($LASTEXITCODE -ne 0) {
+					Write-Error "Falha ao converter '$ImagePath' para VHDX via qemu-img (código $LASTEXITCODE)."
+					exit $LASTEXITCODE
+				}
+				_Clear-VhdxAttributes $vhdxPath
 			} elseif ($ImagePath -match '\.vhd$' -and (Get-Command Convert-VHD -ErrorAction SilentlyContinue)) {
 				Convert-VHD -Path $ImagePath -DestinationPath $vhdxPath -VHDType Dynamic | Out-Null
 			} elseif ($ImagePath -match '\.vhdx$') {
 				Copy-Item -LiteralPath $ImagePath -Destination $vhdxPath -Force
+				_Clear-VhdxAttributes $vhdxPath
 			} else {
 				Write-Error "Instale qemu-img (ou use Convert-VHD para .vhd) para converter '$ImagePath' para VHDX."
 				exit 1

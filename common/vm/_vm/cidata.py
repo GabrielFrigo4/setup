@@ -41,8 +41,64 @@ def _host_timezone() -> str:
     return "UTC"
 
 
+def _win_host_path(path: str) -> str:
+    """Convert an MSYS2 POSIX path to a Windows path for PowerShell IMAPI2FS."""
+    import os as _os
+
+    if _os.name == "nt":
+        return path
+    cygpath = shutil.which("cygpath")
+    if cygpath:
+        proc = subprocess.run(
+            [cygpath, "-w", path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    return path
+
+
+def _pack_iso_windows_imapi(src: str, out: str, label: str) -> bool:
+    """Build an ISO 9660 + Joliet image on Windows via native IMAPI2FS COM API."""
+    pwsh = shutil.which("pwsh") or shutil.which("powershell")
+    if not pwsh:
+        return False
+    win_src = _win_host_path(src)
+    win_out = _win_host_path(out)
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "$fsi=New-Object -ComObject IMAPI2FS.MsftFileSystemImage;"
+        "$fsi.FileSystemsToCreate=3;"
+        "$fsi.VolumeName=$args[2];"
+        "$fsi.Root.AddTree($args[0],$false);"
+        "$res=$fsi.CreateResultImage();"
+        "Add-Type -TypeDefinition '"
+        "using System;using System.IO;using System.Runtime.InteropServices;"
+        "using System.Runtime.InteropServices.ComTypes;"
+        "public static class VmIsoWriter{"
+        "public static void Save(object c,string p){"
+        "var s=(IStream)c;using(var f=File.Create(p)){"
+        "var b=new byte[65536];var r=Marshal.AllocCoTaskMem(4);"
+        "try{while(true){s.Read(b,b.Length,r);int n=Marshal.ReadInt32(r);"
+        "if(n<=0)break;f.Write(b,0,n);}}finally{Marshal.FreeCoTaskMem(r);}}}}';"
+        "[VmIsoWriter]::Save($res.ImageStream,$args[1])"
+    )
+    proc = subprocess.run(
+        [pwsh, "-NoProfile", "-NonInteractive", "-Command", script, win_src, win_out, label],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
 def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
     """Build an ISO 9660 image from src_dir using the first available host tool."""
+    import os as _os
+
     src = str(src_dir)
     out = str(out_iso)
     candidates = [
@@ -58,6 +114,13 @@ def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") ->
                 argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
             )
             return proc.returncode == 0
+    if (
+        _os.name == "nt"
+        or _os.environ.get("DETECTED_OS") == "windows"
+        or _os.environ.get("MSYSTEM")
+        or _os.environ.get("OS") == "Windows_NT"
+    ):
+        return _pack_iso_windows_imapi(src, out, label)
     return False
 
 
@@ -338,7 +401,7 @@ def build_cidata_iso(
     """Generate a NoCloud cidata.iso at out_iso."""
     key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
     if not key:
-        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada.")
+        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada. Gere com 'ssh-keygen -t ed25519' ou defina VM_SSH_PUBKEY.")
         return False
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -368,7 +431,7 @@ def build_cidata_iso(
         if not pack_iso(tmp_path, out_iso, "cidata"):
             ui.err(
                 "Nenhum criador de ISO encontrado "
-                "(makefs/xorriso/genisoimage/hdiutil)."
+                "(makefs/xorriso/genisoimage/hdiutil/IMAPI2FS)."
             )
             return False
     return True
@@ -524,7 +587,7 @@ def build_windows_unattend_iso(
     """Generate a Windows autounattend.iso at out_iso."""
     key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
     if not key:
-        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada.")
+        ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada. Gere com 'ssh-keygen -t ed25519' ou defina VM_SSH_PUBKEY.")
         return False
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)

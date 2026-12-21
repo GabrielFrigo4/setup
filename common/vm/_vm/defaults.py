@@ -180,15 +180,48 @@ def image_cache_dir() -> str:
     return os.path.join(xdg_cache, "vm-images")
 
 
+def _win_to_posix_path(raw: str) -> str:
+    """Translate a Windows drive path to an MSYS2 POSIX path when needed."""
+    if os.name != "nt" and len(raw) >= 3 and raw[1] == ":" and raw[2] in ("\\", "/"):
+        drive = raw[0].lower()
+        rest = raw[2:].replace("\\", "/")
+        return f"/{drive}{rest}"
+    return raw
+
+
+def _candidate_homes() -> list[Path]:
+    """Return deduplicated user home directories across POSIX, Windows, and MSYS2."""
+    raw_dirs: list[Path] = [Path.home()]
+    userprofile = os.environ.get("USERPROFILE", "").strip()
+    if userprofile:
+        raw_dirs.append(Path(_win_to_posix_path(userprofile)))
+    if os.name == "nt" or os.environ.get("MSYSTEM") or userprofile:
+        user = os.environ.get("USERNAME", "") or os.environ.get("USER", "")
+        if user:
+            raw_dirs.append(Path(_win_to_posix_path(f"C:\\msys64\\home\\{user}")))
+            if os.name != "nt":
+                raw_dirs.append(Path(f"/home/{user}"))
+    seen: set[str] = set()
+    unique: list[Path] = []
+    for directory in raw_dirs:
+        key = str(directory)
+        if key and key not in seen:
+            seen.add(key)
+            unique.append(directory)
+    return unique
+
+
 def find_ssh_pubkey() -> str | None:
     """Return the first line of the highest-priority readable SSH public key."""
-    home = Path.home()
-    candidates = [
-        os.environ.get("VM_SSH_PUBKEY", ""),
-        str(home / ".ssh" / "id_ed25519.pub"),
-        str(home / ".ssh" / "id_ecdsa.pub"),
-        str(home / ".ssh" / "id_rsa.pub"),
-    ]
+    candidates: list[str] = [os.environ.get("VM_SSH_PUBKEY", "")]
+    for home in _candidate_homes():
+        candidates.extend(
+            [
+                str(home / ".ssh" / "id_ed25519.pub"),
+                str(home / ".ssh" / "id_ecdsa.pub"),
+                str(home / ".ssh" / "id_rsa.pub"),
+            ]
+        )
     for candidate in candidates:
         if not candidate:
             continue
@@ -204,14 +237,16 @@ def find_ssh_pubkey() -> str | None:
 
 def find_vault_key() -> str | None:
     """Return the first readable Vault key path, or None."""
-    home = Path.home()
-    candidates = [
-        os.environ.get("VAULT_KEY_PATH", ""),
-        str(home / ".config" / "vault" / "vault.key"),
-        str(home / ".local" / "share" / "vault.key"),
-        str(home / ".ssh" / "vault.key"),
-        str(home / "vault.key"),
-    ]
+    candidates: list[str] = [os.environ.get("VAULT_KEY_PATH", "")]
+    for home in _candidate_homes():
+        candidates.extend(
+            [
+                str(home / ".config" / "vault" / "vault.key"),
+                str(home / ".local" / "share" / "vault.key"),
+                str(home / ".ssh" / "vault.key"),
+                str(home / "vault.key"),
+            ]
+        )
     for candidate in candidates:
         if not candidate:
             continue
