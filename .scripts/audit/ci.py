@@ -21,7 +21,7 @@ CANONICAL_OS_ORDER = [
     ("netbsd", "🚩 NetBSD"),
     ("illumos", "☀️ illumos (OmniOS)"),
     ("macos", "🍎 macOS (Darwin)"),
-    ("windows", "🪟 Windows (MSYS2)"),
+    ("windows", "🪟 Windows"),
 ]
 CANONICAL_OS_MAP = dict(CANONICAL_OS_ORDER)
 CANONICAL_OS_IDS = [k for k, _ in CANONICAL_OS_ORDER]
