@@ -109,7 +109,26 @@ if (Test-Path $OllamaAppPath) {
 ### ================================
 ### CANONICAL PATH & MSYS2 SHIMS
 ### ================================
-Write-Host "[*] Normalizando ordem do PATH do usuario (MSYS2 antes de Scoop/GnuWin32)..." -ForegroundColor Cyan
+Write-Host "[*] Normalizando ordem por prioridade do PATH do usuario (MSYS2 -> Runtimes -> Apps -> Shims -> WindowsApps)..." -ForegroundColor Cyan
+
+function Get-PathPriority {
+	param([string]$Entry, [string]$MsysBase)
+	$Exp = [Environment]::ExpandEnvironmentVariables($Entry).TrimEnd('\')
+	$Low = $Exp.ToLowerInvariant()
+	$Base = $MsysBase.TrimEnd('\').ToLowerInvariant()
+	if ($Low -eq "$Base\ucrt64\bin")    { return 0 }
+	if ($Low -eq "$Base\usr\local\bin") { return 1 }
+	if ($Low -eq "$Base\usr\bin")       { return 2 }
+	if ($Low -eq $Base -or $Low.StartsWith("$Base\")) { return 3 }
+	if ($Low -like '*\microsoft\windowsapps*') { return 50 }
+	if ($Low -like '*\winget\links*' -or $Low -like '*\winget\packages*' -or $Low -like '*\gnuwin32*') { return 40 }
+	if ($Low -like '*\programs\python*' -or $Low -like '*\scoop\apps*' -or $Low -like '*\scoop\shims*' -or
+		$Low -like '*\go\bin' -or $Low -like '*\.dotnet\tools' -or $Low -like '*\.cargo\bin' -or
+		$Low -like '*\coursier\*' -or $Low -like '*\programs\nu\*') { return 10 }
+	if ($Low -like '*\program files*' -or $Low -like '*\appdata\local\programs\*' -or
+		$Low -like '*\githubdesktop\*' -or $Low -like '*\unity\bin' -or $Low -like '*\powertoys\*') { return 20 }
+	return 30
+}
 
 $MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
 $RegUser = 'HKCU:\Environment'
@@ -121,26 +140,25 @@ if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 		(Join-Path $MsysRoot 'usr\local\bin'),
 		(Join-Path $MsysRoot 'usr\bin')
 	) | Where-Object { Test-Path -LiteralPath $_ }
-	$CanonicalSuffix = @(
+	$CanonicalExtra = @(
 		(Join-Path $ProgramFilesDir 'qemu')
 	) | Where-Object { Test-Path -LiteralPath $_ }
 	$UserParts = $RawUserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
 	$Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-	$Clean = [System.Collections.Generic.List[string]]::new()
+	$Ranked = [System.Collections.Generic.List[pscustomobject]]::new()
+	$Idx = 0
 
-	foreach ($Dir in $CanonicalPrefix) {
-		$Norm = $Dir.TrimEnd('\')
-		if ($Seen.Add($Norm)) { $Clean.Add($Dir) }
+	foreach ($Entry in @($CanonicalPrefix + $UserParts + $CanonicalExtra)) {
+		$Norm = [Environment]::ExpandEnvironmentVariables($Entry).TrimEnd('\')
+		if ($Seen.Add($Norm)) {
+			$Ranked.Add([pscustomobject]@{
+				Priority = Get-PathPriority -Entry $Entry -MsysBase $MsysRoot
+				Index    = $Idx++
+				Value    = $Entry
+			})
+		}
 	}
-	foreach ($Part in $UserParts) {
-		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
-		if ($Seen.Add($Norm)) { $Clean.Add($Part) }
-	}
-	foreach ($Dir in $CanonicalSuffix) {
-		$Norm = $Dir.TrimEnd('\')
-		if ($Seen.Add($Norm)) { $Clean.Add($Dir) }
-	}
-	$NewUserPath = $Clean -join ';'
+	$NewUserPath = ($Ranked | Sort-Object -Property Priority, Index | ForEach-Object { $_.Value }) -join ';'
 	if ($NewUserPath -ne $RawUserPath) {
 		[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Environment', 'Path', $NewUserPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
 	}
