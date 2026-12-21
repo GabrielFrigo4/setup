@@ -13,6 +13,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ConfirmPreference = "None"
+$ProgressPreference = "SilentlyContinue"
 
 function _Parse-ByteSize([string]$val) {
 	if ($val -match '^(\d+)[gG][bB]?$') { return ([int64]$Matches[1] * 1GB) }
@@ -63,7 +65,7 @@ switch ($Action) {
 				Write-Error "New-VHD ou qemu-img necessário para criar '$vhdxPath'."
 				exit 1
 			}
-			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName "Default Switch" -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			Set-VMFirmware -VMName $VmName -EnableSecureBoot Off
 			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
@@ -107,7 +109,7 @@ switch ($Action) {
 				} catch {}
 			}
 			$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
-			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" | Out-Null
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
@@ -119,7 +121,7 @@ switch ($Action) {
 				if ($ips) { break }
 				Start-Sleep -Seconds 2
 			}
-			Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -ErrorAction SilentlyContinue
+			Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -Confirm:$false -ErrorAction SilentlyContinue
 			Write-Output "VM '$VmName' iniciada no Hyper-V."
 		}
 	}
@@ -128,8 +130,8 @@ switch ($Action) {
 		$vm = Get-VM -Name $VmName -ErrorAction Stop
 		if ($vm.State -ne "Running") { Start-VM -Name $VmName | Out-Null }
 	}
-	"stop"    { Stop-VM -Name $VmName -Force }
-	"restart" { Restart-VM -Name $VmName -Force }
+	"stop"    { Stop-VM -Name $VmName -Force -Confirm:$false }
+	"restart" { Restart-VM -Name $VmName -Force -Confirm:$false }
 	"status"  {
 		try {
 			$vm = Get-VM -Name $VmName -ErrorAction Stop
@@ -158,12 +160,12 @@ switch ($Action) {
 	}
 	"snapshot" {
 		$snap = if ($args -and $args.Count -gt 0) { $args[0] } else { "snap-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
-		Checkpoint-VM -Name $VmName -SnapshotName $snap
+		Checkpoint-VM -Name $VmName -SnapshotName $snap -Confirm:$false
 	}
 	"destroy" {
-		Stop-VM -Name $VmName -TurnOff -Force -ErrorAction SilentlyContinue
-		Get-VMSnapshot -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMSnapshot -ErrorAction SilentlyContinue
-		Remove-VM -Name $VmName -Force -ErrorAction SilentlyContinue
+		Stop-VM -Name $VmName -TurnOff -Force -Confirm:$false -ErrorAction SilentlyContinue
+		Get-VMSnapshot -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMSnapshot -Confirm:$false -ErrorAction SilentlyContinue
+		Remove-VM -Name $VmName -Force -Confirm:$false -ErrorAction SilentlyContinue
 		if (Test-Path -LiteralPath $vmDir) { Remove-Item -LiteralPath $vmDir -Recurse -Force -ErrorAction SilentlyContinue }
 		Write-Output "VM '$VmName' removida sem vestígios."
 	}

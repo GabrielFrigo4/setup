@@ -17,5 +17,6 @@ fi
 
 ${ELEVATE} apt update
 ${ELEVATE} apt install --yes apt-clone tmux
+sh "${_setup_root}/common/cli/shells.sh" || true
 
-_ui_ok "Servidor Ubuntu provisionado com sucesso (apt-clone e tmux)!"
+_ui_ok "Servidor Ubuntu provisionado com sucesso (apt-clone, tmux e shells)!"

@@ -27,6 +27,7 @@ _run() {
 _run "${_dir}/system/base.sh"
 _run "${_dir}/desktop/drivers.sh"
 _run "${_common}/cli/core.sh"
+_run "${_common}/cli/shells.sh"
 _run "${_common}/vcs/tools.sh"
 _run "${_common}/editors/install.sh"
 _run "${_common}/graphics/xorg.sh"

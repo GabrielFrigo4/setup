@@ -63,7 +63,7 @@ if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_pr
 	exit 0
 fi
 
-_ssh_base="ssh -x -p ${_ssh_port} -o ForwardX11=no -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+_ssh_base="ssh -x -p ${_ssh_port} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
 _ssh_tty=""
 [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
@@ -94,9 +94,9 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 	_bhyve_guest="${_setup_root}/linux/desktop/debian/bhyve-guest.sh"
 	if [ -f "${_bhyve_guest}" ]; then
 		${_ssh_base} "${_vm_user}@${_vm_ip}" "mkdir -p /tmp/setup-boot/core /tmp/setup-boot/common/languages /tmp/setup-boot/linux/desktop/debian"
-		scp -P "${_ssh_port}" -q "${_setup_root}/core/ui.sh" "${_setup_root}/core/elevate.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/core/"
-		scp -P "${_ssh_port}" -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
-		scp -P "${_ssh_port}" -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_setup_root}/core/ui.sh" "${_setup_root}/core/elevate.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/core/"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		# shellcheck disable=SC2086
 		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_host_user}' HOST_HOME='${_host_home}' NFS_HOST_IP='${_nfs_ip}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		_ui_ok "Guest Debian integrado via NFS com o host FreeBSD!"

@@ -285,6 +285,7 @@ def _dispatch_windows(
             [
                 ps_exe,
                 "-NoProfile",
+                "-NonInteractive",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",

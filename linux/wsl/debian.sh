@@ -51,4 +51,7 @@ permit nopass :sudo
 EOF
 ${ELEVATE} chmod 0440 "/etc/doas.conf"
 
+sh "${_setup_root}/common/cli/shells.sh" || true
+sh "${_setup_root}/common/languages/ruby.sh" || true
+
 _ui_ok "Ambiente Debian WSL2 configurado com sucesso!"
