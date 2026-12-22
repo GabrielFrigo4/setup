@@ -71,32 +71,6 @@ function _Resolve-VmSwitch() {
 	exit 1
 }
 
-function _New-SeedVhdx([string]$IsoSrc, [string]$OutVhdx) {
-	$isoImg = $null; $vhdMounted = $false
-	try {
-		if (Test-Path -LiteralPath $OutVhdx) { Remove-Item -LiteralPath $OutVhdx -Force }
-		New-VHD -Path $OutVhdx -SizeBytes 8MB -Dynamic | Out-Null
-		$disk = Mount-VHD -Path $OutVhdx -PassThru | Get-Disk
-		$vhdMounted = $true
-		Initialize-Disk -Number $disk.Number -PartitionStyle MBR -ErrorAction Stop | Out-Null
-		$part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter -ErrorAction Stop
-		Format-Volume -Partition $part -FileSystem FAT -NewFileSystemLabel "CIDATA" -Confirm:$false -ErrorAction Stop | Out-Null
-		$isoImg = Mount-DiskImage -ImagePath $IsoSrc -PassThru -ErrorAction Stop
-		$isoDrive = ($isoImg | Get-Volume).DriveLetter
-		$vhdDrive = ($part | Get-Volume).DriveLetter
-		if ($isoDrive -and $vhdDrive) {
-			Copy-Item -Path "$($isoDrive):\*" -Destination "$($vhdDrive):\" -Recurse -Force
-			return $true
-		}
-		return $false
-	} catch {
-		Write-Warning "Seed VHDX fallback para DVD: $_"
-		return $false
-	} finally {
-		if ($isoImg) { Dismount-DiskImage -ImagePath $IsoSrc -ErrorAction SilentlyContinue | Out-Null }
-		if ($vhdMounted) { Dismount-VHD -Path $OutVhdx -ErrorAction SilentlyContinue | Out-Null }
-	}
-}
 
 switch ($Action) {
 	"create" {
@@ -128,12 +102,14 @@ switch ($Action) {
 			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
 			Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-				$localIso = Join-Path $vmDir "cidata.iso"
-				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
-				$localSeedVhdx = Join-Path $vmDir "cidata.vhdx"
-				if (_New-SeedVhdx $localIso $localSeedVhdx) {
-					Add-VMHardDiskDrive -VMName $VmName -Path $localSeedVhdx | Out-Null
+				if ($IsoPath -match '\.img$' -and (Get-Command qemu-img -ErrorAction SilentlyContinue)) {
+					$localSeed = Join-Path $vmDir "cidata.vhdx"
+					& qemu-img convert -f raw -O vhdx -o subformat=dynamic $IsoPath $localSeed
+					_Clear-VhdxAttributes $localSeed
+					Add-VMHardDiskDrive -VMName $VmName -Path $localSeed | Out-Null
 				} else {
+					$localIso = Join-Path $vmDir "cidata.iso"
+					Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
 					Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
 				}
 			}

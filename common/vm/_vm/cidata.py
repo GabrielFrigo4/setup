@@ -133,6 +133,114 @@ def _pack_iso_windows_imapi(src: str, out: str, label: str) -> bool:
         return proc.returncode == 0
 
 
+def _lfn_checksum(sfn11: bytes) -> int:
+    chk = 0
+    for b in sfn11:
+        chk = (((chk & 1) << 7) + (chk >> 1) + b) & 0xFF
+    return chk
+
+
+def _make_lfn_entries(name: str, sfn11: bytes) -> bytes:
+    import struct as _struct
+
+    chk = _lfn_checksum(sfn11)
+    u16 = [ord(c) for c in name] + [0x0000]
+    while len(u16) % 13 != 0:
+        u16.append(0xFFFF)
+    chunks = [u16[i : i + 13] for i in range(0, len(u16), 13)]
+    out = bytearray()
+    total = len(chunks)
+    for idx in range(total - 1, -1, -1):
+        seq = (idx + 1) | (0x40 if idx == total - 1 else 0)
+        c = chunks[idx]
+        n1 = _struct.pack("<5H", *c[0:5])
+        n2 = _struct.pack("<6H", *c[5:11])
+        n3 = _struct.pack("<2H", *c[11:13])
+        out += _struct.pack("<B10sBBB12sH4s", seq, n1, 0x0F, 0, chk, n2, 0, n3)
+    return bytes(out)
+
+
+def pack_vfat(src_dir: str | Path, out_img: str | Path, label: str = "CIDATA") -> bool:
+    """Build an 8 MiB FAT16 image with VFAT long filenames (zero external tools)."""
+    import struct as _struct
+
+    src_path = Path(src_dir)
+    files = {p.name: p.read_bytes() for p in sorted(src_path.iterdir()) if p.is_file()}
+    bps, spc, reserved, num_fats, root_entries = 512, 2, 1, 2, 512
+    total_sectors, fat_sectors = 16384, 32
+    root_sectors = (root_entries * 32) // bps
+    data_start = reserved + num_fats * fat_sectors + root_sectors
+
+    img = bytearray(total_sectors * bps)
+    lbl11 = label.upper().encode("ascii")[:11].ljust(11, b" ")
+    bs = bytearray(bps)
+    bs[0:3] = b"\xEB\x3C\x90"
+    bs[3:11] = b"MSDOS5.0"
+    _struct.pack_into(
+        "<HBHBHHBHHHII",
+        bs,
+        11,
+        bps,
+        spc,
+        reserved,
+        num_fats,
+        root_entries,
+        total_sectors,
+        0xF8,
+        fat_sectors,
+        32,
+        64,
+        0,
+        0,
+    )
+    bs[36] = 0x80
+    bs[38] = 0x29
+    _struct.pack_into("<I", bs, 39, 0xC1DA7A01)
+    bs[43:54] = lbl11
+    bs[54:62] = b"FAT16   "
+    bs[510:512] = b"\x55\xAA"
+    img[0:bps] = bs
+
+    fat = bytearray(fat_sectors * bps)
+    _struct.pack_into("<HH", fat, 0, 0xFFF8, 0xFFFF)
+    root_dir = bytearray(root_sectors * bps)
+    root_dir[0:11] = lbl11
+    root_dir[11] = 0x08
+    dir_off, next_cluster, cluster_size = 32, 2, bps * spc
+
+    for idx, (fname, data) in enumerate(files.items(), start=1):
+        sfn_base = "".join(ch for ch in fname.upper() if ch.isalnum())[:6] or "FILE"
+        sfn11 = f"{sfn_base}~{idx}".ljust(8)[:8].encode("ascii") + b"   "
+        lfn = _make_lfn_entries(fname, sfn11)
+        root_dir[dir_off : dir_off + len(lfn)] = lfn
+        dir_off += len(lfn)
+        first_cluster = next_cluster if data else 0
+        if data:
+            n_clusters = (len(data) + cluster_size - 1) // cluster_size
+            for ci in range(n_clusters):
+                cur = next_cluster + ci
+                nxt = 0xFFFF if ci == n_clusters - 1 else cur + 1
+                _struct.pack_into("<H", fat, cur * 2, nxt)
+                sec = data_start + (cur - 2) * spc
+                chunk = data[ci * cluster_size : (ci + 1) * cluster_size]
+                img[sec * bps : sec * bps + len(chunk)] = chunk
+            next_cluster += n_clusters
+        entry = _struct.pack(
+            "<11sBBBHHHHHHHI", sfn11, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, first_cluster, len(data)
+        )
+        root_dir[dir_off : dir_off + 32] = entry
+        dir_off += 32
+
+    fat1_off = reserved * bps
+    fat2_off = (reserved + fat_sectors) * bps
+    root_off = (reserved + num_fats * fat_sectors) * bps
+    img[fat1_off : fat1_off + len(fat)] = fat
+    img[fat2_off : fat2_off + len(fat)] = fat
+    img[root_off : root_off + len(root_dir)] = root_dir
+    Path(out_img).write_bytes(img)
+    return True
+
+
 def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
     """Build an ISO 9660 image from src_dir using the first available host tool."""
     import os as _os
@@ -481,7 +589,8 @@ def build_cidata_iso(
             (tmp_path / "network-config").write_text(
                 net_cfg, encoding="utf-8", newline="\n"
             )
-        if not pack_iso(tmp_path, out_iso, "cidata"):
+        ok = pack_vfat(tmp_path, out_iso, "CIDATA") if str(out_iso).lower().endswith(".img") else pack_iso(tmp_path, out_iso, "cidata")
+        if not ok:
             ui.err(
                 "Nenhum criador de ISO encontrado "
                 "(makefs/xorriso/genisoimage/hdiutil/IMAPI2FS)."
