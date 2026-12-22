@@ -426,7 +426,7 @@ def render_user_data(
             f"      - {pubkey}\n"
             "runcmd:\n"
             f'  - "if [ -n \'{vm_ip}\' ] && [ -n \'{gw_ip}\' ]; then ipadm delete-if vioif0 2> \'/dev/null\' || true; ipadm create-if vioif0 && ipadm create-addr -T static -a {vm_ip}/24 vioif0/v4; route -p add default {gw_ip} 2> \'/dev/null\' || route add default {gw_ip} || true; fi"\n'
-            '  - "printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
+            '  - "grep -q \'^nameserver \' /etc/resolv.conf 2> \'/dev/null\' || printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
             '  - "cp /etc/nsswitch.dns /etc/nsswitch.conf 2> \'/dev/null\' || true"\n'
             f"{priv_cmd}"
             f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'

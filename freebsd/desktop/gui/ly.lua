@@ -145,6 +145,7 @@ local INI_PAIRS = {
 	{ "gameoflife_entropy_interval", "25" },
 	{ "blank_box", "true" },
 	{ "hide_borders", "false" },
+	{ "numlock", "true" },
 	{ "save", "true" },
 }
 

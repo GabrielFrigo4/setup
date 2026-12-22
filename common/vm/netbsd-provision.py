@@ -2,13 +2,7 @@
 # ----------------------------------------------------------------
 # Provisioner: NetBSD Event-Driven Serial Console (Zero-Sleep)
 # ----------------------------------------------------------------
-import base64
-import ctypes
-import hashlib
-import os
-import select
-import sys
-import time
+import base64, ctypes, hashlib, os, select, sys, time
 
 try:
     import tty
@@ -49,7 +43,7 @@ sshd=YES
 resize_gpt=NO
 resize_root=NO
 RCEOF
-sed -i.bak "s/\${{_nic}}/${{_nic}}/g" /etc/rc.conf 2>/dev/null || true
+sed -i.bak "s/\\${{_nic}}/${{_nic}}/g" /etc/rc.conf 2>/dev/null || true
 grep -q '^nameserver ' /etc/resolv.conf 2>/dev/null || printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
 printf 'PermitRootLogin prohibit-password\nAcceptEnv HOST_OS LC_RAW_TTY\n' >> /etc/ssh/sshd_config
 mkdir -p /root/.ssh && chmod 0700 /root/.ssh
@@ -69,23 +63,37 @@ printf '__NB_PROVISION_%s__\n' 'OK'
 
 class SerialConsole:
     def __init__(self, dev, deadline):
-        self.dev = dev
-        self.deadline = deadline
-        self.fd = None
+        self.dev, self.deadline, self.fd, self.buf = dev, deadline, None, b""
         self.win_pipe = os.name == "nt" and dev.startswith("\\\\.\\pipe\\")
-        self._k32 = ctypes.windll.kernel32 if self.win_pipe else None
-        self.buf = b""
+        self._k32 = self._init_win_k32() if self.win_pipe else None
+
+    @staticmethod
+    def _init_win_k32():
+        from ctypes import wintypes as wt
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        h_t, d_t, v_t, p_t = wt.HANDLE, wt.DWORD, ctypes.c_void_p, ctypes.POINTER(wt.DWORD)
+        for name, args, res in (
+            ("CreateFileW", [wt.LPCWSTR, d_t, d_t, v_t, d_t, d_t, h_t], h_t),
+            ("PeekNamedPipe", [h_t, v_t, d_t, p_t, p_t, p_t], wt.BOOL),
+            ("ReadFile", [h_t, v_t, d_t, p_t, v_t], wt.BOOL),
+            ("WriteFile", [h_t, v_t, d_t, p_t, v_t], wt.BOOL),
+            ("CloseHandle", [h_t], wt.BOOL),
+        ):
+            fn = getattr(k, name)
+            fn.argtypes, fn.restype = args, res
+        return k
 
     def __enter__(self):
         if self.win_pipe:
-            invalid = ctypes.c_void_p(-1).value
+            invalid, last_err = ctypes.c_void_p(-1).value, 0
             while time.monotonic() < self.deadline:
                 h = self._k32.CreateFileW(self.dev, 0xC0000000, 0, None, 3, 0, None)
                 if h and h != invalid:
                     self.fd = h
                     return self
+                last_err = ctypes.get_last_error()
                 time.sleep(0.25)
-            raise TimeoutError(f"Timeout aguardando named pipe {self.dev}.")
+            raise TimeoutError(f"Timeout aguardando named pipe {self.dev} (err={last_err}).")
         while time.monotonic() < self.deadline:
             if os.path.exists(self.dev):
                 try:
@@ -127,8 +135,7 @@ class SerialConsole:
                     return b""
                 time.sleep(0.02)
         r, _, _ = select.select([self.fd], [], [], timeout)
-        if not r:
-            return b""
+        if not r: return b""
         try:
             return os.read(self.fd, 4096)
         except OSError:
@@ -137,8 +144,7 @@ class SerialConsole:
     def _drain_echo(self):
         while True:
             chunk = self._read_available(0.02)
-            if not chunk:
-                break
+            if not chunk: break
             self.buf = (self.buf + chunk)[-8192:]
 
     def write_frame(self, data):
@@ -150,8 +156,9 @@ class SerialConsole:
             part = data[offset:offset + 8]
             if self.win_pipe:
                 nw = ctypes.c_uint32(0)
-                if not self._k32.WriteFile(self.fd, part, len(part), ctypes.byref(nw), None):
-                    raise TimeoutError("Falha escrevendo no named pipe serial.")
+                wbuf = ctypes.create_string_buffer(part, len(part))
+                if not self._k32.WriteFile(self.fd, wbuf, len(part), ctypes.byref(nw), None):
+                    raise TimeoutError(f"Falha escrevendo no named pipe serial (err={ctypes.get_last_error()}).")
                 written = nw.value
             else:
                 _, w, _ = select.select([], [self.fd], [], min(1.0, rem))

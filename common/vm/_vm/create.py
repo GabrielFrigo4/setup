@@ -265,7 +265,7 @@ def _dispatch_windows(
             ):
                 return 1, ""
         elif opts.guest_id in ("lx", "fb", "ix"):
-            ci_iso = os.path.join(tmp, "cidata.img")
+            ci_iso = os.path.join(tmp, "cidata.iso" if opts.guest_id == "ix" else "cidata.img")
             if not cidata.build_cidata_iso(
                 opts.guest_id,
                 opts.vm_name,
