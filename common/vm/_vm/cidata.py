@@ -336,7 +336,7 @@ def _render_alpine_user_data(
         "runcmd:\n"
         f'  - "addgroup {vm_user} wheel > \'/dev/null\' 2>&1 || true"\n'
         f'  - "sed -i -e \'s/^{vm_user}:!/{vm_user}:*/\' -e \'s/^root:!/root:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
-        '  - "printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
+        '  - "grep -q \'^nameserver \' /etc/resolv.conf 2> \'/dev/null\' || printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
         f'  - "mkdir -p /home/{vm_user}/.ssh && chmod 0700 /home/{vm_user}/.ssh && printf \'%s\\n\' \'{pubkey}\' > /home/{vm_user}/.ssh/authorized_keys && chmod 0600 /home/{vm_user}/.ssh/authorized_keys && chown -R {vm_user}:{vm_user} /home/{vm_user}/.ssh 2> \'/dev/null\' || true"\n'
         "  - |\n"
         f"    if [ -n '{vm_ip}' ] && [ -n '{gw_ip}' ] && ! ip -4 addr show | grep -q '{vm_ip}/'; then\n"
@@ -390,10 +390,10 @@ def render_user_data(
             "    ssh_authorized_keys:\n"
             f"      - {pubkey}\n"
             "runcmd:\n"
-            '  - "echo \'nameserver 1.1.1.1\' > /etc/resolv.conf && echo \'nameserver 9.9.9.9\' >> /etc/resolv.conf"\n'
+            '  - "grep -q \'^nameserver \' /etc/resolv.conf 2> \'/dev/null\' || printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
             f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
             '  - "sysrc sshd_enable=YES"\n'
-            '  - "if [ \"$(sysctl -n kern.vm_guest 2>/dev/null)\" = \"hv\" ]; then sysrc hv_kvp_daemon_enable=YES && service hv_kvp_daemon start || true; fi"\n'
+            '  - "if [ x$(sysctl -n kern.vm_guest 2>/dev/null) = xhv ]; then sysrc hv_kvp_daemon_enable=YES && service hv_kvp_daemon start || true; fi"\n'
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
             '  - "service sshd restart || service sshd start"\n'
