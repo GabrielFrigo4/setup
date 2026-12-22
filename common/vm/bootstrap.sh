@@ -64,7 +64,7 @@ if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_pr
 fi
 
 _ssh_id_opt="$(_vm_ssh_id_opt)"
-_ssh_base="ssh -x -p ${_ssh_port} ${_ssh_id_opt} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+_ssh_base="$(_vm_ssh_bin) -x -p ${_ssh_port} ${_ssh_id_opt} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
 _ssh_tty=""; [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
 [ "${_guest_id}" = "wn" ] && { _bootstrap_windows; exit $?; }
