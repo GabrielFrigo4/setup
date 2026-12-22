@@ -71,6 +71,32 @@ function _Resolve-VmSwitch() {
 	exit 1
 }
 
+function _New-SeedVhdx([string]$IsoSrc, [string]$OutVhdx) {
+	$isoImg = $null; $vhdMounted = $false
+	try {
+		if (Test-Path -LiteralPath $OutVhdx) { Remove-Item -LiteralPath $OutVhdx -Force }
+		New-VHD -Path $OutVhdx -SizeBytes 8MB -Dynamic | Out-Null
+		$disk = Mount-VHD -Path $OutVhdx -PassThru
+		$vhdMounted = $true
+		Initialize-Disk -Number $disk.Number -PartitionStyle MBR -ErrorAction Stop | Out-Null
+		$part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter -ErrorAction Stop
+		Format-Volume -Partition $part -FileSystem FAT -NewFileSystemLabel "CIDATA" -Confirm:$false -ErrorAction Stop | Out-Null
+		$isoImg = Mount-DiskImage -ImagePath $IsoSrc -PassThru -ErrorAction Stop
+		$isoDrive = ($isoImg | Get-Volume).DriveLetter
+		$vhdDrive = $part.DriveLetter
+		if ($isoDrive -and $vhdDrive) {
+			Copy-Item -Path "$($isoDrive):\*" -Destination "$($vhdDrive):\" -Recurse -Force
+			return $true
+		}
+		return $false
+	} catch {
+		return $false
+	} finally {
+		if ($isoImg) { Dismount-DiskImage -ImagePath $IsoSrc -ErrorAction SilentlyContinue | Out-Null }
+		if ($vhdMounted) { Dismount-VHD -Path $OutVhdx -ErrorAction SilentlyContinue | Out-Null }
+	}
+}
+
 switch ($Action) {
 	"create" {
 		if (Get-VM -Name $VmName -ErrorAction SilentlyContinue) {
@@ -103,7 +129,12 @@ switch ($Action) {
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
 				$localIso = Join-Path $vmDir "cidata.iso"
 				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
-				Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
+				$localSeedVhdx = Join-Path $vmDir "cidata.vhdx"
+				if (_New-SeedVhdx $localIso $localSeedVhdx) {
+					Add-VMHardDiskDrive -VMName $VmName -Path $localSeedVhdx | Out-Null
+				} else {
+					Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
+				}
 			}
 			Start-VM -Name $VmName | Out-Null
 			if ($GuestId -eq "wn") {
