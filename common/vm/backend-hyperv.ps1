@@ -76,20 +76,21 @@ function _New-SeedVhdx([string]$IsoSrc, [string]$OutVhdx) {
 	try {
 		if (Test-Path -LiteralPath $OutVhdx) { Remove-Item -LiteralPath $OutVhdx -Force }
 		New-VHD -Path $OutVhdx -SizeBytes 8MB -Dynamic | Out-Null
-		$disk = Mount-VHD -Path $OutVhdx -PassThru
+		$disk = Mount-VHD -Path $OutVhdx -PassThru | Get-Disk
 		$vhdMounted = $true
 		Initialize-Disk -Number $disk.Number -PartitionStyle MBR -ErrorAction Stop | Out-Null
 		$part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter -ErrorAction Stop
 		Format-Volume -Partition $part -FileSystem FAT -NewFileSystemLabel "CIDATA" -Confirm:$false -ErrorAction Stop | Out-Null
 		$isoImg = Mount-DiskImage -ImagePath $IsoSrc -PassThru -ErrorAction Stop
 		$isoDrive = ($isoImg | Get-Volume).DriveLetter
-		$vhdDrive = $part.DriveLetter
+		$vhdDrive = ($part | Get-Volume).DriveLetter
 		if ($isoDrive -and $vhdDrive) {
 			Copy-Item -Path "$($isoDrive):\*" -Destination "$($vhdDrive):\" -Recurse -Force
 			return $true
 		}
 		return $false
 	} catch {
+		Write-Warning "Seed VHDX fallback para DVD: $_"
 		return $false
 	} finally {
 		if ($isoImg) { Dismount-DiskImage -ImagePath $IsoSrc -ErrorAction SilentlyContinue | Out-Null }
