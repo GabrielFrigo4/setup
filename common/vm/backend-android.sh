@@ -101,7 +101,7 @@ _resolve_android_x86_iso() {
 	[ -n "${_url}" ] || { _ui_err "Informe --iso <caminho.iso> ou defina ANDROID_ISO_URL para Android-x86/Bliss OS."; return 1; }
 	mkdir -p "${_cdir}"
 	_ui_step "Baixando ISO oficial Android-x86/Bliss OS..." >&2
-	curl -fL --http2 --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_ipath}.part" "${_url}"
+	curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 -C - -o "${_ipath}.part" "${_url}"
 	mv -f "${_ipath}.part" "${_ipath}"
 	printf '%s\n' "${_ipath}"
 }

@@ -3,12 +3,17 @@
 # Provisioner: NetBSD Event-Driven Serial Console (Zero-Sleep)
 # ----------------------------------------------------------------
 import base64
+import ctypes
 import hashlib
 import os
 import select
 import sys
 import time
-import tty
+
+try:
+    import tty
+except ImportError:
+    tty = None
 
 
 def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
@@ -31,11 +36,11 @@ def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
         net_cmd = "/etc/rc.d/dhcpcd restart >/dev/null 2>&1 || /etc/rc.d/dhcpcd onestart >/dev/null 2>&1 || true"
     return f"""#!/bin/sh
 set -e
-_nic="$(ifconfig -l 2>/dev/null | tr ' ' '\\n' | grep -v '^lo' | head -n 1)"
+_nic="$(ifconfig -l 2>/dev/null | tr ' ' '\n' | grep -v '^lo' | head -n 1)"
 [ -n "${{_nic}}" ] || _nic="vioif0"
 if [ -f /boot.cfg ]; then
 	sed -i.bak '/^consdev=/d' /boot.cfg 2>/dev/null || true
-	printf 'consdev=com0,115200\\n' >> /boot.cfg
+	printf 'consdev=com0,115200\n' >> /boot.cfg
 fi
 cat << 'RCEOF' >> /etc/rc.conf
 hostname="{vm_name}"
@@ -44,11 +49,11 @@ sshd=YES
 resize_gpt=NO
 resize_root=NO
 RCEOF
-sed -i.bak "s/\\${{_nic}}/${{_nic}}/g" /etc/rc.conf 2>/dev/null || true
-printf 'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n' > /etc/resolv.conf
-printf 'PermitRootLogin prohibit-password\\nAcceptEnv HOST_OS LC_RAW_TTY\\n' >> /etc/ssh/sshd_config
+sed -i.bak "s/\${{_nic}}/${{_nic}}/g" /etc/rc.conf 2>/dev/null || true
+grep -q '^nameserver ' /etc/resolv.conf 2>/dev/null || printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
+printf 'PermitRootLogin prohibit-password\nAcceptEnv HOST_OS LC_RAW_TTY\n' >> /etc/ssh/sshd_config
 mkdir -p /root/.ssh && chmod 0700 /root/.ssh
-printf '%s\\n' '{pubkey}' > /root/.ssh/authorized_keys
+printf '%s\n' '{pubkey}' > /root/.ssh/authorized_keys
 chmod 0600 /root/.ssh/authorized_keys
 id "{vm_user}" >/dev/null 2>&1 || useradd -m -G wheel -s /bin/sh "{vm_user}"
 mkdir -p "/home/{vm_user}/.ssh" && chmod 0700 "/home/{vm_user}/.ssh"
@@ -58,7 +63,7 @@ chmod 0600 "/home/{vm_user}/.ssh/authorized_keys"
 {net_cmd}
 /etc/rc.d/sshd restart >/dev/null 2>&1 || /etc/rc.d/sshd onestart >/dev/null 2>&1 || true
 rm -f /tmp/prov.sh
-printf '__NB_PROVISION_%s__\\n' 'OK'
+printf '__NB_PROVISION_%s__\n' 'OK'
 """
 
 
@@ -67,14 +72,26 @@ class SerialConsole:
         self.dev = dev
         self.deadline = deadline
         self.fd = None
+        self.win_pipe = os.name == "nt" and dev.startswith("\\\\.\\pipe\\")
+        self._k32 = ctypes.windll.kernel32 if self.win_pipe else None
         self.buf = b""
 
     def __enter__(self):
+        if self.win_pipe:
+            invalid = ctypes.c_void_p(-1).value
+            while time.monotonic() < self.deadline:
+                h = self._k32.CreateFileW(self.dev, 0xC0000000, 0, None, 3, 0, None)
+                if h and h != invalid:
+                    self.fd = h
+                    return self
+                time.sleep(0.25)
+            raise TimeoutError(f"Timeout aguardando named pipe {self.dev}.")
         while time.monotonic() < self.deadline:
             if os.path.exists(self.dev):
                 try:
                     self.fd = os.open(self.dev, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY)
-                    tty.setraw(self.fd)
+                    if tty is not None:
+                        tty.setraw(self.fd)
                     return self
                 except OSError:
                     self.fd = None
@@ -84,20 +101,42 @@ class SerialConsole:
     def __exit__(self, exc_type, exc, tb):
         if self.fd is not None:
             try:
-                os.close(self.fd)
+                if self.win_pipe:
+                    self._k32.CloseHandle(self.fd)
+                else:
+                    os.close(self.fd)
             except OSError:
                 pass
             self.fd = None
 
+    def _read_available(self, timeout):
+        if self.win_pipe:
+            end = time.monotonic() + timeout
+            avail = ctypes.c_uint32(0)
+            while True:
+                if not self._k32.PeekNamedPipe(self.fd, None, 0, None, ctypes.byref(avail), None):
+                    return b""
+                if avail.value > 0:
+                    size = min(avail.value, 4096)
+                    buf = ctypes.create_string_buffer(size)
+                    nread = ctypes.c_uint32(0)
+                    if self._k32.ReadFile(self.fd, buf, size, ctypes.byref(nread), None):
+                        return buf.raw[:nread.value]
+                    return b""
+                if time.monotonic() >= end:
+                    return b""
+                time.sleep(0.02)
+        r, _, _ = select.select([self.fd], [], [], timeout)
+        if not r:
+            return b""
+        try:
+            return os.read(self.fd, 4096)
+        except OSError:
+            return b""
+
     def _drain_echo(self):
         while True:
-            r, _, _ = select.select([self.fd], [], [], 0.02)
-            if not r:
-                break
-            try:
-                chunk = os.read(self.fd, 4096)
-            except OSError:
-                break
+            chunk = self._read_available(0.02)
             if not chunk:
                 break
             self.buf = (self.buf + chunk)[-8192:]
@@ -108,10 +147,17 @@ class SerialConsole:
             rem = self.deadline - time.monotonic()
             if rem <= 0:
                 raise TimeoutError("Timeout escrevendo no console serial.")
-            _, w, _ = select.select([], [self.fd], [], min(1.0, rem))
-            if not w:
-                continue
-            written = os.write(self.fd, data[offset:offset + 8])
+            part = data[offset:offset + 8]
+            if self.win_pipe:
+                nw = ctypes.c_uint32(0)
+                if not self._k32.WriteFile(self.fd, part, len(part), ctypes.byref(nw), None):
+                    raise TimeoutError("Falha escrevendo no named pipe serial.")
+                written = nw.value
+            else:
+                _, w, _ = select.select([], [self.fd], [], min(1.0, rem))
+                if not w:
+                    continue
+                written = os.write(self.fd, part)
             if written > 0:
                 offset += written
                 self._drain_echo()
@@ -127,15 +173,10 @@ class SerialConsole:
             rem = min(1.0, self.deadline - time.monotonic())
             if rem <= 0:
                 break
-            r, _, _ = select.select([self.fd], [], [], rem)
-            if r:
-                try:
-                    chunk = os.read(self.fd, 4096)
-                except OSError:
-                    break
-                if chunk:
-                    self.buf = (self.buf + chunk)[-8192:]
-                    last_rx = time.monotonic()
+            chunk = self._read_available(rem)
+            if chunk:
+                self.buf = (self.buf + chunk)[-8192:]
+                last_rx = time.monotonic()
             elif poke_interval and (time.monotonic() - last_rx) >= poke_interval:
                 last_rx = time.monotonic()
                 self.write_frame(poke_bytes)
@@ -186,7 +227,7 @@ def _deliver_and_run(con, script_text):
 
 def main():
     if len(sys.argv) < 7:
-        sys.stderr.write("Uso: netbsd-provision.py <nmdm> <vm> <user> <pubkey> <ip> <gw> [timeout]\n")
+        sys.stderr.write("Uso: netbsd-provision.py <nmdm|pipe> <vm> <user> <pubkey> <ip> <gw> [timeout]\n")
         return 1
     dev, vm_name, vm_user, pubkey, vm_ip, gw_ip = sys.argv[1:7]
     timeout_sec = int(sys.argv[7]) if len(sys.argv) > 7 else 480

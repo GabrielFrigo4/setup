@@ -315,11 +315,36 @@ def _dispatch_windows(
         )
         if rc != 0:
             return rc, ""
+        if opts.guest_id == "nb":
+            import sys as _sys
+
+            nb_key = defaults.find_ssh_pubkey()
+            if not nb_key:
+                ui.err("Nenhuma chave pública SSH encontrada para provisionar NetBSD.")
+                return 1, ""
+            pipe_path = f"\\\\.\\pipe\\{opts.vm_name}-com1"
+            ui.step(f"Provisionando NetBSD '{opts.vm_name}' via COM1 ({pipe_path})...")
+            rc_nb = _run_checked(
+                [
+                    _sys.executable,
+                    str(vm_dir / "netbsd-provision.py"),
+                    pipe_path,
+                    opts.vm_name,
+                    opts.vm_user,
+                    nb_key,
+                    "dhcp",
+                    "",
+                    "360",
+                ],
+                env,
+            )
+            if rc_nb != 0:
+                return rc_nb, ""
         import re as _re
         import time as _time
 
         resolved_ip = ""
-        for _attempt in range(6):
+        for _attempt in range(15):
             proc = subprocess.run(
                 [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", win_ps, "ip", opts.vm_name],
                 stdout=subprocess.PIPE,

@@ -145,7 +145,7 @@ switch ($Action) {
 			$swName = _Resolve-VmSwitch
 			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName $swName -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
-			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
+			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off } else { Set-VMComPort -VMName $VmName -Number 1 -Path "\\.\pipe\$VmName-com1" }
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
 				if ($IsoPath -match '\.img$' -and (Get-Command qemu-img -ErrorAction SilentlyContinue)) {
 					$localSeed = Join-Path $vmDir "cidata.vhdx"
@@ -159,11 +159,13 @@ switch ($Action) {
 				}
 			}
 			Start-VM -Name $VmName | Out-Null
-			$guestIp = ""
-			for ($i = 0; $i -lt 45; $i++) {
-				$guestIp = _Get-VmIpv4 $VmName
-				if ($guestIp) { break }
-				Start-Sleep -Seconds 2
+			if ($GuestId -ne "nb") {
+				$guestIp = ""
+				for ($i = 0; $i -lt 45; $i++) {
+					$guestIp = _Get-VmIpv4 $VmName
+					if ($guestIp) { break }
+					Start-Sleep -Seconds 2
+				}
 			}
 			Write-Output "VM '$VmName' iniciada no Hyper-V."
 		}

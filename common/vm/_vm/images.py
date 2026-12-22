@@ -182,7 +182,6 @@ class SystemHttpClient:
             cmd = [
                 self._curl,
                 "-fL",
-                "--http2",
                 "--connect-timeout",
                 str(timeout),
             ]
