@@ -102,16 +102,9 @@ switch ($Action) {
 			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
 			Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-				if ($IsoPath -match '\.img$' -and (Get-Command qemu-img -ErrorAction SilentlyContinue)) {
-					$localSeed = Join-Path $vmDir "cidata.vhdx"
-					& qemu-img convert -f raw -O vhdx -o subformat=dynamic $IsoPath $localSeed
-					_Clear-VhdxAttributes $localSeed
-					Add-VMHardDiskDrive -VMName $VmName -Path $localSeed | Out-Null
-				} else {
-					$localIso = Join-Path $vmDir "cidata.iso"
-					Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
-					Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
-				}
+				$localIso = Join-Path $vmDir "cidata.iso"
+				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
+				Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
 			}
 			Start-VM -Name $VmName | Out-Null
 			if ($GuestId -eq "wn") {
@@ -154,9 +147,16 @@ switch ($Action) {
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-				$localIso = Join-Path $vmDir "cidata.iso"
-				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
-				Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
+				if ($IsoPath -match '\.img$' -and (Get-Command qemu-img -ErrorAction SilentlyContinue)) {
+					$localSeed = Join-Path $vmDir "cidata.vhdx"
+					& qemu-img convert -f raw -O vhdx -o subformat=dynamic $IsoPath $localSeed
+					_Clear-VhdxAttributes $localSeed
+					Add-VMHardDiskDrive -VMName $VmName -Path $localSeed | Out-Null
+				} else {
+					$localIso = Join-Path $vmDir "cidata.iso"
+					Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
+					Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
+				}
 			}
 			Start-VM -Name $VmName | Out-Null
 			$guestIp = ""
