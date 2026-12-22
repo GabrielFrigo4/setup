@@ -211,8 +211,8 @@ def _candidate_homes() -> list[Path]:
     return unique
 
 
-def find_ssh_pubkey() -> str | None:
-    """Return the first line of the highest-priority readable SSH public key."""
+def find_ssh_pubkeys() -> list[str]:
+    """Return all unique readable SSH public keys across candidate homes."""
     candidates: list[str] = [os.environ.get("VM_SSH_PUBKEY", "")]
     for home in _candidate_homes():
         candidates.extend(
@@ -222,6 +222,8 @@ def find_ssh_pubkey() -> str | None:
                 str(home / ".ssh" / "id_rsa.pub"),
             ]
         )
+    keys: list[str] = []
+    seen: set[str] = set()
     for candidate in candidates:
         if not candidate:
             continue
@@ -229,10 +231,19 @@ def find_ssh_pubkey() -> str | None:
         try:
             if path.is_file() and os.access(path, os.R_OK):
                 with path.open("r", encoding="utf-8", errors="replace") as handle:
-                    return handle.readline().rstrip("\r\n")
+                    line = handle.readline().rstrip("\r\n").strip()
+                if line and line not in seen:
+                    seen.add(line)
+                    keys.append(line)
         except OSError:
             continue
-    return None
+    return keys
+
+
+def find_ssh_pubkey() -> str | None:
+    """Return the first line of the highest-priority readable SSH public key."""
+    keys = find_ssh_pubkeys()
+    return keys[0] if keys else None
 
 
 def find_vault_key() -> str | None:

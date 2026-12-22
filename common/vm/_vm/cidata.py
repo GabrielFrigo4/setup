@@ -63,36 +63,74 @@ def _win_host_path(path: str) -> str:
 
 def _pack_iso_windows_imapi(src: str, out: str, label: str) -> bool:
     """Build an ISO 9660 + Joliet image on Windows via native IMAPI2FS COM API."""
-    pwsh = shutil.which("pwsh") or shutil.which("powershell")
+    pwsh = (
+        shutil.which("pwsh.exe")
+        or shutil.which("pwsh")
+        or shutil.which("powershell.exe")
+        or shutil.which("powershell")
+    )
     if not pwsh:
         return False
     win_src = _win_host_path(src)
     win_out = _win_host_path(out)
     script = (
-        "$ErrorActionPreference='Stop';"
-        "$fsi=New-Object -ComObject IMAPI2FS.MsftFileSystemImage;"
-        "$fsi.FileSystemsToCreate=3;"
-        "$fsi.VolumeName=$args[2];"
-        "$fsi.Root.AddTree($args[0],$false);"
-        "$res=$fsi.CreateResultImage();"
-        "Add-Type -TypeDefinition '"
-        "using System;using System.IO;using System.Runtime.InteropServices;"
-        "using System.Runtime.InteropServices.ComTypes;"
-        "public static class VmIsoWriter{"
-        "public static void Save(object c,string p){"
-        "var s=(IStream)c;using(var f=File.Create(p)){"
-        "var b=new byte[65536];var r=Marshal.AllocCoTaskMem(4);"
-        "try{while(true){s.Read(b,b.Length,r);int n=Marshal.ReadInt32(r);"
-        "if(n<=0)break;f.Write(b,0,n);}}finally{Marshal.FreeCoTaskMem(r);}}}}';"
-        "[VmIsoWriter]::Save($res.ImageStream,$args[1])"
+        "param([string]$SrcDir, [string]$OutIso, [string]$VolLabel)\n"
+        "$ErrorActionPreference = 'Stop'\n"
+        "$fsi = New-Object -ComObject IMAPI2FS.MsftFileSystemImage\n"
+        "$fsi.FileSystemsToCreate = 3\n"
+        "$fsi.VolumeName = $VolLabel\n"
+        "$fsi.Root.AddTree($SrcDir, $false)\n"
+        "$res = $fsi.CreateResultImage()\n"
+        "Add-Type -TypeDefinition @'\n"
+        "using System;\n"
+        "using System.IO;\n"
+        "using System.Runtime.InteropServices;\n"
+        "using System.Runtime.InteropServices.ComTypes;\n"
+        "public static class VmIsoWriter {\n"
+        "  public static void Save(object c, string p) {\n"
+        "    var s = (IStream)c;\n"
+        "    using (var f = File.Create(p)) {\n"
+        "      var b = new byte[65536];\n"
+        "      var r = Marshal.AllocCoTaskMem(4);\n"
+        "      try {\n"
+        "        while (true) {\n"
+        "          s.Read(b, b.Length, r);\n"
+        "          int n = Marshal.ReadInt32(r);\n"
+        "          if (n <= 0) break;\n"
+        "          f.Write(b, 0, n);\n"
+        "        }\n"
+        "      } finally { Marshal.FreeCoTaskMem(r); }\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "'@\n"
+        "[VmIsoWriter]::Save($res.ImageStream, $OutIso)\n"
     )
-    proc = subprocess.run(
-        [pwsh, "-NoProfile", "-NonInteractive", "-Command", script, win_src, win_out, label],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return proc.returncode == 0
+    with tempfile.TemporaryDirectory() as ps_tmp:
+        ps1_path = Path(ps_tmp) / "pack_iso.ps1"
+        ps1_path.write_text(script, encoding="utf-8", newline="\n")
+        win_ps1 = _win_host_path(str(ps1_path))
+        proc = subprocess.run(
+            [
+                pwsh,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                win_ps1,
+                win_src,
+                win_out,
+                label,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0 and proc.stderr:
+            ui.warn(f"IMAPI2FS ISO build falhou: {proc.stderr.strip().splitlines()[-1]}")
+        return proc.returncode == 0
 
 
 def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
@@ -216,6 +254,7 @@ def _render_alpine_user_data(
         '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || printf \'AcceptEnv HOST_OS LC_RAW_TTY\\\\n\' >> /etc/ssh/sshd_config"\n'
         '  - "rc-update add sshd default > \'/dev/null\' 2>&1 || true"\n'
         '  - "rc-service sshd restart || rc-service sshd start || service sshd restart || /etc/init.d/sshd start || true"\n'
+        '  - "if grep -qi microsoft /sys/class/dmi/id/sys_vendor 2>/dev/null; then apk add --no-cache hvtools >/dev/null 2>&1 && rc-update add hv_kvp_daemon default >/dev/null 2>&1 && rc-service hv_kvp_daemon start >/dev/null 2>&1 || true; fi"\n'
     )
 
 
@@ -246,6 +285,7 @@ def render_user_data(
             '  - "echo \'nameserver 1.1.1.1\' > /etc/resolv.conf && echo \'nameserver 9.9.9.9\' >> /etc/resolv.conf"\n'
             f'  - "mkdir -p /root/.ssh && chmod 0700 /root/.ssh && echo \'{pubkey}\' >> /root/.ssh/authorized_keys && chmod 0600 /root/.ssh/authorized_keys"\n'
             '  - "sysrc sshd_enable=YES"\n'
+            '  - "if [ \"$(sysctl -n kern.vm_guest 2>/dev/null)\" = \"hv\" ]; then sysrc hv_kvp_daemon_enable=YES && service hv_kvp_daemon start || true; fi"\n'
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
             '  - "service sshd restart || service sshd start"\n'
@@ -341,6 +381,7 @@ def render_user_data(
         f"      mkdir -p /etc/sudoers.d && printf '{sudo_rule}\\n' > /etc/sudoers.d/90-vm-{vm_user} && chmod 0440 /etc/sudoers.d/90-vm-{vm_user}\n"
         '    fi\n'
         '  - "systemctl restart ssh || systemctl restart sshd || true"\n'
+        '  - "if grep -qi microsoft /sys/class/dmi/id/sys_vendor 2>/dev/null; then (command -v apt-get >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y hyperv-daemons >/dev/null 2>&1 && systemctl enable --now hv-kvp-daemon >/dev/null 2>&1) || (command -v dnf >/dev/null 2>&1 && dnf install -y hyperv-daemons >/dev/null 2>&1 && systemctl enable --now hypervkvpd >/dev/null 2>&1) || true; fi"\n'
     )
 
 
@@ -399,7 +440,13 @@ def build_cidata_iso(
     distro: str = "",
 ) -> bool:
     """Generate a NoCloud cidata.iso at out_iso."""
-    key = pubkey if pubkey is not None else defaults.find_ssh_pubkey()
+    extra_keys: list[str] = []
+    if pubkey is not None:
+        key = pubkey
+    else:
+        all_keys = defaults.find_ssh_pubkeys()
+        key = all_keys[0] if all_keys else None
+        extra_keys = all_keys[1:]
     if not key:
         ui.err("Nenhuma chave pública SSH (~/.ssh/id_*.pub) encontrada. Gere com 'ssh-keygen -t ed25519' ou defina VM_SSH_PUBKEY.")
         return False
@@ -408,18 +455,24 @@ def build_cidata_iso(
         (tmp_path / "meta-data").write_text(
             render_meta_data(vm_name), encoding="utf-8", newline="\n"
         )
+        ud_text = render_user_data(
+            guest_id,
+            vm_name,
+            vm_user,
+            key,
+            vm_ip,
+            gw_ip,
+            vm_mac,
+            server=server,
+            distro=distro,
+        )
+        if extra_keys:
+            extra_yaml = "".join(f"      - {k}\n" for k in extra_keys)
+            marker = f"    ssh_authorized_keys:\n      - {key}\n"
+            if marker in ud_text:
+                ud_text = ud_text.replace(marker, marker + extra_yaml, 1)
         (tmp_path / "user-data").write_text(
-            render_user_data(
-                guest_id,
-                vm_name,
-                vm_user,
-                key,
-                vm_ip,
-                gw_ip,
-                vm_mac,
-                server=server,
-                distro=distro,
-            ),
+            ud_text,
             encoding="utf-8",
             newline="\n",
         )

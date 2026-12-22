@@ -42,6 +42,35 @@ if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) {
 $vmDir = Join-Path (Join-Path $env:ProgramData "UniversalVMs") $VmName
 $vhdxPath = Join-Path $vmDir "$VmName.vhdx"
 
+function _Get-VmIpv4([string]$TargetVm) {
+	$adapters = Get-VMNetworkAdapter -VMName $TargetVm -ErrorAction SilentlyContinue
+	$ips = @($adapters | Select-Object -ExpandProperty IPAddresses -ErrorAction SilentlyContinue | Where-Object {
+		$_ -match '^\d+\.\d+\.\d+\.\d+$' -and $_ -notmatch '^(169\.254\.|127\.|0\.)'
+	})
+	if ($ips.Count -gt 0) { return $ips[0] }
+	foreach ($ad in $adapters) {
+		if ($ad.MacAddress -and $ad.MacAddress.Length -eq 12) {
+			$mac = ($ad.MacAddress -replace '(.{2})(?=.)', '$1-').ToUpper()
+			$nb = Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
+				$_.LinkLayerAddress -and $_.LinkLayerAddress.ToUpper() -eq $mac -and
+				$_.State -in @('Reachable', 'Stale', 'Delay', 'Probe') -and
+				$_.IPAddress -notmatch '^(169\.254\.|127\.|0\.)'
+			} | Select-Object -First 1
+			if ($nb) { return $nb.IPAddress }
+		}
+	}
+	return ""
+}
+
+function _Resolve-VmSwitch() {
+	$def = Get-VMSwitch -Name "Default Switch" -ErrorAction SilentlyContinue | Select-Object -First 1
+	if ($def) { return $def.Name }
+	$alt = Get-VMSwitch -ErrorAction SilentlyContinue | Where-Object { $_.SwitchType -in @('Internal', 'External') } | Select-Object -First 1
+	if ($alt) { return $alt.Name }
+	Write-Error "Nenhum VMSwitch Hyper-V encontrado (Default Switch/Internal/External)."
+	exit 1
+}
+
 switch ($Action) {
 	"create" {
 		if (Get-VM -Name $VmName -ErrorAction SilentlyContinue) {
@@ -65,7 +94,8 @@ switch ($Action) {
 				Write-Error "New-VHD ou qemu-img necessário para criar '$vhdxPath'."
 				exit 1
 			}
-			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName "Default Switch" -Confirm:$false | Out-Null
+			$swName = _Resolve-VmSwitch
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName $swName -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			Set-VMFirmware -VMName $VmName -EnableSecureBoot Off
 			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
@@ -109,19 +139,23 @@ switch ($Action) {
 				} catch {}
 			}
 			$gen = if ($GuestId -in @("ob", "nb")) { 1 } else { 2 }
-			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName "Default Switch" -Confirm:$false | Out-Null
+			$swName = _Resolve-VmSwitch
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName $swName -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
 				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
 			}
 			Start-VM -Name $VmName | Out-Null
-			for ($i = 0; $i -lt 30; $i++) {
-				$ips = (Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-				if ($ips) { break }
+			$guestIp = ""
+			for ($i = 0; $i -lt 45; $i++) {
+				$guestIp = _Get-VmIpv4 $VmName
+				if ($guestIp) { break }
 				Start-Sleep -Seconds 2
 			}
-			Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -Confirm:$false -ErrorAction SilentlyContinue
+			if ($guestIp) {
+				Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -Confirm:$false -ErrorAction SilentlyContinue
+			}
 			Write-Output "VM '$VmName' iniciada no Hyper-V."
 		}
 	}
@@ -147,16 +181,8 @@ switch ($Action) {
 	}
 	"console" { Start-Process "vmconnect.exe" -ArgumentList @("localhost", $VmName) }
 	"ip" {
-		$adapters = Get-VMNetworkAdapter -VMName $VmName -ErrorAction SilentlyContinue
-		$ips = $adapters.IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-		if ($ips) { $ips | Select-Object -First 1; break }
-		foreach ($ad in $adapters) {
-			if ($ad.MacAddress -and $ad.MacAddress.Length -eq 12) {
-				$mac = ($ad.MacAddress -replace '(.{2})(?=.)', '$1-').ToUpper()
-				$nb = Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.LinkLayerAddress -and $_.LinkLayerAddress.ToUpper() -eq $mac -and $_.State -ne 'Unreachable' } | Select-Object -First 1
-				if ($nb) { $nb.IPAddress; break }
-			}
-		}
+		$foundIp = _Get-VmIpv4 $VmName
+		if ($foundIp) { $foundIp }
 	}
 	"snapshot" {
 		$snap = if ($args -and $args.Count -gt 0) { $args[0] } else { "snap-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }

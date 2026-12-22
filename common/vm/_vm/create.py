@@ -279,7 +279,13 @@ def _dispatch_windows(
                 return 1, ""
         win_ci = _cygpath_w(ci_iso) if ci_iso else ""
         win_img = _cygpath_w(img_path)
-        ps_exe = "pwsh.exe" if shutil.which("pwsh.exe") else "pwsh"
+        ps_exe = (
+            shutil.which("pwsh.exe")
+            or shutil.which("pwsh")
+            or shutil.which("powershell.exe")
+            or shutil.which("powershell")
+            or "pwsh"
+        )
         win_ps = _cygpath_w(str(vm_dir / "backend-hyperv.ps1"))
         rc = _run_checked(
             [
@@ -309,15 +315,28 @@ def _dispatch_windows(
         )
         if rc != 0:
             return rc, ""
-        proc = subprocess.run(
-            [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win_ps, "ip", opts.vm_name],
-            stdout=subprocess.PIPE,
-            text=True,
-            env=env,
-            check=False,
-        )
-        ip = proc.stdout.replace("\r", "").splitlines()[:1]
-        return 0, ip[0] if ip else ""
+        import re as _re
+        import time as _time
+
+        resolved_ip = ""
+        for _attempt in range(6):
+            proc = subprocess.run(
+                [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", win_ps, "ip", opts.vm_name],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                env=env,
+                check=False,
+            )
+            for _line in proc.stdout.replace("\r", "").splitlines():
+                _cand = _line.strip()
+                if _re.match(r"^\d+\.\d+\.\d+\.\d+$", _cand) and not _cand.startswith(("169.254.", "127.", "0.")):
+                    resolved_ip = _cand
+                    break
+            if resolved_ip:
+                break
+            _time.sleep(3)
+        return 0, resolved_ip
 
 
 def _apply_size_defaults(opts: CreateOptions) -> None:
