@@ -53,7 +53,7 @@ function _Get-VmIpv4([string]$TargetVm) {
 			$mac = ($ad.MacAddress -replace '(.{2})(?=.)', '$1-').ToUpper()
 			$nb = Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
 				$_.LinkLayerAddress -and $_.LinkLayerAddress.ToUpper() -eq $mac -and
-				$_.State -in @('Reachable', 'Stale', 'Delay', 'Probe') -and
+				$_.State -in @('Reachable', 'Stale', 'Delay', 'Probe', 'Permanent') -and
 				$_.IPAddress -notmatch '^(169\.254\.|127\.|0\.)'
 			} | Select-Object -First 1
 			if ($nb) { return $nb.IPAddress }
