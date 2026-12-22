@@ -256,7 +256,7 @@ def _run_checked(argv: list[str], env: dict[str, str]) -> int:
 def _dispatch_windows(
     opts: CreateOptions, img_path: str, vm_dir: Path, env: dict[str, str]
 ) -> tuple[int, str]:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ci_iso = ""
         if opts.guest_id == "wn":
             ci_iso = os.path.join(tmp, "autounattend.iso")

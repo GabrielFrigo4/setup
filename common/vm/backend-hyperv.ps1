@@ -101,7 +101,9 @@ switch ($Action) {
 			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
 			Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+				$localIso = Join-Path $vmDir "cidata.iso"
+				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
+				Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
 			}
 			Start-VM -Name $VmName | Out-Null
 			if ($GuestId -eq "wn") {
@@ -144,7 +146,9 @@ switch ($Action) {
 			Set-VMProcessor -VMName $VmName -Count $Cpus
 			if ($gen -eq 2) { Set-VMFirmware -VMName $VmName -EnableSecureBoot Off }
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
-				Add-VMDvdDrive -VMName $VmName -Path $IsoPath | Out-Null
+				$localIso = Join-Path $vmDir "cidata.iso"
+				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force
+				Add-VMDvdDrive -VMName $VmName -Path $localIso | Out-Null
 			}
 			Start-VM -Name $VmName | Out-Null
 			$guestIp = ""
