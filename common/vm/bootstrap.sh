@@ -63,19 +63,16 @@ if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_pr
 	exit 0
 fi
 
-_ssh_base="ssh -x -p ${_ssh_port} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+_ssh_id_opt="$(_vm_ssh_id_opt)"
+_ssh_base="ssh -x -p ${_ssh_port} ${_ssh_id_opt} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
-_ssh_tty=""
-[ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
-
-if [ "${_guest_id}" = "wn" ]; then _bootstrap_windows; exit $?; fi
+_ssh_tty=""; [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
+[ "${_guest_id}" = "wn" ] && { _bootstrap_windows; exit $?; }
 
 _ui_step "Aguardando SSH em ${_vm_user}@${_vm_ip}:${_ssh_port}..."
 _w=0; _ssh_ok=0
 while [ "${_w}" -lt 45 ]; do
-	if ssh -x -p "${_ssh_port}" -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; then
-		_ssh_ok=1; break
-	fi
+	${_ssh_base} -o ConnectTimeout=2 "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1 && { _ssh_ok=1; break; }
 	sleep 2; _w=$((_w + 1))
 done
 if [ "${_ssh_ok}" -eq 0 ]; then
@@ -85,7 +82,7 @@ fi
 
 if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
 	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true" || true
-	_rw=0; while [ "${_rw}" -lt 8 ] && ! ssh -x -p "${_ssh_port}" -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; do sleep 2; _rw=$((_rw + 1)); done
+	_rw=0; while [ "${_rw}" -lt 8 ] && ! ${_ssh_base} -o ConnectTimeout=2 "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; do sleep 2; _rw=$((_rw + 1)); done
 	[ "${_elevation_only}" -eq 0 ] && _vm_server_elev_enable || true
 fi
 

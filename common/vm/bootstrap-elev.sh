@@ -230,3 +230,13 @@ EOF
 			;;
 	esac
 }
+
+_vm_ssh_id_opt() {
+	if [ ! -f "${HOME}/.ssh/id_ed25519" ] && [ ! -f "${HOME}/.ssh/id_ecdsa" ] && [ ! -f "${HOME}/.ssh/id_rsa" ] && [ -n "${USERPROFILE:-}" ]; then
+		_wp="${USERPROFILE}"
+		command -v cygpath > "/dev/null" 2>&1 && _wp="$(cygpath -u "${USERPROFILE}" 2> "/dev/null" || printf '%s' "${USERPROFILE}")"
+		for _wk in "${_wp}/.ssh/id_ed25519" "${_wp}/.ssh/id_ecdsa" "${_wp}/.ssh/id_rsa"; do
+			if [ -f "${_wk}" ]; then printf '%s' "-i ${_wk}"; return 0; fi
+		done
+	fi
+}

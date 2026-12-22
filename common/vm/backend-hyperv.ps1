@@ -157,9 +157,6 @@ switch ($Action) {
 				if ($guestIp) { break }
 				Start-Sleep -Seconds 2
 			}
-			if ($guestIp) {
-				Get-VMDvdDrive -VMName $VmName -ErrorAction SilentlyContinue | Remove-VMDvdDrive -Confirm:$false -ErrorAction SilentlyContinue
-			}
 			Write-Output "VM '$VmName' iniciada no Hyper-V."
 		}
 	}
