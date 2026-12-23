@@ -316,30 +316,30 @@ def _dispatch_windows(
         if rc != 0:
             return rc, ""
         if opts.guest_id == "nb":
-            import sys as _sys
+            from . import hyperv_console
 
             nb_key = defaults.find_ssh_pubkey()
             if not nb_key:
                 ui.err("Nenhuma chave pública SSH encontrada para provisionar NetBSD.")
                 return 1, ""
-            pipe_path = f"\\\\.\\pipe\\{opts.vm_name}-com1"
-            ui.step(f"Provisionando NetBSD '{opts.vm_name}' via COM1 ({pipe_path})...")
-            rc_nb = _run_checked(
-                [
-                    _sys.executable,
-                    str(vm_dir / "netbsd-provision.py"),
-                    pipe_path,
-                    opts.vm_name,
-                    opts.vm_user,
-                    nb_key,
-                    "dhcp",
-                    "",
-                    "360",
-                ],
-                env,
+            ui.step(f"Provisionando NetBSD '{opts.vm_name}' via Msvm_Keyboard (Hyper-V Gen 1)...")
+            ok_nb, nb_ip = hyperv_console.provision_netbsd_hyperv(
+                opts.vm_name, opts.vm_user, nb_key, win_ps
             )
-            if rc_nb != 0:
-                return rc_nb, ""
+            if not ok_nb:
+                return 1, ""
+            return 0, nb_ip
+        elif opts.guest_id == "ob":
+            from . import hyperv_console
+
+            ob_key = defaults.find_ssh_pubkey()
+            if not ob_key:
+                ui.err("Nenhuma chave pública SSH encontrada para provisionar OpenBSD.")
+                return 1, ""
+            if not hyperv_console.run_openbsd_hyperv_autoinstall(
+                opts.vm_name, opts.vm_user, ob_key
+            ):
+                return 1, ""
         import re as _re
         import time as _time
 

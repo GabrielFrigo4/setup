@@ -3,27 +3,21 @@
 # Provisioner: NetBSD Event-Driven Serial Console (Zero-Sleep)
 # ----------------------------------------------------------------
 import base64, ctypes, hashlib, os, select, sys, time
+try: import tty
+except ImportError: tty = None
 
-try:
-    import tty
-except ImportError:
-    tty = None
+_PIPE_DROP_ERRS = (109, 232, 233)
 
 
 def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
     if vm_ip and gw_ip and vm_ip != "dhcp":
-        net_cfg = (
-            f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\n'
-            f'defaultroute="{gw_ip}"\n'
-            "dhcpcd=NO"
-        )
+        net_cfg = f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\ndefaultroute="{gw_ip}"\ndhcpcd=NO'
         net_cmd = (
             "/etc/rc.d/dhcpcd onestop >/dev/null 2>&1 || pkill -x dhcpcd >/dev/null 2>&1 || true\n"
             "route -n flush -inet >/dev/null 2>&1 || true\n"
             "/etc/rc.d/network restart >/dev/null 2>&1 || true\n"
             f'ifconfig "${{_nic}}" inet {vm_ip} netmask 255.255.255.0 >/dev/null 2>&1 || true\n'
-            "route -n delete default >/dev/null 2>&1 || true\n"
-            f"route -n add default {gw_ip} >/dev/null 2>&1 || true"
+            f"route -n delete default >/dev/null 2>&1 || true\nroute -n add default {gw_ip} >/dev/null 2>&1 || true"
         )
     else:
         net_cfg = "dhcpcd=YES"
@@ -83,23 +77,33 @@ class SerialConsole:
             fn.argtypes, fn.restype = args, res
         return k
 
+    def _win_open(self):
+        invalid, last_err = ctypes.c_void_p(-1).value, 0
+        while time.monotonic() < self.deadline:
+            h = self._k32.CreateFileW(self.dev, 0xC0000000, 0, None, 3, 0, None)
+            if h and h != invalid:
+                self.fd = h
+                return
+            last_err = ctypes.get_last_error()
+            time.sleep(0.25)
+        raise TimeoutError(f"Timeout aguardando named pipe {self.dev} (err={last_err}).")
+
+    def _win_reconnect(self):
+        if self.fd is not None:
+            self._k32.CloseHandle(self.fd)
+            self.fd = None
+        time.sleep(0.25)
+        self._win_open()
+
     def __enter__(self):
         if self.win_pipe:
-            invalid, last_err = ctypes.c_void_p(-1).value, 0
-            while time.monotonic() < self.deadline:
-                h = self._k32.CreateFileW(self.dev, 0xC0000000, 0, None, 3, 0, None)
-                if h and h != invalid:
-                    self.fd = h
-                    return self
-                last_err = ctypes.get_last_error()
-                time.sleep(0.25)
-            raise TimeoutError(f"Timeout aguardando named pipe {self.dev} (err={last_err}).")
+            self._win_open()
+            return self
         while time.monotonic() < self.deadline:
             if os.path.exists(self.dev):
                 try:
                     self.fd = os.open(self.dev, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY)
-                    if tty is not None:
-                        tty.setraw(self.fd)
+                    if tty is not None: tty.setraw(self.fd)
                     return self
                 except OSError:
                     self.fd = None
@@ -109,37 +113,35 @@ class SerialConsole:
     def __exit__(self, exc_type, exc, tb):
         if self.fd is not None:
             try:
-                if self.win_pipe:
-                    self._k32.CloseHandle(self.fd)
-                else:
-                    os.close(self.fd)
+                self._k32.CloseHandle(self.fd) if self.win_pipe else os.close(self.fd)
             except OSError:
                 pass
             self.fd = None
 
     def _read_available(self, timeout):
         if self.win_pipe:
-            end = time.monotonic() + timeout
-            avail = ctypes.c_uint32(0)
+            end, avail = time.monotonic() + timeout, ctypes.c_uint32(0)
             while True:
                 if not self._k32.PeekNamedPipe(self.fd, None, 0, None, ctypes.byref(avail), None):
+                    if ctypes.get_last_error() in _PIPE_DROP_ERRS and time.monotonic() < self.deadline:
+                        self._win_reconnect()
+                        continue
                     return b""
                 if avail.value > 0:
                     size = min(avail.value, 4096)
-                    buf = ctypes.create_string_buffer(size)
-                    nread = ctypes.c_uint32(0)
+                    buf, nread = ctypes.create_string_buffer(size), ctypes.c_uint32(0)
                     if self._k32.ReadFile(self.fd, buf, size, ctypes.byref(nread), None):
                         return buf.raw[:nread.value]
+                    if ctypes.get_last_error() in _PIPE_DROP_ERRS and time.monotonic() < self.deadline:
+                        self._win_reconnect()
+                        continue
                     return b""
-                if time.monotonic() >= end:
-                    return b""
+                if time.monotonic() >= end: return b""
                 time.sleep(0.02)
         r, _, _ = select.select([self.fd], [], [], timeout)
         if not r: return b""
-        try:
-            return os.read(self.fd, 4096)
-        except OSError:
-            return b""
+        try: return os.read(self.fd, 4096)
+        except OSError: return b""
 
     def _drain_echo(self):
         while True:
@@ -151,19 +153,20 @@ class SerialConsole:
         offset = 0
         while offset < len(data):
             rem = self.deadline - time.monotonic()
-            if rem <= 0:
-                raise TimeoutError("Timeout escrevendo no console serial.")
+            if rem <= 0: raise TimeoutError("Timeout escrevendo no console serial.")
             part = data[offset:offset + 8]
             if self.win_pipe:
-                nw = ctypes.c_uint32(0)
-                wbuf = ctypes.create_string_buffer(part, len(part))
+                nw, wbuf = ctypes.c_uint32(0), ctypes.create_string_buffer(part, len(part))
                 if not self._k32.WriteFile(self.fd, wbuf, len(part), ctypes.byref(nw), None):
-                    raise TimeoutError(f"Falha escrevendo no named pipe serial (err={ctypes.get_last_error()}).")
+                    err = ctypes.get_last_error()
+                    if err in _PIPE_DROP_ERRS and time.monotonic() < self.deadline:
+                        self._win_reconnect()
+                        continue
+                    raise TimeoutError(f"Falha escrevendo no named pipe serial (err={err}).")
                 written = nw.value
             else:
                 _, w, _ = select.select([], [self.fd], [], min(1.0, rem))
-                if not w:
-                    continue
+                if not w: continue
                 written = os.write(self.fd, part)
             if written > 0:
                 offset += written
@@ -178,13 +181,12 @@ class SerialConsole:
                     self.buf = b""
                     return pat
             rem = min(1.0, self.deadline - time.monotonic())
-            if rem <= 0:
-                break
+            if rem <= 0: break
             chunk = self._read_available(rem)
             if chunk:
                 self.buf = (self.buf + chunk)[-8192:]
                 last_rx = time.monotonic()
-            elif poke_interval and (time.monotonic() - last_rx) >= poke_interval:
+            elif poke_interval and poke_bytes and (time.monotonic() - last_rx) >= poke_interval:
                 last_rx = time.monotonic()
                 self.write_frame(poke_bytes)
         raise TimeoutError(f"Timeout aguardando {patterns!r} (tail={self.buf[-200:]!r}).")
@@ -208,12 +210,9 @@ def _boot_to_shell(con):
     con.write_frame(b"root\r")
     while True:
         pat = con.expect([b"Terminal type?", b"Password:", b"# "])
-        if pat == b"Terminal type?":
-            con.write_frame(b"vt100\r")
-        elif pat == b"Password:":
-            con.write_frame(b"\r")
-        else:
-            break
+        if pat == b"Terminal type?": con.write_frame(b"vt100\r")
+        elif pat == b"Password:": con.write_frame(b"\r")
+        else: break
 
 
 def _deliver_and_run(con, script_text):
@@ -222,8 +221,7 @@ def _deliver_and_run(con, script_text):
     b64 = base64.b64encode(script_bytes).decode("ascii")
     con.run_cmd(": > /tmp/p.b64")
     for i in range(0, len(b64), 80):
-        chunk = b64[i:i + 80]
-        con.run_cmd(f"printf '%s' '{chunk}' >> /tmp/p.b64")
+        con.run_cmd(f"printf '%s' '{b64[i:i + 80]}' >> /tmp/p.b64")
     verify_exec = (
         "base64 -d /tmp/p.b64 > /tmp/prov.sh && rm -f /tmp/p.b64 && "
         f'[ "$(cksum -a sha256 -q /tmp/prov.sh)" = "{digest}" ] && sh /tmp/prov.sh'
@@ -237,13 +235,11 @@ def main():
         sys.stderr.write("Uso: netbsd-provision.py <nmdm|pipe> <vm> <user> <pubkey> <ip> <gw> [timeout]\n")
         return 1
     dev, vm_name, vm_user, pubkey, vm_ip, gw_ip = sys.argv[1:7]
-    timeout_sec = int(sys.argv[7]) if len(sys.argv) > 7 else 480
-    deadline = time.monotonic() + timeout_sec
-    script_text = _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip)
+    deadline = time.monotonic() + (int(sys.argv[7]) if len(sys.argv) > 7 else 480)
     try:
         with SerialConsole(dev, deadline) as con:
             _boot_to_shell(con)
-            _deliver_and_run(con, script_text)
+            _deliver_and_run(con, _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip))
         return 0
     except TimeoutError as exc:
         sys.stderr.write(f"{exc}\n")
