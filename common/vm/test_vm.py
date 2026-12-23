@@ -458,7 +458,8 @@ class ImagesTests(unittest.TestCase):
             fb.final_name, "FreeBSD-15.0-RELEASE-aarch64-BASIC-CLOUDINIT-zfs.raw"
         )
 
-        ob = images.resolve_vm_image("ob", "amd64", "raw", client=http)
+        with mock.patch.object(images, "_is_windows_host", return_value=False):
+            ob = images.resolve_vm_image("ob", "amd64", "raw", client=http)
         assert ob is not None
         self.assertEqual(ob.local_name, "openbsd-7.7-amd64-bsd.rd")
         self.assertEqual(ob.extra_name, "BOOTX64.EFI")
@@ -1000,6 +1001,7 @@ class WindowsHyperVCompatTests(unittest.TestCase):
             texts={
                 "https://cdn.openbsd.org/pub/OpenBSD/": '<a href="8.0/">8.0/</a>',
                 "https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/": (
+                    '<a href="cd80.iso">cd80.iso</a> '
                     '<a href="install80.iso">install80.iso</a> '
                     '<a href="bsd.rd">bsd.rd</a>'
                 ),
@@ -1009,8 +1011,8 @@ class WindowsHyperVCompatTests(unittest.TestCase):
             spec = images._resolve_openbsd("amd64", "", "ufs", http)
         self.assertIsNotNone(spec)
         assert spec is not None
-        self.assertEqual(spec.img_name, "install80.iso")
-        self.assertEqual(spec.local_name, "openbsd-8.0-amd64-install80.iso")
+        self.assertEqual(spec.img_name, "cd80.iso")
+        self.assertEqual(spec.local_name, "openbsd-8.0-amd64-cd80.iso")
         self.assertEqual(spec.extra_name, "")
 
     def test_pack_iso_invokes_windows_imapi_when_unix_tools_missing(self) -> None:
@@ -1020,9 +1022,12 @@ class WindowsHyperVCompatTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {"DETECTED_OS": "windows"}, clear=False),
                 mock.patch.object(cidata.shutil, "which", return_value=None),
                 mock.patch.object(cidata, "_pack_iso_windows_imapi", return_value=True) as imapi,
+                mock.patch.object(cidata, "pack_iso_rockridge", return_value=True) as rr,
             ):
                 self.assertTrue(cidata.pack_iso(td, out_iso, "cidata"))
-                imapi.assert_called_once_with(td, str(out_iso), "cidata")
+                rr.assert_called_once_with(td, str(out_iso), "cidata")
+                self.assertTrue(cidata.pack_iso(td, out_iso, "UNATTEND"))
+                imapi.assert_called_once_with(td, str(out_iso), "UNATTEND")
 
     def test_backend_hyperv_clears_sparse_and_checks_qemu_img_exit(self) -> None:
         ps1_src = (Path(__file__).resolve().parent / "backend-hyperv.ps1").read_text(
