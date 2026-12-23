@@ -178,4 +178,25 @@ if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe
 	}
 }
 
+### ================================
+### DUAL-HOME XDG JUNCTIONS (MSYS2)
+### ================================
+function Sync-DualHomeJunctions {
+	param([string]$MsysBase, [string]$UserBase)
+	$MsysShare = Join-Path $MsysBase "home\$env:USERNAME\.local\share"
+	$WinShare  = Join-Path $UserBase ".local\share"
+	if (-not (Test-Path -LiteralPath $MsysShare)) { return }
+	if (-not (Test-Path -LiteralPath $WinShare)) {
+		New-Item -ItemType Directory -Path $WinShare -Force | Out-Null
+	}
+	foreach ($Repo in @("setup", "shell")) {
+		$Src = Join-Path $MsysShare $Repo
+		$Dst = Join-Path $WinShare $Repo
+		if (-not (Test-Path -LiteralPath $Src)) { continue }
+		if (Test-Path -LiteralPath $Dst) { continue }
+		New-Item -ItemType Junction -Path $Dst -Target $Src | Out-Null
+	}
+}
+Sync-DualHomeJunctions -MsysBase $MsysRoot -UserBase $env:USERPROFILE
+
 Write-Host "[V] Configuracao PowerShell (pwsh) finalizada com sucesso!" -ForegroundColor Green
