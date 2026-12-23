@@ -8,7 +8,6 @@ local function req_opt(name)
 	return ok and mod or nil
 end
 
-local fbsd = req_opt("fbsd")
 local kenv_mod = req_opt("freebsd.kenv")
 local lfs = req_opt("lfs")
 local stat_mod = req_opt("posix.sys.stat")
@@ -24,10 +23,6 @@ local function capture(cmd)
 end
 
 local function exec_argv(argv)
-	if fbsd and type(fbsd.exec) == "function" then
-		local ok, rc = pcall(fbsd.exec, argv)
-		if ok then return rc == 0 or rc == true end
-	end
 	local parts = {}
 	for i = 1, #argv do parts[i] = q(argv[i]) end
 	return os.execute(table.concat(parts, " ") .. " >/dev/null 2>&1") and true or false
