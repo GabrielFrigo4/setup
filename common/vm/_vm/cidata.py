@@ -284,6 +284,18 @@ def _rr_nm(name: str) -> bytes:
     return bytes([ord("N"), ord("M"), len(raw) + 5, 1, 0]) + raw
 
 
+def _rr_er() -> bytes:
+    ident = b"RRIP_1991A"
+    des = b"THE ROCK RIDGE INTERCHANGE PROTOCOL PROVIDES SUPPORT FOR POSIX FILE SYSTEM SEMANTICS"
+    src = b"PLEASE CONTACT DISC PUBLISHER FOR SPECIFICATION SOURCE.  SEE PUBLISHER IDENTIFIER IN PRIMARY VOLUME DESCRIPTOR FOR CONTACT INFORMATION."
+    er_len = 8 + len(ident) + len(des) + len(src)
+    return bytes([ord("E"), ord("R"), er_len, 1, len(ident), len(des), len(src), 1]) + ident + des + src
+
+
+def _susp_ce(lba: int, length: int) -> bytes:
+    return b"CE\x1c\x01" + _both_u32(lba) + _both_u32(0) + _both_u32(length)
+
+
 def pack_iso_rockridge(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") -> bool:
     """Build an ISO 9660 Level 1 + Rock Ridge (RRIP) image with zero external tools."""
     import struct as _struct
@@ -291,18 +303,21 @@ def pack_iso_rockridge(src_dir: str | Path, out_iso: str | Path, label: str = "c
     sec = 2048
     src_path = Path(src_dir)
     files = [(p.name, p.read_bytes()) for p in sorted(src_path.iterdir()) if p.is_file()]
-    next_lba = 21
+    ce_lba = 21
+    er_entry = _rr_er()
+    next_lba = 22
     file_entries: list[tuple[str, bytes, int]] = []
     for name, data in files:
         file_entries.append((name, data, next_lba))
         next_lba += max(1, (len(data) + sec - 1) // sec) if data else 0
-    total_sectors = max(next_lba, 21)
+    total_sectors = max(next_lba, 300)
 
     root_dir = bytearray()
     sp = b"SP\x07\x01\xbe\xef\x00"
     root_px = _rr_px(0o040755, 2)
+    root_ce = _susp_ce(ce_lba, len(er_entry))
     root_rec_base = _iso_rec(20, sec, 0x02, b"\x00")
-    root_dir += _iso_rec(20, sec, 0x02, b"\x00", sp + root_px)
+    root_dir += _iso_rec(20, sec, 0x02, b"\x00", sp + root_px + root_ce)
     root_dir += _iso_rec(20, sec, 0x02, b"\x01", root_px)
     for idx, (name, data, lba) in enumerate(file_entries, start=1):
         base = "".join(ch if ch.isalnum() else "_" for ch in name.upper())[:6] or "FILE"
@@ -344,6 +359,7 @@ def pack_iso_rockridge(src_dir: str | Path, out_iso: str | Path, label: str = "c
     img[18 * sec : 18 * sec + 10] = _struct.pack("<BBIHBB", 1, 0, 20, 1, 0, 0)
     img[19 * sec : 19 * sec + 10] = _struct.pack(">BBIHBB", 1, 0, 20, 1, 0, 0)
     img[20 * sec : 20 * sec + len(root_dir)] = root_dir
+    img[ce_lba * sec : ce_lba * sec + len(er_entry)] = er_entry
 
     for _, data, lba in file_entries:
         if data:
@@ -546,7 +562,8 @@ def render_user_data(
             '  - "grep -q \'^PermitRootLogin\' /etc/ssh/sshd_config || echo \'PermitRootLogin prohibit-password\' >> /etc/ssh/sshd_config"\n'
             '  - "grep -q \'^AcceptEnv HOST_OS\' /etc/ssh/sshd_config || echo \'AcceptEnv HOST_OS LC_RAW_TTY\' >> /etc/ssh/sshd_config"\n'
             '  - "printf \'datasource_list: [ NoCloud, None ]\\\\n\' > /etc/cloud/cloud.cfg.d/99_nocloud.cfg && touch /etc/cloud/cloud-init.disabled"\n'
-            '  - "svcadm enable -r network/ssh || true; svcadm restart network/ssh || true"\n'
+            '  - "if ipadm show-if hv_netvsc0 > \'/dev/null\' 2>&1; then grep -q \'^set dohwcksum = 0\' /etc/system 2> \'/dev/null\' || printf \'set dohwcksum = 0\\n\' >> /etc/system; grep -q \'tx_cksum_offload=0\' /kernel/drv/hv_netvsc.conf 2> \'/dev/null\' || printf \'tx_cksum_offload=0;\\n\' >> /kernel/drv/hv_netvsc.conf; echo \'dohwcksum/W 0\' | mdb -kw > \'/dev/null\' 2>&1 || true; fi"\n'
+            '  - "svcadm enable network/ssh || true; svcadm restart network/ssh || true"\n'
         )
     if guest_id == "lx" and distro.strip().lower() == "alpine":
         return _render_alpine_user_data(vm_name, vm_user, pubkey, vm_ip, gw_ip, server)
