@@ -12,9 +12,10 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
+import sys
 from pathlib import Path
 
-from . import cidata, defaults, images, state, ui
+from . import _isa, cidata, defaults, images, state, ui
 from .profile import ProvisionProfile
 
 _SHORT_USAGE = (
@@ -459,13 +460,39 @@ def _dispatch_backend(
     return 1, vm_ip, ssh_port
 
 
+def _render_help_text() -> str:
+    """Render --help with host ISA incompatibilities highlighted in red."""
+    host = _isa.detect_host_isa()
+    use_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    lines = [_HELP_TEXT]
+    notes: list[str] = []
+    for target, label in (
+        ("rocky", "lx --distro rocky"),
+        ("debian", "lx --distro debian"),
+        ("alpine", "lx --distro alpine"),
+        ("freebsd", "fb (FreeBSD)"),
+        ("openbsd", "ob (OpenBSD)"),
+        ("netbsd", "nb (NetBSD)"),
+        ("omnios", "ix (OmniOS)"),
+        ("windows", "wn (Windows)"),
+    ):
+        ok, reason = _isa.check_compat(target, host)
+        if not ok:
+            msg = f"  [INCOMPATÍVEL] {label}: {reason}"
+            notes.append(f"\x1b[31m{msg}\x1b[0m" if use_color else msg)
+    if notes:
+        lines.append(f"\nCompatibilidade ISA deste host ({host.arch}, {host.tier}):")
+        lines.extend(notes)
+    return "\n".join(lines)
+
+
 def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
     """Execute the vm-create.sh workflow."""
     opts = parse_args(argv)
     if opts is None:
         return 1
     if opts.show_help:
-        print(_HELP_TEXT)
+        print(_render_help_text())
         return 0
     if not defaults.require_bare_metal(f"vm-create ({opts.guest_id})"):
         return 1
@@ -636,6 +663,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
                         vm_ip,
                         "--port",
                         ssh_port,
+                        "--none",
                         "--elevation-only",
                     ],
                     env,
