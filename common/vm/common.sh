@@ -9,11 +9,9 @@ _vm_py_ok() {
 }
 
 _vm_find_python3() {
-	_vc="$(command -v python3 2> "/dev/null" || true)"
-	if _vm_py_ok "${_vc}"; then
-		printf '%s\n' "${_vc}"
-		return 0
-	fi
+	for _vc in "$(command -v python3 2> "/dev/null" || true)" "$(command -v python 2> "/dev/null" || true)" "/ucrt64/bin/python3" "/ucrt64/bin/python" "/usr/bin/python3"; do
+		_vm_py_ok "${_vc}" && { printf '%s\n' "${_vc}"; return 0; }
+	done
 	if [ "$(uname -s 2> "/dev/null" || true)" = "Darwin" ]; then
 		_vb=""
 		command -v brew > "/dev/null" 2>&1 && _vb="$(brew --prefix 2> "/dev/null" || true)"
