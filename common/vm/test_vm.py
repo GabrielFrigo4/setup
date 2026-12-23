@@ -287,7 +287,8 @@ class StateTests(unittest.TestCase):
                 self.assertEqual(state.alloc_ip("lx", "debian"), "192.168.8.2")
                 state.state_save("debian", "lx", "debian", "192.168.8.2", "22", "linux")
                 env_file = state.state_dir() / "debian.env"
-                self.assertEqual(env_file.stat().st_mode & 0o777, 0o644)
+                if os.name != "nt":
+                    self.assertEqual(env_file.stat().st_mode & 0o777, 0o644)
                 self.assertEqual(state.state_read("debian", "VM_IP"), "192.168.8.2")
                 self.assertEqual(state.state_read("debian", "VM_BACKEND"), "linux")
                 self.assertEqual(state.state_read("debian", "MISSING"), "")
@@ -936,12 +937,15 @@ class CreateTests(unittest.TestCase):
             pxe = Path(td) / "pxe"
             pxe.mkdir()
             (pxe / "http.log").write_text("bind failed\n", encoding="utf-8")
+            posix_bin = bin_dir.as_posix()
+            if os.name == "nt" and len(posix_bin) >= 2 and posix_bin[1] == ":":
+                posix_bin = f"/{posix_bin[0].lower()}{posix_bin[2:]}"
             script = (
-                f'set -eu; _setup_root="{vm_dir.parent.parent}"; '
+                f'set -eu; _setup_root="{vm_dir.parent.parent.as_posix()}"; '
                 f'. "${{_setup_root}}/core/ui.sh"; '
-                f'. "{vm_dir}/common.sh"; '
-                f'. "{vm_dir}/openbsd-autoinstall.sh"; '
-                f'PATH="{bin_dir}:$PATH"; '
+                f'. "{vm_dir.as_posix()}/common.sh"; '
+                f'. "{vm_dir.as_posix()}/openbsd-autoinstall.sh"; '
+                f'PATH="{posix_bin}:/usr/bin:$PATH"; '
                 f'printf "OB=%s\n" "$(_vm_kvm_os_variant ob)"; '
                 f'printf "FB=%s\n" "$(_vm_kvm_os_variant fb)"; '
                 f'printf "IX=%s\n" "$(_vm_kvm_os_variant ix)"; '
