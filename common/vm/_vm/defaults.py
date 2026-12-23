@@ -20,7 +20,7 @@ import _compat
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-from . import ui
+from . import _isa, ui
 
 VALID_GUESTS = ("lx", "fb", "ob", "nb", "ix", "wn", "mx", "ad")
 CANONICAL_POOL_GUESTS = ("lx", "fb", "ob", "nb", "ix")
@@ -415,52 +415,15 @@ def require_bare_metal(operation: str = "vm") -> bool:
 
 def cpu_flags() -> str:
     """Return normalized lowercase CPU feature flags across supported OSes."""
-    if "SETUP_CPU_FLAGS_OVERRIDE" in os.environ:
-        return os.environ["SETUP_CPU_FLAGS_OVERRIDE"].lower()
-    cpuinfo = _read_text("/proc/cpuinfo")
-    if cpuinfo:
-        for line in cpuinfo.splitlines():
-            if re.match(r"^flags\s*:", line):
-                return line.split(":", 1)[1].lower()
-        return ""
-    sysname = platform.system()
-    if sysname.startswith("Darwin"):
-        return _run_text(
-            ["sysctl", "-n", "machdep.cpu.features", "machdep.cpu.leaf7_features"]
-        ).lower()
-    if sysname.startswith(("FreeBSD", "OpenBSD")):
-        log = _run_text(["dmesg"]) or _read_text("/var/run/dmesg.boot")
-        tokens: list[str] = []
-        for line in log.splitlines():
-            if line.startswith("cpu0:"):
-                tokens.append(line.lower())
-            if "Features" in line:
-                for match in re.findall(r"<([^>]+)>", line):
-                    tokens.append(match.lower())
-        return " ".join(tokens)
-    if sysname.startswith("SunOS"):
-        return _run_text(["isainfo", "-v"]).lower()
-    if sysname.startswith("NetBSD"):
-        out = _run_text(["cpuctl", "identify", "0"])
-        return " ".join(
-            match.lower()
-            for line in out.splitlines()
-            if "features" in line
-            for match in re.findall(r"<([^>]+)>", line)
-        )
-    return ""
+    return _isa.raw_cpu_flags()
 
 
 def cpu_supports_x86_64_v3() -> bool:
     """Return True if host is non-x86_64, flags are unavailable, or all v3 flags exist."""
-    arch = os.environ.get("SETUP_CPU_ARCH_OVERRIDE") or platform.machine() or ""
-    if arch not in ("x86_64", "amd64"):
+    host = _isa.detect_host_isa()
+    if host.arch != "x86_64" or not host.known:
         return True
-    raw = re.sub(r"[,\n\t]+", " ", cpu_flags()).strip()
-    if not raw:
-        return True
-    flag_set = set(raw.split())
-    return all(req in flag_set for req in _X86_64_V3_FLAGS)
+    return _isa.check_compat("rocky", host)[0]
 
 
 def warn_x86_64_v3(label: str = "guest") -> None:

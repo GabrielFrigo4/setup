@@ -82,9 +82,15 @@ if [ "${_ssh_ok}" -eq 0 ]; then
 fi
 
 if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
-	${_ssh_base} "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true" || true
-	_rw=0; while [ "${_rw}" -lt 8 ] && ! ${_ssh_base} -o ConnectTimeout=2 "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; do sleep 2; _rw=$((_rw + 1)); done
+	${_ssh_base} -n "${_vm_user}@${_vm_ip}" "command -v cloud-init > '/dev/null' 2>&1 && cloud-init status --wait > '/dev/null' 2>&1 || true" || true
+	_rw=0; while [ "${_rw}" -lt 8 ] && ! ${_ssh_base} -n -o ConnectTimeout=2 "${_vm_user}@${_vm_ip}" true > "/dev/null" 2>&1; do sleep 2; _rw=$((_rw + 1)); done
 	[ "${_elevation_only}" -eq 0 ] && _vm_server_elev_enable || true
+fi
+
+if [ "${_elevation_only}" -eq 1 ]; then
+	_vm_bootstrap_bsd_doas
+	_ui_ok "Elevação nativa (sudo/doas, ${_doas_mode_word}) configurada na VM (${_guest_id})."
+	exit 0
 fi
 
 if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share}" -eq 1 ] && ${_ssh_base} "${_vm_user}@${_vm_ip}" "test -f /etc/debian_version" 2> "/dev/null"; then
@@ -99,12 +105,6 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_host_user}' HOST_HOME='${_host_home}' NFS_HOST_IP='${_nfs_ip}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		_ui_ok "Guest Debian integrado via NFS com o host FreeBSD!"
 	fi
-fi
-
-if [ "${_elevation_only}" -eq 1 ]; then
-	_vm_bootstrap_bsd_doas
-	_ui_ok "Elevação nativa (sudo/doas, ${_doas_mode_word}) configurada na VM (${_guest_id})."
-	exit 0
 fi
 if ! _vm_bootstrap_bsd_doas; then
 	case "${_guest_id}" in

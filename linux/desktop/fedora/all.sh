@@ -46,6 +46,7 @@ _run "${_common}/linters/ruff.sh"
 _run "${_common}/linters/mermaid.sh"
 _run "${_common}/ai/ollama.sh"
 _run "${_common}/security/wireshark.sh"
+_run "${_setup_root}/linux/common/system/virt-groups.sh"
 
 _ui_ok "Instalação do desktop Fedora finalizada com sucesso!"
 exit 0

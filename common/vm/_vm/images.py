@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from . import defaults, ui
+from . import _isa, defaults, ui
 
 _CHUNK_SIZE = 1024 * 1024
 _USAGE = (
@@ -324,12 +324,11 @@ def _resolve_linux(
         return _resolve_alpine(arch, fmt, version, fs, client)
     if distro_key == "rocky":
         if not version:
-            if arch == "amd64" and not defaults.cpu_supports_x86_64_v3():
+            ok, reason = _isa.check_compat("rocky")
+            if arch == "amd64" and not ok:
                 ui.err(
-                    "CPU x86_64 deste host não suporta x86-64-v3 "
-                    "(AVX2/BMI1/BMI2/FMA/MOVBE/F16C), exigido pela release atual "
-                    "do Rocky Linux. Escolha outra distro ou informe --version "
-                    "explicitamente."
+                    f"Host incompatível com Rocky Linux atual ({reason}). "
+                    "Escolha outra distro ou informe --version explicitamente."
                 )
                 return None
             body = client.fetch_text("https://dl.rockylinux.org/pub/rocky/")
