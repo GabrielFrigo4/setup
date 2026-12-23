@@ -643,6 +643,11 @@ def decompress_image(dl_path: Path, final_path: Path) -> bool:
         dl_path.unlink(missing_ok=True)
         return True
     if suffix == ".zst":
+        if _compat.HAS_ZSTD:
+            with _compat.open_zstd(dl_path, "rb") as src, final_path.open("wb") as dst:
+                shutil.copyfileobj(src, dst, _CHUNK_SIZE)
+            dl_path.unlink(missing_ok=True)
+            return True
         if shutil.which("zstd"):
             return (
                 subprocess.run(

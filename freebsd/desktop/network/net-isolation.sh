@@ -50,10 +50,12 @@ EOF
 ${ELEVATE} chmod 0755 "/usr/local/etc/rc.d/net_watchdog"
 
 ${ELEVATE} mkdir -p "/usr/local/etc/devd"
-cat <<- "EOF" | ${ELEVATE} tee "/usr/local/etc/devd/ethernet-wifi-isolation.conf" > "/dev/null"
-	notify 100 { match "system" "IFNET"; match "subsystem" "re[0-9]+"; match "type" "LINK_UP"; action "/usr/local/sbin/net-auto-switch wired &"; };
-	notify 100 { match "system" "IFNET"; match "subsystem" "re[0-9]+"; match "type" "LINK_DOWN"; action "/usr/local/sbin/net-auto-switch wifi &"; };
-	notify 100 { match "system" "IFNET"; match "subsystem" "ue[0-9]+"; match "type" "DETACH"; action "/usr/local/sbin/net-auto-switch usb-detach &"; };
+_wired_pfx="${WIRED_IF%%[0-9]*}"
+_usb_pfx="${USB_IF%%[0-9]*}"
+cat <<- EOF | ${ELEVATE} tee "/usr/local/etc/devd/ethernet-wifi-isolation.conf" > "/dev/null"
+	notify 100 { match "system" "IFNET"; match "subsystem" "${_wired_pfx}[0-9]+"; match "type" "LINK_UP"; action "/usr/local/sbin/net-auto-switch wired &"; };
+	notify 100 { match "system" "IFNET"; match "subsystem" "${_wired_pfx}[0-9]+"; match "type" "LINK_DOWN"; action "/usr/local/sbin/net-auto-switch wifi &"; };
+	notify 100 { match "system" "IFNET"; match "subsystem" "${_usb_pfx}[0-9]+"; match "type" "DETACH"; action "/usr/local/sbin/net-auto-switch usb-detach &"; };
 EOF
 ${ELEVATE} chmod 0644 "/usr/local/etc/devd/ethernet-wifi-isolation.conf"
 

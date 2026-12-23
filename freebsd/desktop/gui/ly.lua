@@ -77,8 +77,12 @@ local function write_if_changed(path, content, mode)
 	local f = io.open(tmp, "wb")
 	if not f then return false end
 	f:write(content); f:close()
-	exec_argv({ "install", "-m", mode or "0644", tmp, path })
+	local ok = exec_argv({ "install", "-m", mode or "0644", tmp, path })
 	os.remove(tmp)
+	if not ok then
+		io.stderr:write("  ERRO Falha ao instalar " .. path .. ".\n")
+		return false
+	end
 	return true
 end
 

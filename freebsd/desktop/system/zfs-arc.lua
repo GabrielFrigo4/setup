@@ -159,9 +159,10 @@ local function main(argv)
 		end
 	end
 
-	if path_exists("/etc/sysctl.conf") then
-		local block = string.format("vfs.zfs.arc.max=%d\nvfs.zfs.arc.min=%d\nvfs.zfs.txg.timeout=10\n", arc_max_bytes, arc_min_bytes)
-		os.execute(string.format("printf %%s %s | %stee -a /etc/sysctl.conf >/dev/null", sh_quote(block), ELEVATE))
+	local block = string.format("vfs.zfs.arc.max=%d\nvfs.zfs.arc.min=%d\nvfs.zfs.txg.timeout=10\n", arc_max_bytes, arc_min_bytes)
+	if not os.execute(string.format("printf %%s %s | %stee -a /etc/sysctl.conf >/dev/null", sh_quote(block), ELEVATE)) then
+		io.stderr:write("  ERRO Falha ao persistir sysctl ZFS em /etc/sysctl.conf.\n")
+		return 1
 	end
 
 	local pool = detect_zfs_pool()
@@ -189,14 +190,17 @@ local function main(argv)
 		local zvol = "/dev/zvol/" .. pool .. "/swap"
 		if path_exists(zvol) then
 			local prop = capture("zfs get -H -o value org.freebsd:swap " .. sh_quote(pool .. "/swap"))
-			local fstab_has = os.execute("grep -q " .. sh_quote(zvol) .. " /etc/fstab 2>/dev/null")
+			local fstab_has = os.execute("awk -v z=" .. sh_quote(zvol) .. " '$1 == z { f=1 } END { exit !f }' /etc/fstab 2>/dev/null")
 			if prop == "on" and fstab_has then
 				run_elev("sed -i '' " .. sh_quote("\\|" .. zvol .. "|d") .. " /etc/fstab")
 			elseif prop ~= "on" and not fstab_has then
 				local line = zvol .. "\tnone\tswap\tsw\t0\t0\n"
-				os.execute(string.format("printf %%s %s | %stee -a /etc/fstab >/dev/null", sh_quote(line), ELEVATE))
+				if not os.execute(string.format("printf %%s %s | %stee -a /etc/fstab >/dev/null", sh_quote(line), ELEVATE)) then
+					io.stderr:write("  ERRO Falha ao persistir zvol em /etc/fstab.\n")
+					return 1
+				end
 			end
-			if not os.execute("swapinfo 2>/dev/null | grep -q " .. sh_quote(zvol)) then
+			if not os.execute("swapinfo 2>/dev/null | awk -v z=" .. sh_quote(zvol) .. " '$1 == z { f=1 } END { exit !f }'") then
 				exec_argv({ "swapon", zvol })
 			end
 		end

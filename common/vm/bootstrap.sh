@@ -102,7 +102,8 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
 		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		# shellcheck disable=SC2086
-		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_host_user}' HOST_HOME='${_host_home}' NFS_HOST_IP='${_nfs_ip}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
+		_q_u="$(printf '%s' "${_host_user}" | sed "s/'/'\\\\''/g")"; _q_h="$(printf '%s' "${_host_home}" | sed "s/'/'\\\\''/g")"; _q_n="$(printf '%s' "${_nfs_ip}" | sed "s/'/'\\\\''/g")"
+		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_q_u}' HOST_HOME='${_q_h}' NFS_HOST_IP='${_q_n}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		_ui_ok "Guest Debian integrado via NFS com o host FreeBSD!"
 	fi
 fi

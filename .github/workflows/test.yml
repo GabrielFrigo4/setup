@@ -159,7 +159,7 @@ jobs:
     macos:
         name: 🍎 macOS (Darwin)
         runs-on: macos-latest
-        timeout-minutes: 15
+        timeout-minutes: 25
         steps:
             - name: Checkout Code
               uses: actions/checkout@v7

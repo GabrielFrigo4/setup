@@ -45,6 +45,7 @@ TARGET_HOME="$(getent passwd "${TARGET_USER}" 2> "/dev/null" | cut -d: -f6 || ec
 
 if [ -n "${TARGET_HOME}" ] && [ -d "${TARGET_HOME}" ]; then
 	mkdir -p "${TARGET_HOME}/.config/autostart"
+	chown "${TARGET_USER}" "${TARGET_HOME}/.config" "${TARGET_HOME}/.config/autostart" 2> "/dev/null" || true
 	cat <<- "EOF" > "${TARGET_HOME}/.config/autostart/org.kde.discover.notifier.desktop"
 		[Desktop Entry]
 		Hidden=true
@@ -52,7 +53,7 @@ if [ -n "${TARGET_HOME}" ] && [ -d "${TARGET_HOME}" ]; then
 	chown "${TARGET_USER}" "${TARGET_HOME}/.config/autostart/org.kde.discover.notifier.desktop" 2> "/dev/null" || true
 	chmod 0644 "${TARGET_HOME}/.config/autostart/org.kde.discover.notifier.desktop" 2> "/dev/null" || true
 	_baloo_cfg="${TARGET_HOME}/.config/baloofilerc"
-	[ -d "${TARGET_HOME}/.config" ] || mkdir -p "${TARGET_HOME}/.config"
+	[ -d "${TARGET_HOME}/.config" ] || { mkdir -p "${TARGET_HOME}/.config"; chown "${TARGET_USER}" "${TARGET_HOME}/.config" 2> "/dev/null" || true; }
 	if [ -f "${_baloo_cfg}" ]; then
 		if grep -q "^\[Basic Settings\]" "${_baloo_cfg}" 2> "/dev/null"; then
 			_tmp="$(mktemp "/tmp/baloofilerc.XXXXXX")"
@@ -81,8 +82,13 @@ Indexing-Enabled=false' "${_baloo_cfg}" > "${_tmp}"
 fi
 
 if command -v balooctl6 > "/dev/null" 2>&1; then
-	balooctl6 disable > "/dev/null" 2>&1 || true
-	balooctl6 purge > "/dev/null" 2>&1 || true
+	if [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ]; then
+		su -m "${TARGET_USER}" -c "balooctl6 disable" > "/dev/null" 2>&1 || true
+		su -m "${TARGET_USER}" -c "balooctl6 purge" > "/dev/null" 2>&1 || true
+	else
+		balooctl6 disable > "/dev/null" 2>&1 || true
+		balooctl6 purge > "/dev/null" 2>&1 || true
+	fi
 fi
 
 ### --------------------------------

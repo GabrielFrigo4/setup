@@ -56,8 +56,8 @@ local function write_elev(path, content, append)
 		local cur = read_all(path)
 		if cur ~= nil and digest(cur) == digest(content) then return false end
 	end
-	os.execute(string.format("printf %%s %s | %stee %s%s >/dev/null", q(content), ELEVATE, append and "-a " or "", q(path)))
-	return true
+	local ok = os.execute(string.format("printf %%s %s | %stee %s%s >/dev/null", q(content), ELEVATE, append and "-a " or "", q(path)))
+	return ok and true or false
 end
 
 local function exists(path)
@@ -196,7 +196,10 @@ local function main(argv)
 		if os.execute("command -v pfctl >/dev/null 2>&1") and not os.execute(ELEVATE .. "pfctl -nf " .. q(tmp_pf)) then
 			os.remove(tmp_pf); io.stderr:write("  ERRO pfctl -nf rejeitou regras; /etc/pf.conf preservado.\n"); return 1
 		end
-		exec_argv({ "install", "-m", "0644", tmp_pf, "/etc/pf.conf" }); os.remove(tmp_pf)
+		if not exec_argv({ "install", "-m", "0644", tmp_pf, "/etc/pf.conf" }) then
+			os.remove(tmp_pf); io.stderr:write("  ERRO Falha ao instalar /etc/pf.conf.\n"); return 1
+		end
+		os.remove(tmp_pf)
 		if os.execute("command -v pfctl >/dev/null 2>&1") then
 			if not exec_argv({ "service", "pflog", "status" }) then exec_argv({ "service", "pflog", "start" }) end
 			exec_argv({ "service", "pf", "reload" })
