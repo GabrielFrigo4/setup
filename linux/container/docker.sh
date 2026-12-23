@@ -22,6 +22,6 @@ elif command -v pacman > "/dev/null" 2>&1; then
 fi
 
 ${ELEVATE} systemctl enable --now docker 2> "/dev/null" || true
-${ELEVATE} usermod --append --groups docker "${TARGET_USER}" 2> "/dev/null" || true
+getent group docker > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups docker "${TARGET_USER}" 2> "/dev/null" || true
 
 _ui_ok "Docker CE configurado e usuário '${TARGET_USER}' adicionado ao grupo docker!"

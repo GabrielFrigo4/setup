@@ -23,7 +23,7 @@ fi
 ${ELEVATE} systemctl enable --now lxc-net.service 2> "/dev/null" || true
 ${ELEVATE} systemctl enable --now lxc.service 2> "/dev/null" || true
 ${ELEVATE} systemctl enable --now incus.socket 2> "/dev/null" || true
-${ELEVATE} usermod --append --groups incus-admin "${TARGET_USER}" 2> "/dev/null" || true
+getent group incus-admin > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups incus-admin "${TARGET_USER}" 2> "/dev/null" || true
 
 if ! grep -q "^root:100000:65536" "/etc/subuid" 2> "/dev/null"; then
 	echo "root:100000:65536" | ${ELEVATE} tee -a "/etc/subuid" > "/dev/null"

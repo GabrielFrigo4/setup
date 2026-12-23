@@ -22,7 +22,8 @@ ${ELEVATE} pacman -S --needed --noconfirm \
 	virt-viewer
 
 ${ELEVATE} systemctl enable --now libvirtd 2> "/dev/null" || true
-${ELEVATE} usermod --append --groups libvirt "${TARGET_USER}" 2> "/dev/null" || true
+getent group libvirt > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups libvirt "${TARGET_USER}" 2> "/dev/null" || true
+[ -f "${_setup_root}/linux/common/system/virt-groups.sh" ] && sh "${_setup_root}/linux/common/system/virt-groups.sh"
 ${ELEVATE} virsh --connect qemu:///system net-autostart default 2> "/dev/null" || true
 ${ELEVATE} virsh --connect qemu:///system net-start default 2> "/dev/null" || true
 
