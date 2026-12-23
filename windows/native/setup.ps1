@@ -179,7 +179,7 @@ if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe
 }
 
 ### ================================
-### DUAL-HOME XDG JUNCTIONS (MSYS2)
+### DUAL-HOME XDG JUNCTIONS MSYS2
 ### ================================
 function Sync-DualHomeJunctions {
 	param([string]$MsysBase, [string]$UserBase)
