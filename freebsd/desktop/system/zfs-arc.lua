@@ -8,7 +8,6 @@ local function require_optional(name)
 	return ok and mod or nil
 end
 
-local fbsd = require_optional("fbsd")
 local hash_mod = require_optional("hash")
 local lfs = require_optional("lfs")
 local stat_mod = require_optional("posix.sys.stat")
@@ -41,10 +40,6 @@ local function exec_argv(argv)
 	local full = {}
 	if ELEV_BIN then full[1] = ELEV_BIN end
 	for i = 1, #argv do full[#full + 1] = argv[i] end
-	if fbsd and type(fbsd.exec) == "function" then
-		local ok, rc = pcall(fbsd.exec, full)
-		if ok then return rc == 0 or rc == true end
-	end
 	local parts = {}
 	for i = 1, #full do parts[i] = sh_quote(full[i]) end
 	return os.execute(table.concat(parts, " ") .. " >/dev/null 2>&1") and true or false

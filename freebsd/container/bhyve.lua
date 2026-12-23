@@ -4,7 +4,7 @@
 -- ----------------------------------------------------------------
 
 local function req_opt(name) local ok, mod = pcall(require, name); return ok and mod or nil end
-local fbsd, hash_mod = req_opt("fbsd"), req_opt("hash")
+local hash_mod = req_opt("hash")
 local stat_mod, unistd = req_opt("posix.sys.stat"), req_opt("posix.unistd")
 local function q(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
 
@@ -31,10 +31,6 @@ local ELEVATE = ELEV_BIN and (ELEV_BIN .. " ") or ""
 local function exec_argv(argv)
 	local full = ELEV_BIN and { ELEV_BIN } or {}
 	for i = 1, #argv do full[#full + 1] = argv[i] end
-	if fbsd and type(fbsd.exec) == "function" then
-		local ok, rc = pcall(fbsd.exec, full)
-		if ok then return rc == 0 or rc == true end
-	end
 	local parts = {}
 	for i = 1, #full do parts[i] = q(full[i]) end
 	return os.execute(table.concat(parts, " ") .. " >/dev/null 2>&1") and true or false
