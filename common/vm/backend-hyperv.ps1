@@ -1,4 +1,4 @@
-# ----------------------------------------------------------------
+﻿# ----------------------------------------------------------------
 # Backend: Windows Hyper-V VM Lifecycle
 # ----------------------------------------------------------------
 param(
@@ -96,11 +96,18 @@ switch ($Action) {
 				exit 1
 			}
 			$swName = _Resolve-VmSwitch
-			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation 2 -VHDPath $vhdxPath -SwitchName $swName -Confirm:$false | Out-Null
+			$gen = if ($GuestId -eq "ob") { 1 } else { 2 }
+			New-VM -Name $VmName -MemoryStartupBytes $memBytes -Generation $gen -VHDPath $vhdxPath -SwitchName $swName -Confirm:$false | Out-Null
 			Set-VMProcessor -VMName $VmName -Count $Cpus
-			Set-VMFirmware -VMName $VmName -EnableSecureBoot Off
-			$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
-			Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
+			if ($gen -eq 1) {
+				Set-VMComPort -VMName $VmName -Number 1 -Path "\\.\pipe\$VmName-com1"
+				Set-VMDvdDrive -VMName $VmName -Path $ImagePath | Out-Null
+				Set-VMBios -VMName $VmName -StartupOrder @("CD", "IDE", "LegacyNetworkAdapter", "Floppy")
+			} else {
+				Set-VMFirmware -VMName $VmName -EnableSecureBoot Off
+				$dvd1 = Add-VMDvdDrive -VMName $VmName -Path $ImagePath -Passthru
+				Set-VMFirmware -VMName $VmName -FirstBootDevice $dvd1
+			}
 			if ($IsoPath -and (Test-Path -LiteralPath $IsoPath)) {
 				$localIso = Join-Path $vmDir "cidata.iso"
 				Copy-Item -LiteralPath $IsoPath -Destination $localIso -Force

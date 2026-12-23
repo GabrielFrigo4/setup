@@ -287,7 +287,8 @@ class StateTests(unittest.TestCase):
                 self.assertEqual(state.alloc_ip("lx", "debian"), "192.168.8.2")
                 state.state_save("debian", "lx", "debian", "192.168.8.2", "22", "linux")
                 env_file = state.state_dir() / "debian.env"
-                self.assertEqual(env_file.stat().st_mode & 0o777, 0o644)
+                if os.name != "nt":
+                    self.assertEqual(env_file.stat().st_mode & 0o777, 0o644)
                 self.assertEqual(state.state_read("debian", "VM_IP"), "192.168.8.2")
                 self.assertEqual(state.state_read("debian", "VM_BACKEND"), "linux")
                 self.assertEqual(state.state_read("debian", "MISSING"), "")
@@ -458,7 +459,8 @@ class ImagesTests(unittest.TestCase):
             fb.final_name, "FreeBSD-15.0-RELEASE-aarch64-BASIC-CLOUDINIT-zfs.raw"
         )
 
-        ob = images.resolve_vm_image("ob", "amd64", "raw", client=http)
+        with mock.patch.object(images, "_is_windows_host", return_value=False):
+            ob = images.resolve_vm_image("ob", "amd64", "raw", client=http)
         assert ob is not None
         self.assertEqual(ob.local_name, "openbsd-7.7-amd64-bsd.rd")
         self.assertEqual(ob.extra_name, "BOOTX64.EFI")
@@ -935,12 +937,15 @@ class CreateTests(unittest.TestCase):
             pxe = Path(td) / "pxe"
             pxe.mkdir()
             (pxe / "http.log").write_text("bind failed\n", encoding="utf-8")
+            posix_bin = bin_dir.as_posix()
+            if os.name == "nt" and len(posix_bin) >= 2 and posix_bin[1] == ":":
+                posix_bin = f"/{posix_bin[0].lower()}{posix_bin[2:]}"
             script = (
-                f'set -eu; _setup_root="{vm_dir.parent.parent}"; '
+                f'set -eu; _setup_root="{vm_dir.parent.parent.as_posix()}"; '
                 f'. "${{_setup_root}}/core/ui.sh"; '
-                f'. "{vm_dir}/common.sh"; '
-                f'. "{vm_dir}/openbsd-autoinstall.sh"; '
-                f'PATH="{bin_dir}:$PATH"; '
+                f'. "{vm_dir.as_posix()}/common.sh"; '
+                f'. "{vm_dir.as_posix()}/openbsd-autoinstall.sh"; '
+                f'PATH="{posix_bin}:/usr/bin:$PATH"; '
                 f'printf "OB=%s\n" "$(_vm_kvm_os_variant ob)"; '
                 f'printf "FB=%s\n" "$(_vm_kvm_os_variant fb)"; '
                 f'printf "IX=%s\n" "$(_vm_kvm_os_variant ix)"; '
@@ -1000,6 +1005,7 @@ class WindowsHyperVCompatTests(unittest.TestCase):
             texts={
                 "https://cdn.openbsd.org/pub/OpenBSD/": '<a href="8.0/">8.0/</a>',
                 "https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/": (
+                    '<a href="cd80.iso">cd80.iso</a> '
                     '<a href="install80.iso">install80.iso</a> '
                     '<a href="bsd.rd">bsd.rd</a>'
                 ),
@@ -1009,8 +1015,8 @@ class WindowsHyperVCompatTests(unittest.TestCase):
             spec = images._resolve_openbsd("amd64", "", "ufs", http)
         self.assertIsNotNone(spec)
         assert spec is not None
-        self.assertEqual(spec.img_name, "install80.iso")
-        self.assertEqual(spec.local_name, "openbsd-8.0-amd64-install80.iso")
+        self.assertEqual(spec.img_name, "cd80.iso")
+        self.assertEqual(spec.local_name, "openbsd-8.0-amd64-cd80.iso")
         self.assertEqual(spec.extra_name, "")
 
     def test_pack_iso_invokes_windows_imapi_when_unix_tools_missing(self) -> None:
@@ -1020,9 +1026,12 @@ class WindowsHyperVCompatTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {"DETECTED_OS": "windows"}, clear=False),
                 mock.patch.object(cidata.shutil, "which", return_value=None),
                 mock.patch.object(cidata, "_pack_iso_windows_imapi", return_value=True) as imapi,
+                mock.patch.object(cidata, "pack_iso_rockridge", return_value=True) as rr,
             ):
                 self.assertTrue(cidata.pack_iso(td, out_iso, "cidata"))
-                imapi.assert_called_once_with(td, str(out_iso), "cidata")
+                rr.assert_called_once_with(td, str(out_iso), "cidata")
+                self.assertTrue(cidata.pack_iso(td, out_iso, "UNATTEND"))
+                imapi.assert_called_once_with(td, str(out_iso), "UNATTEND")
 
     def test_backend_hyperv_clears_sparse_and_checks_qemu_img_exit(self) -> None:
         ps1_src = (Path(__file__).resolve().parent / "backend-hyperv.ps1").read_text(

@@ -443,7 +443,7 @@ def _resolve_openbsd(
         for cand in candidates:
             sub_listing = client.fetch_text(f"{mirror}/{cand}/{arch}/")
             target_pat = (
-                rf"install{cand.replace('.', '')}\.iso" if use_iso else r"bsd\.rd"
+                rf"cd{cand.replace('.', '')}\.iso" if use_iso else r"bsd\.rd"
             )
             if re.search(target_pat, sub_listing):
                 ver = cand
@@ -455,7 +455,7 @@ def _resolve_openbsd(
             )
             return None
     if use_iso:
-        iso_name = f"install{ver.replace('.', '')}.iso"
+        iso_name = f"cd{ver.replace('.', '')}.iso"
         return ImageSpec(
             guest="ob",
             arch=arch,
