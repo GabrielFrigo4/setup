@@ -229,24 +229,25 @@ with open(log, "ab", buffering=0) as out:
 }
 
 _ob_kvm_wait_install() {
-	_okw_vm="$1"; _okw_pxe="$2"; _okw_max="${3:-256}"; _KVM_SSH_IP=""; _okw_i=0
-	_ui_sub "Aguardando OpenBSD autoinstall(8) via PXE/HTTP (acompanhe: virsh console ${_okw_vm})..."
+	_okw_vm="$1"; _okw_pxe="$2"; _okw_max="${3:-450}"; _KVM_SSH_IP=""; _okw_i=0; _okw_slow=0; _okw_log="${_okw_pxe}/console.log"
+	_okw_tty="$(_vm_virsh ttyconsole "${_okw_vm}" 2> "/dev/null" | head -n 1 || true)"
+	[ -n "${_okw_tty}" ] && [ -e "${_okw_tty}" ] && { ${ELEVATE:-} env PYTHONDONTWRITEBYTECODE=1 python3 -B -c 'import os,sys,tty; fd=os.open(sys.argv[1],os.O_RDONLY|os.O_NOCTTY); (tty.setraw(fd) if hasattr(tty,"setraw") else None); out=open(sys.argv[2],"ab",0); [out.write(c) for c in iter(lambda:os.read(fd,4096),b"")]' "${_okw_tty}" "${_okw_log}" > "/dev/null" 2>&1 & _OB_CONSOLE_PID=$!; }
+	_ui_sub "Aguardando OpenBSD autoinstall(8) via PXE/HTTP (timeout=$((_okw_max * 2))s; SETUP_OB_TIMEOUT ou virsh console ${_okw_vm})..."
 	while [ "${_okw_i}" -lt "${_okw_max}" ]; do
 		_okw_ip="$(_vm_virsh domifaddr "${_okw_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		if [ -n "${_okw_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1; then
-			_KVM_SSH_IP="${_okw_ip}"; return 0
-		fi
+		[ -n "${_okw_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1 && { _ob_console_capture_stop; _KVM_SSH_IP="${_okw_ip}"; return 0; }
 		_okw_st="$(_vm_virsh domstate "${_okw_vm}" 2> "/dev/null" || true)"
-		case "${_okw_st}" in "shut off"|"") _ui_err "VM OpenBSD '${_okw_vm}' parou durante o autoinstall(8)."; return 1 ;; esac
+		case "${_okw_st}" in "shut off"|"") _ob_console_capture_stop; _ui_err "VM OpenBSD '${_okw_vm}' parou durante o autoinstall(8)."; return 1 ;; esac
 		_okw_sec=$((_okw_i * 2)); _okw_cfg="aguardando"
 		[ -s "${_okw_pxe}/http.log" ] && grep -q 'install\.conf' "${_okw_pxe}/http.log" 2> "/dev/null" && _okw_cfg="baixado"
 		if [ "${_okw_i}" -gt 0 ] && [ $((_okw_i % 8)) -eq 0 ]; then
-			_ui_sub "OpenBSD '${_okw_vm}' [${_okw_sec}s]: estado=${_okw_st:-?}, ip=${_okw_ip:-sem-dhcp}, install.conf=${_okw_cfg}"
+			_okw_tail="$(tr '\r' '\n' < "${_okw_log}" 2> "/dev/null" | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-80 || true)"
+			_ui_sub "OpenBSD '${_okw_vm}' [${_okw_sec}s]: estado=${_okw_st:-?}, ip=${_okw_ip:-sem-dhcp}, install.conf=${_okw_cfg}${_okw_tail:+ | ${_okw_tail}}"
+			[ "${_okw_slow}" -eq 0 ] && [ "${_okw_sec}" -ge 180 ] && [ "${_okw_cfg}" = "baixado" ] && { _okw_slow=1; _ui_warn "Mirror OpenBSD lento (cdn.openbsd.org); aguarde ou ajuste SETUP_OB_TIMEOUT."; }
 		fi
-		if [ "${_okw_sec}" -ge 128 ] && [ "${_okw_cfg}" != "baixado" ]; then
-			_ui_err "OpenBSD '${_okw_vm}' não baixou install.conf em 128s (verifique firewalld/SELinux ou 'virsh console ${_okw_vm}')."; return 1
-		fi
+		[ "${_okw_sec}" -ge 128 ] && [ "${_okw_cfg}" != "baixado" ] && { _ob_console_capture_stop; _ui_err "OpenBSD '${_okw_vm}' não baixou install.conf em 128s (verifique firewalld/SELinux ou 'virsh console ${_okw_vm}')."; return 1; }
 		sleep 2; _okw_i=$((_okw_i + 1))
 	done
-	_ui_err "OpenBSD autoinstall(8) não respondeu via SSH em '${_okw_vm}' dentro do tempo limite."; return 1
+	[ -s "${_okw_log}" ] && { _ui_warn "--- OpenBSD console.log (tail) ---"; tr '\r' '\n' < "${_okw_log}" | tail -n 20 >&2 || true; }
+	_ob_console_capture_stop; _ui_err "OpenBSD autoinstall(8) não respondeu via SSH em '${_okw_vm}' dentro do tempo limite."; return 1
 }

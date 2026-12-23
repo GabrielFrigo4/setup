@@ -76,7 +76,7 @@ case "${_action}" in
 			rm -rf "${_tmp_dir}"
 			_k_bus="virtio"
 			[ "${_guest_id}" = "ix" ] && _k_bus="sata"
-			_k_gfx="--graphics none --console pty,target_type=serial"
+			_k_gfx="--graphics none --video none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			_k_cpu=""
 			[ "${_guest_id}" = "lx" ] && _k_cpu="--cpu host-model"
@@ -157,7 +157,7 @@ case "${_action}" in
 			sleep 1
 			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
 			[ -n "${_ob_hpid}" ] && ${ELEVATE} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD autoinstall(8) falhou em ${_k_gw}:80."; exit 1; }
-			_k_gfx="--graphics none --console pty,target_type=serial"
+			_k_gfx="--graphics none --video none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
@@ -167,7 +167,7 @@ case "${_action}" in
 				${_fs_arg} \
 				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
 				--import --noautoconsole
-			_ob_kvm_wait_install "${_vm_name}" "${_pxe_dir}" 256 || exit 1
+			_ob_kvm_wait_install "${_vm_name}" "${_pxe_dir}" "$(( (${SETUP_OB_TIMEOUT:-900} + 1) / 2 ))" || exit 1
 			_ob_install_ok=1
 			_ob_pxe_ip="${_KVM_SSH_IP}"
 			_vm_postboot_openbsd "${_vm_user}" "${_ob_pxe_ip}" 22 || true
@@ -213,7 +213,7 @@ case "${_action}" in
 		else
 			${ELEVATE} qemu-img convert -f raw -O qcow2 "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
-			_k_gfx="--graphics none --console pty,target_type=serial"
+			_k_gfx="--graphics none --video none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
