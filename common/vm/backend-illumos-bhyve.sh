@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # ----------------------------------------------------------------
-# Backend: OmniOS / illumos Native Bhyve VM Manager (zadm/zoneadm)
+# Backend: illumos Native Bhyve VM Manager (zadm/zoneadm)
 # ----------------------------------------------------------------
 set -eu
 
@@ -39,7 +39,7 @@ case "${_action}" in
 		_zvol="${_pool}/zones/${_vm_name}/root"
 		_vnic="${_vm_name}0"
 
-		_ui_step "Criando VM bhyve '${_vm_name}' (${_guest_id}, ${_ram}, ${_cpus} vCPU) no OmniOS/illumos..."
+		_ui_step "Criando VM bhyve '${_vm_name}' (${_guest_id}, ${_ram}, ${_cpus} vCPU) no illumos..."
 		if ! _zadm_available && ! command -v zoneadm > "/dev/null" 2>&1; then
 			_ui_err "Nem zadm nem zoneadm encontrados neste host illumos."
 			exit 1
@@ -52,7 +52,7 @@ case "${_action}" in
 			case "${_img_path}" in
 				*.qcow2)
 					if ! command -v qemu-img > "/dev/null" 2>&1; then
-						_ui_err "qemu-img ausente para converter '${_img_path}' em raw no OmniOS."
+						_ui_err "qemu-img ausente para converter '${_img_path}' em raw no illumos."
 						exit 1
 					fi
 					${_elev} qemu-img convert -n -f qcow2 -O raw "${_img_path}" "/dev/zvol/rdsk/${_zvol}"
@@ -167,7 +167,7 @@ case "${_action}" in
 		if [ "${_guest_id}" = "ob" ] || [ "${_guest_id}" = "nb" ]; then
 			_ui_warn "Guest '${_guest_id}' iniciado em bhyve illumos sem PTY; conclua via PXE/autoinstall(8) ou console nativo."
 		fi
-		_ui_ok "VM bhyve '${_vm_name}' criada no OmniOS/illumos!"
+		_ui_ok "VM bhyve '${_vm_name}' criada no illumos!"
 		;;
 	start)
 		if _zadm_available; then ${_elev} zadm start "${_vm_name}"; else ${_elev} zoneadm -z "${_vm_name}" boot; fi
@@ -203,7 +203,7 @@ case "${_action}" in
 		printf '%s\n' "$(_vm_default_ip "${_gid}")"
 		;;
 	destroy)
-		_ui_step "Removendo VM bhyve '${_vm_name}' do OmniOS/illumos..."
+		_ui_step "Removendo VM bhyve '${_vm_name}' do illumos..."
 		if _zadm_available; then
 			${_elev} zadm poweroff "${_vm_name}" > "/dev/null" 2>&1 || true
 			${_elev} zadm delete -f "${_vm_name}" > "/dev/null" 2>&1 || true

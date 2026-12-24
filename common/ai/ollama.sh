@@ -20,6 +20,24 @@ _setup_freebsd_logrotate() {
 	fi
 }
 
+_setup_run_remote_sh() {
+	_rr_url="$1"
+	_rr_tmp="$(mktemp 2> "/dev/null" || printf '%s/remote-install.%s.sh' "${TMPDIR:-/tmp}" "$$")"
+	trap 'rm -f "${_rr_tmp}"' EXIT HUP INT TERM
+	curl -fsSL "${_rr_url}" -o "${_rr_tmp}"
+	if [ ! -s "${_rr_tmp}" ] || ! sh -n "${_rr_tmp}"; then
+		rm -f "${_rr_tmp}"
+		trap - EXIT HUP INT TERM
+		_ui_err "Instalador remoto inválido ou vazio: ${_rr_url}"
+		return 1
+	fi
+	sh "${_rr_tmp}"
+	_rr_rc=$?
+	rm -f "${_rr_tmp}"
+	trap - EXIT HUP INT TERM
+	return "${_rr_rc}"
+}
+
 if command -v ollama > "/dev/null" 2>&1; then
 	_setup_freebsd_logrotate
 	_ui_ok "Ollama já está instalado."
@@ -41,7 +59,7 @@ elif command -v dnf > "/dev/null" 2>&1; then
 	command -v systemctl > "/dev/null" 2>&1 && ${ELEVATE} systemctl enable --now ollama 2> "/dev/null" || true
 elif command -v apt > "/dev/null" 2>&1; then
 	if ! command -v ollama > "/dev/null" 2>&1; then
-		curl -fsSL https://ollama.com/install.sh | sh
+		_setup_run_remote_sh "https://ollama.com/install.sh"
 	fi
 	if command -v pip3 > "/dev/null" 2>&1; then
 		pip3 install ollama > "/dev/null" 2>&1 || true
@@ -64,7 +82,7 @@ elif command -v brew > "/dev/null" 2>&1; then
 	brew install ollama
 elif command -v apk > "/dev/null" 2>&1 || command -v zypper > "/dev/null" 2>&1 || command -v xbps-install > "/dev/null" 2>&1; then
 	if ! command -v ollama > "/dev/null" 2>&1; then
-		curl -fsSL https://ollama.com/install.sh | sh
+		_setup_run_remote_sh "https://ollama.com/install.sh"
 	fi
 elif command -v winget.exe > "/dev/null" 2>&1; then
 	winget.exe install --id Ollama.Ollama --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true

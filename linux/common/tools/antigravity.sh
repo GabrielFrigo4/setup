@@ -11,7 +11,18 @@ _setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 _ui_step "Instalando Antigravity IDE & CLI..."
 
 if ! command -v antigravity > "/dev/null" 2>&1; then
-	curl -fsSL https://antigravity.google/cli/install.sh | sh
+	_ag_tmp="$(mktemp 2> "/dev/null" || printf '%s/antigravity-install.%s.sh' "${TMPDIR:-/tmp}" "$$")"
+	trap 'rm -f "${_ag_tmp}"' EXIT HUP INT TERM
+	curl -fsSL "https://antigravity.google/cli/install.sh" -o "${_ag_tmp}"
+	if [ ! -s "${_ag_tmp}" ] || ! sh -n "${_ag_tmp}"; then
+		rm -f "${_ag_tmp}"
+		trap - EXIT HUP INT TERM
+		_ui_err "Instalador remoto inválido ou vazio."
+		exit 1
+	fi
+	sh "${_ag_tmp}"
+	rm -f "${_ag_tmp}"
+	trap - EXIT HUP INT TERM
 fi
 
 if [ -f "/opt/antigravity/bin/antigravity-ide" ]; then
