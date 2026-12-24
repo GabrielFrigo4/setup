@@ -86,7 +86,7 @@
 				{ "PackageIdentifier": "MSYS2.MSYS2" },
 				{ "PackageIdentifier": "SoftwareFreedomConservancy.QEMU" },
 				{ "PackageIdentifier": "Oracle.VirtualBox" },
-				{ "PackageIdentifier": "Microsoft.WSL.PreRelease" },
+				{ "PackageIdentifier": "Microsoft.WSL" },
 				{ "PackageIdentifier": "dorssel.usbipd-win" },
 				{ "PackageIdentifier": "Docker.DockerDesktop" },
 				{ "PackageIdentifier": "RedHat.Podman" },

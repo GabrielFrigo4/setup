@@ -44,13 +44,27 @@ $DynamicPorts  = (netsh int ipv4 show dynamicport tcp) -join "`n"
 
 if ($DynamicPorts -notmatch "(?im)(?:start port|porta inicial)\s*:\s*$IanaStartPort\b") {
 	Write-Host "[*] Ajustando faixa dinamica do WinNAT para o padrao IANA..." -ForegroundColor Cyan
-	$Commands = @(
-		"net stop winnat",
-		"netsh int ipv4 set dynamicport tcp start=$IanaStartPort num=16384",
-		"netsh int ipv6 set dynamicport tcp start=$IanaStartPort num=16384",
-		"net start winnat"
-	) -join " && "
-	_Invoke-ElevatedCommand "cmd.exe" "/c $Commands"
+	$WinNatScript = @(
+		"`$ErrorActionPreference = 'Stop'",
+		"`$stopped = `$false",
+		"try {",
+		"	net stop winnat",
+		"	if (`$LASTEXITCODE -ne 0) { throw 'Falha ao parar servico winnat.' }",
+		"	`$stopped = `$true",
+		"	netsh int ipv4 set dynamicport tcp start=$IanaStartPort num=16384",
+		"	if (`$LASTEXITCODE -ne 0) { throw 'Falha ao ajustar porta dinamica IPv4.' }",
+		"	netsh int ipv6 set dynamicport tcp start=$IanaStartPort num=16384",
+		"	if (`$LASTEXITCODE -ne 0) { throw 'Falha ao ajustar porta dinamica IPv6.' }",
+		"} catch {",
+		"	Write-Warning ('Falha ao ajustar WinNAT: ' + `$_.Exception.Message)",
+		"} finally {",
+		"	if (`$stopped) {",
+		"		net start winnat",
+		"		if (`$LASTEXITCODE -ne 0) { Write-Warning 'Falha ao reiniciar servico winnat.' }",
+		"	}",
+		"}"
+	) -join "; "
+	_Invoke-ElevatedCommand "pwsh.exe" "-NoProfile -Command `"$WinNatScript`""
 }
 
 ### ================================
