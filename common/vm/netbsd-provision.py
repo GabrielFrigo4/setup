@@ -5,11 +5,12 @@
 import base64, ctypes, hashlib, os, select, sys, time
 try: import tty
 except ImportError: tty = None
-
-_PIPE_DROP_ERRS = (109, 232, 233)
+_PIPE_DROP_ERRS, _PIPE_RETRY_ERRS = (109, 232, 233), (2, 231)
+def _sh_sq(val): return str(val).replace("'", "'\\''")
 
 
 def _build_script(vm_name, vm_user, pubkey, vm_ip, gw_ip):
+    q_name, q_user, q_key = _sh_sq(vm_name), _sh_sq(vm_user), _sh_sq(pubkey)
     if vm_ip and gw_ip and vm_ip != "dhcp":
         net_cfg = f'ifconfig_${{_nic}}="inet {vm_ip} netmask 255.255.255.0"\ndefaultroute="{gw_ip}"\ndhcpcd=NO'
         net_cmd = (
@@ -41,13 +42,13 @@ sed -i.bak "s/\\${{_nic}}/${{_nic}}/g" /etc/rc.conf 2>/dev/null || true
 grep -q '^nameserver ' /etc/resolv.conf 2>/dev/null || printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
 printf 'PermitRootLogin prohibit-password\nAcceptEnv HOST_OS LC_RAW_TTY\n' >> /etc/ssh/sshd_config
 mkdir -p /root/.ssh && chmod 0700 /root/.ssh
-printf '%s\n' '{pubkey}' > /root/.ssh/authorized_keys
+printf '%s\n' '{q_key}' > /root/.ssh/authorized_keys
 chmod 0600 /root/.ssh/authorized_keys
-id "{vm_user}" >/dev/null 2>&1 || useradd -m -G wheel -s /bin/sh "{vm_user}"
-mkdir -p "/home/{vm_user}/.ssh" && chmod 0700 "/home/{vm_user}/.ssh"
-cp /root/.ssh/authorized_keys "/home/{vm_user}/.ssh/authorized_keys"
-chown -R "{vm_user}:wheel" "/home/{vm_user}/.ssh" 2>/dev/null || chown -R "{vm_user}:users" "/home/{vm_user}/.ssh"
-chmod 0600 "/home/{vm_user}/.ssh/authorized_keys"
+id '{q_user}' >/dev/null 2>&1 || useradd -m -G wheel -s /bin/sh '{q_user}'
+mkdir -p '/home/{q_user}/.ssh' && chmod 0700 '/home/{q_user}/.ssh'
+cp /root/.ssh/authorized_keys '/home/{q_user}/.ssh/authorized_keys'
+chown -R '{q_user}:wheel' '/home/{q_user}/.ssh' 2>/dev/null || chown -R '{q_user}:users' '/home/{q_user}/.ssh'
+chmod 0600 '/home/{q_user}/.ssh/authorized_keys'
 {net_cmd}
 /etc/rc.d/sshd restart >/dev/null 2>&1 || /etc/rc.d/sshd onestart >/dev/null 2>&1 || true
 rm -f /tmp/prov.sh
@@ -85,6 +86,8 @@ class SerialConsole:
                 self.fd = h
                 return
             last_err = ctypes.get_last_error()
+            if last_err not in _PIPE_RETRY_ERRS:
+                raise TimeoutError(f"Erro permanente abrindo named pipe {self.dev} (err={last_err}).")
             time.sleep(0.25)
         raise TimeoutError(f"Timeout aguardando named pipe {self.dev} (err={last_err}).")
 
