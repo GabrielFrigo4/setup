@@ -209,14 +209,20 @@ def pack_vfat(src_dir: str | Path, out_img: str | Path, label: str = "CIDATA") -
     dir_off, next_cluster, cluster_size = 32, 2, bps * spc
 
     for idx, (fname, data) in enumerate(files.items(), start=1):
-        sfn_base = "".join(ch for ch in fname.upper() if ch.isalnum())[:6] or "FILE"
-        sfn11 = f"{sfn_base}~{idx}".ljust(8)[:8].encode("ascii") + b"   "
+        suffix = f"~{idx}"
+        sfn_base = ("".join(ch for ch in fname.upper() if ch.isalnum()) or "FILE")[: max(1, 8 - len(suffix))]
+        sfn11 = f"{sfn_base}{suffix}".ljust(8)[:8].encode("ascii") + b"   "
         lfn = _make_lfn_entries(fname, sfn11)
+        if dir_off + len(lfn) + 32 > len(root_dir):
+            return False
         root_dir[dir_off : dir_off + len(lfn)] = lfn
         dir_off += len(lfn)
         first_cluster = next_cluster if data else 0
         if data:
             n_clusters = (len(data) + cluster_size - 1) // cluster_size
+            max_clusters = (total_sectors - data_start) // spc + 2
+            if next_cluster + n_clusters > max_clusters:
+                return False
             for ci in range(n_clusters):
                 cur = next_cluster + ci
                 nxt = 0xFFFF if ci == n_clusters - 1 else cur + 1
@@ -399,6 +405,10 @@ def pack_iso(src_dir: str | Path, out_iso: str | Path, label: str = "cidata") ->
     return False
 
 
+def _sh_sq(val: str) -> str:
+    return val.replace("'", "'\\''")
+
+
 def render_meta_data(vm_name: str, timestamp: int | None = None) -> str:
     """Render NoCloud meta-data YAML."""
     stamp = int(time.time()) if timestamp is None else timestamp
@@ -448,6 +458,8 @@ def _render_alpine_user_data(
         Rendered `#cloud-config` YAML string.
     """
     doas_rule, sudo_rule = _elevation_rules(vm_user, server)
+    q_user = _sh_sq(vm_user)
+    q_key = _sh_sq(pubkey)
     return (
         f"{_CLOUD_HEADER}\n"
         f"hostname: {vm_name}\ntimezone: {_host_timezone()}\n"
@@ -463,10 +475,10 @@ def _render_alpine_user_data(
         "    ssh_authorized_keys:\n"
         f"      - {pubkey}\n"
         "runcmd:\n"
-        f'  - "addgroup {vm_user} wheel > \'/dev/null\' 2>&1 || true"\n'
-        f'  - "sed -i -e \'s/^{vm_user}:!/{vm_user}:*/\' -e \'s/^root:!/root:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
+        f'  - "addgroup \'{q_user}\' wheel > \'/dev/null\' 2>&1 || true"\n'
+        f'  - "sed -i -e \'s/^{q_user}:!/{q_user}:*/\' -e \'s/^root:!/root:*/\' /etc/shadow 2> \'/dev/null\' || true"\n'
         '  - "grep -q \'^nameserver \' /etc/resolv.conf 2> \'/dev/null\' || printf \'nameserver 1.1.1.1\\nnameserver 9.9.9.9\\n\' > /etc/resolv.conf"\n'
-        f'  - "mkdir -p /home/{vm_user}/.ssh && chmod 0700 /home/{vm_user}/.ssh && printf \'%s\\n\' \'{pubkey}\' > /home/{vm_user}/.ssh/authorized_keys && chmod 0600 /home/{vm_user}/.ssh/authorized_keys && chown -R {vm_user}:{vm_user} /home/{vm_user}/.ssh 2> \'/dev/null\' || true"\n'
+        f'  - "mkdir -p /home/\'{q_user}\'/.ssh && chmod 0700 /home/\'{q_user}\'/.ssh && printf \'%s\\n\' \'{q_key}\' > /home/\'{q_user}\'/.ssh/authorized_keys && chmod 0600 /home/\'{q_user}\'/.ssh/authorized_keys && chown -R \'{q_user}\':\'{q_user}\' /home/\'{q_user}\'/.ssh 2> \'/dev/null\' || true"\n'
         "  - |\n"
         f"    if [ -n '{vm_ip}' ] && [ -n '{gw_ip}' ] && ! ip -4 addr show | grep -q '{vm_ip}/'; then\n"
         '      _if=$(ip -o link show | awk -F\': \' \'$2 != "lo" { sub(/@.*/, "", $2); print $2; exit }\')\n'

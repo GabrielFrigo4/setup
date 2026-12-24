@@ -22,13 +22,27 @@ if ((Get-ExecutionPolicy -Scope CurrentUser) -ne "RemoteSigned") {
 	Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue
 }
 
+function _Invoke-ElevatedCommand([string]$FilePath, [string]$Arguments) {
+	if (Get-Command sudo -ErrorAction SilentlyContinue) {
+		& sudo $FilePath $Arguments
+		if ($LASTEXITCODE -ne 0) { Write-Warning "Comando elevado retornou código $LASTEXITCODE." }
+		return
+	}
+	try {
+		$p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -Verb RunAs -Wait -PassThru -ErrorAction Stop
+		if ($p -and $p.ExitCode -ne 0) { Write-Warning "Comando elevado retornou código $($p.ExitCode)." }
+	} catch {
+		Write-Warning "Elevação UAC cancelada ou falhou: $($_.Exception.Message)"
+	}
+}
+
 ### ================================
 ### WINNAT IANA DYNAMIC PORTS
 ### ================================
 $IanaStartPort = 49152
-$DynamicPorts  = netsh int ipv4 show dynamicport tcp
+$DynamicPorts  = (netsh int ipv4 show dynamicport tcp) -join "`n"
 
-if ($DynamicPorts -notmatch $IanaStartPort) {
+if ($DynamicPorts -notmatch "(?im)(?:start port|porta inicial)\s*:\s*$IanaStartPort\b") {
 	Write-Host "[*] Ajustando faixa dinamica do WinNAT para o padrao IANA..." -ForegroundColor Cyan
 	$Commands = @(
 		"net stop winnat",
@@ -36,7 +50,7 @@ if ($DynamicPorts -notmatch $IanaStartPort) {
 		"netsh int ipv6 set dynamicport tcp start=$IanaStartPort num=16384",
 		"net start winnat"
 	) -join " && "
-	sudo cmd /c $Commands
+	_Invoke-ElevatedCommand "cmd.exe" "/c $Commands"
 }
 
 ### ================================
@@ -44,10 +58,12 @@ if ($DynamicPorts -notmatch $IanaStartPort) {
 ### ================================
 $HvGroup = Get-LocalGroup -SID "S-1-5-32-578" -ErrorAction SilentlyContinue
 if ($HvGroup) {
-	$IsHvMember = Get-LocalGroupMember -SID "S-1-5-32-578" -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*\$env:USERNAME" -or $_.Name -eq $env:USERNAME }
+	$CurrentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+	$IsHvMember = Get-LocalGroupMember -SID "S-1-5-32-578" -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq $CurrentUser -or $_.Name -like "*\$env:USERNAME" -or $_.Name -eq $env:USERNAME }
 	if (-not $IsHvMember) {
-		Write-Host "[*] Adicionando '$env:USERNAME' ao grupo '$($HvGroup.Name)'..." -ForegroundColor Cyan
-		sudo pwsh -NoProfile -Command "Add-LocalGroupMember -SID 'S-1-5-32-578' -Member '$env:USERNAME'"
+		Write-Host "[*] Adicionando '$CurrentUser' ao grupo '$($HvGroup.Name)'..." -ForegroundColor Cyan
+		_Invoke-ElevatedCommand "pwsh.exe" "-NoProfile -Command `"Add-LocalGroupMember -SID 'S-1-5-32-578' -Member '$CurrentUser'`""
+		Write-Warning "Faca logoff/logon (ou reinicie) para atualizar o token do grupo '$($HvGroup.Name)'."
 	}
 }
 
@@ -118,8 +134,10 @@ function Get-PathPriority {
 	$Base = $MsysBase.TrimEnd('\').ToLowerInvariant()
 	if ($Low -eq "$Base\ucrt64\bin")    { return 0 }
 	if ($Low -eq "$Base\usr\local\bin") { return 1 }
-	if ($Low -eq "$Base\usr\bin")       { return 2 }
-	if ($Low -eq $Base -or $Low.StartsWith("$Base\")) { return 3 }
+	if ($Low -eq $Base -or $Low.StartsWith("$Base\")) {
+		if ($Low -eq "$Base\usr\bin") { return 15 }
+		return 3
+	}
 	if ($Low -like '*\microsoft\windowsapps*') { return 50 }
 	if ($Low -like '*\winget\links*')          { return 40 }
 	if ($Low -like '*\winget\packages*')       { return 41 }
@@ -183,7 +201,9 @@ if ((Test-Path -LiteralPath $PrettierShim) -and (Test-Path -LiteralPath $NodeExe
 ### ================================
 function Sync-DualHomeJunctions {
 	param([string]$MsysBase, [string]$UserBase)
-	$MsysShare = Join-Path $MsysBase "home\$env:USERNAME\.local\share"
+	$MsysUser = if ($env:MSYS2_USER) { $env:MSYS2_USER } else { $env:USERNAME }
+	$MsysHome = if ($env:MSYS2_HOME) { $env:MSYS2_HOME } elseif ($env:MSYS_HOME) { $env:MSYS_HOME } else { Join-Path $MsysBase "home\$MsysUser" }
+	$MsysShare = Join-Path $MsysHome ".local\share"
 	$WinShare  = Join-Path $UserBase ".local\share"
 	if (-not (Test-Path -LiteralPath $MsysShare)) { return }
 	if (-not (Test-Path -LiteralPath $WinShare)) {
@@ -193,7 +213,22 @@ function Sync-DualHomeJunctions {
 		$Src = Join-Path $MsysShare $Repo
 		$Dst = Join-Path $WinShare $Repo
 		if (-not (Test-Path -LiteralPath $Src)) { continue }
-		if (Test-Path -LiteralPath $Dst) { continue }
+		$Existing = Get-Item -LiteralPath $Dst -Force -ErrorAction SilentlyContinue
+		if ($Existing) {
+			$IsReparse = [bool]($Existing.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+			if ($IsReparse) {
+				$CurTarget = @($Existing.Target)[0]
+				if ($CurTarget -and ($CurTarget.TrimEnd('\') -ieq $Src.TrimEnd('\')) -and (Test-Path -LiteralPath $CurTarget)) { continue }
+				Remove-Item -LiteralPath $Dst -Force -ErrorAction Stop
+			} else {
+				$HasItems = (Get-ChildItem -LiteralPath $Dst -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
+				if ($HasItems) {
+					Write-Warning "Pasta real nao-vazia preservada em '$Dst' (esperado Junction -> '$Src')."
+					continue
+				}
+				Remove-Item -LiteralPath $Dst -Force -ErrorAction Stop
+			}
+		}
 		New-Item -ItemType Junction -Path $Dst -Target $Src | Out-Null
 	}
 }

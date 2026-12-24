@@ -257,6 +257,13 @@ def _run_checked(argv: list[str], env: dict[str, str]) -> int:
 def _dispatch_windows(
     opts: CreateOptions, img_path: str, vm_dir: Path, env: dict[str, str]
 ) -> tuple[int, str]:
+    ssh_key = ""
+    if opts.guest_id in ("nb", "ob"):
+        ssh_key = defaults.find_ssh_pubkey() or ""
+        if not ssh_key:
+            label = "NetBSD" if opts.guest_id == "nb" else "OpenBSD"
+            ui.err(f"Nenhuma chave pública SSH encontrada para provisionar {label}.")
+            return 1, ""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ci_iso = ""
         if opts.guest_id == "wn":
@@ -266,7 +273,8 @@ def _dispatch_windows(
             ):
                 return 1, ""
         elif opts.guest_id in ("lx", "fb", "ix"):
-            ci_iso = os.path.join(tmp, "cidata.iso" if opts.guest_id == "ix" else "cidata.img")
+            use_img = opts.guest_id != "ix" and shutil.which("qemu-img") is not None
+            ci_iso = os.path.join(tmp, "cidata.img" if use_img else "cidata.iso")
             if not cidata.build_cidata_iso(
                 opts.guest_id,
                 opts.vm_name,
@@ -316,30 +324,34 @@ def _dispatch_windows(
         )
         if rc != 0:
             return rc, ""
+
+        def _rollback_vm() -> None:
+            subprocess.run(
+                [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", win_ps, "destroy", opts.vm_name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                check=False,
+            )
+
         if opts.guest_id == "nb":
             from . import hyperv_console
 
-            nb_key = defaults.find_ssh_pubkey()
-            if not nb_key:
-                ui.err("Nenhuma chave pública SSH encontrada para provisionar NetBSD.")
-                return 1, ""
             ui.step(f"Provisionando NetBSD '{opts.vm_name}' via Msvm_Keyboard (Hyper-V Gen 1)...")
             ok_nb, nb_ip = hyperv_console.provision_netbsd_hyperv(
-                opts.vm_name, opts.vm_user, nb_key, win_ps
+                opts.vm_name, opts.vm_user, ssh_key, win_ps
             )
             if not ok_nb:
+                _rollback_vm()
                 return 1, ""
             return 0, nb_ip
         elif opts.guest_id == "ob":
-            from . import hyperv_console
+            from . import hyperv_openbsd
 
-            ob_key = defaults.find_ssh_pubkey()
-            if not ob_key:
-                ui.err("Nenhuma chave pública SSH encontrada para provisionar OpenBSD.")
-                return 1, ""
-            if not hyperv_console.run_openbsd_hyperv_autoinstall(
-                opts.vm_name, opts.vm_user, ob_key
+            if not hyperv_openbsd.run_openbsd_hyperv_autoinstall(
+                opts.vm_name, opts.vm_user, ssh_key
             ):
+                _rollback_vm()
                 return 1, ""
         import re as _re
         import time as _time

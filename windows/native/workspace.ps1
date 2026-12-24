@@ -30,9 +30,12 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
 	if ($LASTEXITCODE -eq 0) { $HasGh = $true }
 }
 
-$MakeCmd = (Get-Command make -ErrorAction SilentlyContinue)?.Source
-if (-not $MakeCmd -and (Test-Path "C:\msys64\usr\bin\make.exe")) {
-	$MakeCmd = "C:\msys64\usr\bin\make.exe"
+$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { "C:\msys64" }
+$_makeCmdObj = Get-Command make -ErrorAction SilentlyContinue
+$MakeCmd = if ($_makeCmdObj) { $_makeCmdObj.Source } else { $null }
+$MsysMake = Join-Path $MsysRoot "usr\bin\make.exe"
+if (-not $MakeCmd -and (Test-Path -LiteralPath $MsysMake)) {
+	$MakeCmd = $MsysMake
 }
 
 foreach ($Repo in $HubRepos) {
