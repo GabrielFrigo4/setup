@@ -11,6 +11,9 @@ import sys
 try:
     import yaml
 except ImportError:
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        print("ERRO: PyYAML ausente em ambiente CI; auditoria de CI/CD obrigatória.", file=sys.stderr)
+        sys.exit(1)
     print("AVISO: PyYAML ausente; pulando auditoria de CI/CD.")
     sys.exit(0)
 

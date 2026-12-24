@@ -21,7 +21,6 @@ IGNORE_DIRS = {
     ".system_generated",
     "build",
     "dist",
-    "target",
 }
 
 
@@ -42,7 +41,12 @@ def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
     clean_scripts = []
 
     for root, dirs, files in os.walk(root_dir):
-        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
+        base = os.path.basename(root)
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in IGNORE_DIRS and not (base == "target" and d in ("debug", "release"))
+        ]
         for f in sorted(files):
             if f.endswith((".sh", ".cmd", ".ps1", ".lua")):
                 rel_path = os.path.relpath(os.path.join(root, f), root_dir)
