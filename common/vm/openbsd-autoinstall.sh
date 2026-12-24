@@ -181,6 +181,7 @@ _ob_bhyve_autoinstall() {
 	_ob_gw="$6"
 
 	_pxe_dir="$(mktemp -d)"
+	_OB_PXE_DIR="${_pxe_dir}"
 	_OB_CONSOLE_LOG="$(mktemp /tmp/ob-console.XXXXXX)"
 	_OB_CONSOLE_PID=""
 	_ob_prepare_pxe_dir "${_pxe_dir}" "${_ob_img}" "${_ob_vm_name}" "${_ob_user}" "${_ob_pubkey}" "${_ob_ip}" "${_ob_gw}" "static"

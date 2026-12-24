@@ -63,11 +63,19 @@ _write_wrapper() {
 
 if ! command -v slangc > "/dev/null" 2>&1 || ! command -v slangd > "/dev/null" 2>&1; then
 	if [ ! -d "${HOME}/.local/opt/slang/bin" ]; then
-		SLANG_URL="$(curl -s "https://api.github.com/repos/shader-slang/slang/releases/latest" \
-			| jq -r '.assets[] | select(.name | test("linux-x86_64\\.zip$")) | .browser_download_url')"
-		curl -L "${SLANG_URL}" -o "/tmp/slang-latest.zip"
-		unzip -o "/tmp/slang-latest.zip" -d "${HOME}/.local/opt/slang"
-		rm -f "/tmp/slang-latest.zip"
+		_stmp="$(mktemp -d)"
+		trap 'rm -rf "${_stmp}"' EXIT INT TERM
+		_smeta="$(curl -fsSL "https://api.github.com/repos/shader-slang/slang/releases/latest")"
+		SLANG_URL="$(printf '%s' "${_smeta}" | jq -r '.assets[] | select(.name | test("linux-x86_64\\.zip$")) | .browser_download_url' | head -n 1)"
+		SLANG_SHA="$(printf '%s' "${_smeta}" | jq -r '.assets[] | select(.name | test("linux-x86_64\\.zip$")) | (.digest // "") | sub("^sha256:"; "")' | head -n 1)"
+		[ -n "${SLANG_URL}" ] && [ -n "${SLANG_SHA}" ] || { _ui_err "URL ou SHA256 ausente para Slang."; rm -rf "${_stmp}"; exit 1; }
+		curl -fsSL "${SLANG_URL}" -o "${_stmp}/slang.zip"
+		_sgot="$(sha256 -q "${_stmp}/slang.zip" 2> "/dev/null" || sha256sum "${_stmp}/slang.zip" | awk '{print $1}')"
+		[ "${_sgot}" = "${SLANG_SHA}" ] || { _ui_err "Checksum SHA256 inválido para Slang."; rm -rf "${_stmp}"; exit 1; }
+		mkdir -p "${HOME}/.local/opt/slang"
+		unzip -o "${_stmp}/slang.zip" -d "${HOME}/.local/opt/slang"
+		rm -rf "${_stmp}"
+		trap - EXIT INT TERM
 	fi
 	for _bin in slangc slangd slang slangi; do
 		_write_wrapper "slang" "${_bin}"
@@ -76,16 +84,19 @@ fi
 
 if ! command -v dxc > "/dev/null" 2>&1 || ! command -v dxv > "/dev/null" 2>&1; then
 	if [ ! -d "${HOME}/.local/opt/dxc/bin" ]; then
-		if [ "$(uname -s)" = "FreeBSD" ]; then
-			DXC_URL="$(curl -s "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/tags/v1.8.2505.1" \
-				| jq -r '.assets[] | select(.name | test("linux.*x86.*64.*\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
-		else
-			DXC_URL="$(curl -s "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest" \
-				| jq -r '.assets[] | select(.name | test("linux.*\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
-		fi
-		curl -L "${DXC_URL}" -o "/tmp/dxc.tar.gz"
-		tar -xf "/tmp/dxc.tar.gz" -C "${HOME}/.local/opt/dxc"
-		rm -f "/tmp/dxc.tar.gz"
+		_dtmp="$(mktemp -d)"
+		trap 'rm -rf "${_dtmp}"' EXIT INT TERM
+		_dmeta="$(curl -fsSL "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest")"
+		DXC_URL="$(printf '%s' "${_dmeta}" | jq -r '.assets[] | select(.name | test("linux.*x86.*64.*\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
+		DXC_SHA="$(printf '%s' "${_dmeta}" | jq -r '.assets[] | select(.name | test("linux.*x86.*64.*\\.tar\\.gz$")) | (.digest // "") | sub("^sha256:"; "")' | head -n 1)"
+		[ -n "${DXC_URL}" ] && [ -n "${DXC_SHA}" ] || { _ui_err "URL ou SHA256 ausente para DXC."; rm -rf "${_dtmp}"; exit 1; }
+		curl -fsSL "${DXC_URL}" -o "${_dtmp}/dxc.tar.gz"
+		_dgot="$(sha256 -q "${_dtmp}/dxc.tar.gz" 2> "/dev/null" || sha256sum "${_dtmp}/dxc.tar.gz" | awk '{print $1}')"
+		[ "${_dgot}" = "${DXC_SHA}" ] || { _ui_err "Checksum SHA256 inválido para DXC."; rm -rf "${_dtmp}"; exit 1; }
+		mkdir -p "${HOME}/.local/opt/dxc"
+		tar -xf "${_dtmp}/dxc.tar.gz" -C "${HOME}/.local/opt/dxc"
+		rm -rf "${_dtmp}"
+		trap - EXIT INT TERM
 	fi
 	for _bin in dxc dxv; do
 		_write_wrapper "dxc" "${_bin}"

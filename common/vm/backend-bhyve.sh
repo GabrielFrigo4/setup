@@ -17,6 +17,7 @@ _vm_require_bare_metal "bhyve" || exit 1
 _action="${1:-}"
 _vm_name="${2:-}"
 [ "$#" -ge 2 ] && shift 2 || { _ui_err "Uso: backend-bhyve.sh <create|destroy|snapshot> <nome> [args...]"; exit 1; }
+case "${_vm_name}" in ""|.|..|*[!A-Za-z0-9._-]*) _ui_err "Nome de VM inválido: '${_vm_name}'."; exit 1 ;; esac
 
 _raw_vm_dir="$(sysrc -qn vm_dir 2> "/dev/null" || true)"
 _is_zfs=0
@@ -174,7 +175,10 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 				_ui_sub "NetBSD provisionado offline via UFS (zero PTY); iniciando VM..."
 				${ELEVATE} vm start "${_vm_name}"
-				_wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 240 || _wait_bhyve_ssh "root" "${_vm_ip}" 240 || true
+				if ! _wait_bhyve_ssh "${_vm_user}" "${_vm_ip}" 240 && ! _wait_bhyve_ssh "root" "${_vm_ip}" 240; then
+					_ui_err "NetBSD não respondeu via SSH em ${_vm_ip} após provisionamento offline."
+					exit 1
+				fi
 			else
 				_ui_sub "Provisionando NetBSD via console serial (aguarde resize_root e SSH em ${_vm_ip})..."
 				${ELEVATE} truncate -s "${_disk}" "${_disk_img}"

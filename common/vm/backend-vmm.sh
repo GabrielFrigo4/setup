@@ -15,6 +15,7 @@ _vm_require_bare_metal "vmm" || exit 1
 _action="${1:-}"
 _vm_name="${2:-}"
 [ "$#" -ge 2 ] && shift 2 || { _ui_err "Uso: backend-vmm.sh <create|destroy|ip> <nome> [args...]"; exit 1; }
+case "${_vm_name}" in ""|.|..|*[!A-Za-z0-9._-]*) _ui_err "Nome de VM inválido: '${_vm_name}'."; exit 1 ;; esac
 _vmm_dir="${VMM_DIR:-/var/vmm}"
 
 case "${_action}" in

@@ -81,8 +81,8 @@ EOF
 }
 
 _vm_bootstrap_bsd_doas() {
-	_eff_mode="${_doas_mode_word}"
-	[ "${_srv_elev_active:-0}" -eq 1 ] && _eff_mode="nopass"
+	case "${_vm_user:-}" in ""|*[!A-Za-z0-9._-]*|[0-9-]*|.*) _ui_err "Usuário inválido: '${_vm_user:-}'."; return 1 ;; esac
+	_eff_mode="${_doas_mode_word}"; [ "${_srv_elev_active:-0}" -eq 1 ] && _eff_mode="nopass"
 	case "${_guest_id}" in
 		lx)
 			_lx_need=0
@@ -160,16 +160,14 @@ printf 'permit %s %s as root\n' "${_mode}" "${_u}" > /usr/local/etc/doas.conf
 chmod 0400 /usr/local/etc/doas.conf
 if command -v sudo > "/dev/null" 2>&1; then
 	mkdir -p /usr/local/etc/sudoers.d
-	if [ "${_mode}" = "persist" ]; then
-		printf '%s ALL=(ALL:ALL) ALL\n' "${_u}" > "/usr/local/etc/sudoers.d/90-vm-${_u}"
-	else
-		printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "${_u}" > "/usr/local/etc/sudoers.d/90-vm-${_u}"
-	fi
+	if [ "${_mode}" = "persist" ]; then printf '%s ALL=(ALL:ALL) ALL\n' "${_u}" > "/usr/local/etc/sudoers.d/90-vm-${_u}"; else printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "${_u}" > "/usr/local/etc/sudoers.d/90-vm-${_u}"; fi
 	chmod 0440 "/usr/local/etc/sudoers.d/90-vm-${_u}"
 fi
 EOF
 			elif [ "${_eff_mode}" = "persist" ]; then
-				${_ssh_base} "root@${_vm_ip}" "if [ -f /usr/local/etc/doas.conf ] && grep -q '^permit nopass ' /usr/local/etc/doas.conf 2> '/dev/null'; then printf 'permit persist %s as root\n' '${_vm_user}' > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf; fi; if command -v sudo > '/dev/null' 2>&1; then printf '%s ALL=(ALL:ALL) ALL\n' '${_vm_user}' > '/usr/local/etc/sudoers.d/90-vm-${_vm_user}' && chmod 0440 '/usr/local/etc/sudoers.d/90-vm-${_vm_user}'; fi" || true
+				${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'PEOF' || true
+if [ -f /usr/local/etc/doas.conf ] && grep -q '^permit nopass ' /usr/local/etc/doas.conf 2> '/dev/null'; then printf 'permit persist %s as root\n' "$1" > /usr/local/etc/doas.conf && chmod 0400 /usr/local/etc/doas.conf; fi; command -v sudo > '/dev/null' 2>&1 && { printf '%s ALL=(ALL:ALL) ALL\n' "$1" > "/usr/local/etc/sudoers.d/90-vm-$1" && chmod 0440 "/usr/local/etc/sudoers.d/90-vm-$1"; }
+PEOF
 			fi
 			;;
 		ob)
@@ -192,7 +190,9 @@ if command -v sudo > "/dev/null" 2>&1; then
 fi
 EOF
 			elif [ "${_eff_mode}" = "persist" ]; then
-				${_ssh_base} "root@${_vm_ip}" "if [ -f /etc/doas.conf ] && grep -q '^permit nopass ' /etc/doas.conf 2> '/dev/null'; then printf 'permit persist %s as root\n' '${_vm_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf; fi; if command -v sudo > '/dev/null' 2>&1; then printf '%s ALL=(ALL:ALL) ALL\n' '${_vm_user}' > '/etc/sudoers.d/90-vm-${_vm_user}' && chmod 0440 '/etc/sudoers.d/90-vm-${_vm_user}'; fi" || true
+				${_ssh_base} "root@${_vm_ip}" /bin/sh -s -- "${_vm_user}" << 'PEOF' || true
+if [ -f /etc/doas.conf ] && grep -q '^permit nopass ' /etc/doas.conf 2> '/dev/null'; then printf 'permit persist %s as root\n' "$1" > /etc/doas.conf && chmod 0600 /etc/doas.conf; fi; command -v sudo > '/dev/null' 2>&1 && { printf '%s ALL=(ALL:ALL) ALL\n' "$1" > "/etc/sudoers.d/90-vm-$1" && chmod 0440 "/etc/sudoers.d/90-vm-$1"; }
+PEOF
 			fi
 			;;
 		nb)

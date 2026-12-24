@@ -92,22 +92,22 @@ def _win_cpu_flags() -> str:
     try:
         fn = ctypes.windll.kernel32.IsProcessorFeaturePresent
         fn.argtypes, fn.restype = [ctypes.c_uint32], ctypes.c_int
-    except Exception:
+    except (AttributeError, OSError):
         return ""
     found: list[str] = []
-    if fn(13):  # PF_SSE3_INSTRUCTIONS_AVAILABLE
+    if fn(13):
         found.append("sse3")
-    if fn(37):  # PF_SSSE3_INSTRUCTIONS_AVAILABLE
+    if fn(37):
         found.append("ssse3")
-    if fn(38):  # PF_SSE4_1_INSTRUCTIONS_AVAILABLE
+    if fn(38):
         found.append("sse4_1")
-    if fn(39):  # PF_SSE4_2_INSTRUCTIONS_AVAILABLE
+    if fn(39):
         found.append("sse4_2")
-    if fn(40):  # PF_AVX_INSTRUCTIONS_AVAILABLE
+    if fn(40):
         found.append("avx")
-    if fn(41):  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+    if fn(41):
         found.extend(["avx2", "bmi1", "bmi2", "fma", "movbe", "f16c"])
-    if fn(42):  # PF_AVX512F_INSTRUCTIONS_AVAILABLE
+    if fn(42):
         found.extend(["avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"])
     return " ".join(found)
 
