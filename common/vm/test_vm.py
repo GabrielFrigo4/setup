@@ -254,7 +254,7 @@ class DefaultsTests(unittest.TestCase):
             with redirect_stderr(err):
                 defaults.warn_x86_64_v3("Rocky Linux")
             self.assertIn("x86-64-v3", err.getvalue())
-        v3 = "avx2 bmi1 bmi2 fma movbe f16c"
+        v3 = "sse3 lahf_lm cx16 popcnt sse4_1 sse4_2 ssse3 avx avx2 bmi1 bmi2 f16c fma lzcnt movbe osxsave"
         with mock.patch.dict(
             os.environ,
             {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": v3},
@@ -444,7 +444,7 @@ class ImagesTests(unittest.TestCase):
 
         with mock.patch.dict(
             os.environ,
-            {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": "avx2 bmi1 bmi2 fma movbe f16c"},
+            {"SETUP_CPU_ARCH_OVERRIDE": "x86_64", "SETUP_CPU_FLAGS_OVERRIDE": "sse3 lahf_lm cx16 popcnt sse4_1 sse4_2 ssse3 avx avx2 bmi1 bmi2 f16c fma lzcnt movbe osxsave"},
         ):
             rocky_v3 = images.resolve_vm_image("lx", "amd64", "qcow2", distro="rocky", client=http)
         assert rocky_v3 is not None
