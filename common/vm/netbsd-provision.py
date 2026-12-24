@@ -208,9 +208,10 @@ def _boot_to_shell(con):
         if pat == b"Choose an option":
             con.write_frame(b"3")
             con.expect([b"> "])
-        con.write_frame(b"consdev com0,115200\r")
+        send = con.write_frame if con.win_pipe else (lambda b: os.write(con.fd, b))
+        send(b"consdev com0,115200\r")
         con.expect([b"> "])
-        con.write_frame(b"boot\r")
+        send(b"boot\r")
         booted = True
     con.write_frame(b"root\r")
     while True:
