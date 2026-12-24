@@ -218,17 +218,18 @@ case "${_action}" in
 			# shellcheck disable=SC2086
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--machine q35 --memory "${_ram_mb}" --vcpus "${_cpus}" --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
-				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
-				--network network=default,model=virtio \
-				${_fs_arg} \
-				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
-				--import --noautoconsole
+				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" --network network=default,model=virtio \
+				--tpm none --memballoon none --clock hpet_present=yes --controller type=usb,model=none ${_fs_arg} \
+				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} --import --print-xml \
+				| _virsh define /dev/stdin > "/dev/null"
+			_virsh start --paused "${_vm_name}" > "/dev/null"
 			_nb_tty="$(_virsh ttyconsole "${_vm_name}" 2> "/dev/null" | head -n 1 || true)"
 			if [ -n "${_nb_tty}" ] && [ -e "${_nb_tty}" ]; then
-				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" \
-					"${_nb_tty}" "${_vm_name}" "${_vm_user}" "$(_vm_find_ssh_pubkey)" "" "" 480 || { _ui_err "Provisionamento NetBSD falhou em '${_vm_name}'."; exit 1; }
+				${ELEVATE} env PYTHONDONTWRITEBYTECODE=1 python3 -B "${_setup_root}/common/vm/netbsd-provision.py" "${_nb_tty}" "${_vm_name}" "${_vm_user}" "$(_vm_find_ssh_pubkey)" "" "" 480 &
+				_nb_pid=$!; sleep 0.3; _virsh resume "${_vm_name}" > "/dev/null"
+				wait "${_nb_pid}" || { _ui_err "Provisionamento NetBSD falhou em '${_vm_name}'."; exit 1; }
 			else
-				_ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}' se o SSH ainda nao estiver ativo."
+				_virsh resume "${_vm_name}" > "/dev/null"; _ui_warn "NetBSD iniciado no KVM sem PTY; conclua o 1o login em 'virsh console ${_vm_name}'."
 			fi
 		fi
 		_ui_ok "VM '${_vm_name}' provisionada no KVM!"
@@ -242,7 +243,7 @@ case "${_action}" in
 		_k_ip="$(_virsh domifaddr "${_vm_name}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
 		_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true
 		_virsh undefine "${_vm_name}" --nvram --snapshots-metadata --remove-all-storage 2> "/dev/null" || _virsh undefine "${_vm_name}" --remove-all-storage > "/dev/null" 2>&1 || _virsh undefine "${_vm_name}" > "/dev/null" 2>&1 || true
-		${ELEVATE} rm -f "${_pool_dir}/${_vm_name}-cidata.iso" "${_pool_dir}/${_vm_name}.qcow2" 2> "/dev/null" || true
+		${ELEVATE} rm -f "${_pool_dir}/${_vm_name}-cidata.iso" "${_pool_dir}/${_vm_name}-autounattend.iso" "${_pool_dir}/${_vm_name}.qcow2" 2> "/dev/null" || true
 		[ -n "${_k_ip}" ] && _vm_clean_known_hosts "${_k_ip}"
 		_vm_state_delete "${_vm_name}"
 		_ui_ok "VM '${_vm_name}' removida sem vestígios!"
