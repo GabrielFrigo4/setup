@@ -8,14 +8,25 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
 
+TARGET_USER="${TARGET_USER:-${DOAS_USER:-${SUDO_USER:-$(id -un)}}}"
+
+_wireshark_ensure_group() {
+	if getent group wireshark > "/dev/null" 2>&1; then
+		if command -v usermod > "/dev/null" 2>&1; then
+			${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
+		elif command -v addgroup > "/dev/null" 2>&1; then
+			${ELEVATE} addgroup "${TARGET_USER}" wireshark 2> "/dev/null" || true
+		fi
+	fi
+}
+
 if command -v wireshark > "/dev/null" 2>&1 || command -v tshark > "/dev/null" 2>&1; then
-	_ui_ok "Wireshark já está instalado."
+	_wireshark_ensure_group
+	_ui_ok "Wireshark já está instalado; permissões de grupo verificadas para '${TARGET_USER}'."
 	exit 0
 fi
 
 _ui_step "Instalando Wireshark e configurando permissões de captura..."
-
-TARGET_USER="${DOAS_USER:-${SUDO_USER:-$(id -un)}}"
 
 if command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pkg install --yes net/wireshark
@@ -33,11 +44,9 @@ if command -v pkg > "/dev/null" 2>&1; then
 	${ELEVATE} pw groupmod wheel -m "${TARGET_USER}" 2> "/dev/null" || true
 elif command -v dnf > "/dev/null" 2>&1; then
 	${ELEVATE} dnf install --assumeyes wireshark wireshark-cli
-	getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
 elif command -v apt > "/dev/null" 2>&1; then
 	${ELEVATE} apt update -qq 2> "/dev/null" || true
 	${ELEVATE} apt install --yes wireshark tshark 2> "/dev/null" || true
-	getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
 	if [ -n "${MSYSTEM-}" ]; then
 		if command -v winget.exe > "/dev/null" 2>&1; then
@@ -45,7 +54,6 @@ elif command -v pacman > "/dev/null" 2>&1; then
 		fi
 	else
 		${ELEVATE} pacman -S --needed --noconfirm wireshark-qt wireshark-cli
-		getent group wireshark > "/dev/null" 2>&1 && ${ELEVATE} usermod --append --groups wireshark "${TARGET_USER}" 2> "/dev/null" || true
 	fi
 elif command -v apk > "/dev/null" 2>&1; then
 	${ELEVATE} apk add --no-cache wireshark tshark 2> "/dev/null" || true
@@ -66,4 +74,5 @@ else
 	exit 1
 fi
 
+_wireshark_ensure_group
 _ui_ok "Wireshark instalado e usuário '${TARGET_USER}' autorizado para captura!"
