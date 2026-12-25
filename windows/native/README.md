@@ -19,32 +19,33 @@ Reúne o ferramental de provisionamento nativo para estações de trabalho Windo
 
 ## 📂 Catálogo Categorizado
 
-| Subdiretório / Arquivo | Arquivo                                              | Descrição                                                                              |
-| :--------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| **`pkg/winget.json`**  | [`pkg/winget.json`](pkg/winget.json)                 | Manifesto declarativo oficial de pacotes Winget e Microsoft Store                      |
-| **`pkg/winget.cmd`**   | [`pkg/winget.cmd`](pkg/winget.cmd)                   | Importa `winget.json` (`winget import`) e fixa toolchains essenciais (`winget pin`)    |
-| **`pkg/scoop.cmd`**    | [`pkg/scoop.cmd`](pkg/scoop.cmd)                     | Setup idempotente do Scoop com buckets e ferramentas portáteis                         |
-| **`registry/`**        | [`registry/utf8.reg`](registry/utf8.reg)             | Força Code Page 65001 (UTF-8) global no Prompt de Comando (`cmd.exe`)                  |
-| **`registry/`**        | [`registry/altgr2alt.reg`](registry/altgr2alt.reg)   | Mapeia a tecla AltGr para funcionar como tecla Alt esquerda                            |
-| **`registry/`**        | [`registry/emacs.reg`](registry/emacs.reg)           | Associação `.el` e menu de contexto para `emacsclientw.exe`                            |
-| **`registry/`**        | [`registry/gcc.reg`](registry/gcc.reg)               | Variáveis de inclusão e biblioteca para toolchains MSYS2                               |
-| **`hyper-v.cmd`**      | [`hyper-v.cmd`](hyper-v.cmd)                         | Instala pacotes DISM e habilita o recurso Microsoft-Hyper-V                            |
-| **`fonts/`**           | [`fonts/fonts.ps1`](fonts/fonts.ps1)                 | Baixa e registra Carlito e Nerd Fonts (`JetBrainsMono`, `RobotoMono`, `MesloLGS`)      |
-| **`shell/`**           | [`shell/oh-my-posh.cmd`](shell/oh-my-posh.cmd)       | Instalação do binário Oh-My-Posh via Winget                                            |
-| **`security/`**        | [`security/ghidra.cmd`](security/ghidra.cmd)         | Instalação automatizada do Ghidra SRE (NSA) portátil                                   |
-| **`security/`**        | [`security/binaries.cmd`](security/binaries.cmd)     | Utilitários de análise de binários (XPEViewer, XELFViewer, Detect It Easy)             |
-| **`security/`**        | [`security/debuggers.cmd`](security/debuggers.cmd)   | Instalação e plugins do x64dbg Plugin Manager                                          |
-| **`security/`**        | [`security/assemblers.cmd`](security/assemblers.cmd) | Flat Assembler Suite (FASM, FASMG, FASMARM)                                            |
-| **`security/`**        | [`security/ropgadget.cmd`](security/ropgadget.cmd)   | Wrapper para chamadas do ROPgadget no Prompt de Comando                                |
-| **`dev-tools.cmd`**    | [`dev-tools.cmd`](dev-tools.cmd)                     | Visual Studio Community, Windows Terminal, PowerToys, Sysinternals, CMake e `uv`       |
-| **`languages/`**       | [`languages/python.cmd`](languages/python.cmd)       | Provisionamento do Python, `uv` e módulos TUI/GUI/Visão/Docs/Ollama via Winget e `pip` |
-| **`llm/`**             | [`llm/ollama.cmd`](llm/ollama.cmd)                   | Instalação do servidor de inferência Ollama via Winget                                 |
-| **`office/`**          | [`office/libreoffice.cmd`](office/libreoffice.cmd)   | Provisionamento do LibreOffice Suite (`soffice.exe`) via Winget                        |
-| **`office/`**          | [`office/collabora.cmd`](office/collabora.cmd)       | Provisionamento do Collabora Office Desktop via Winget / Microsoft Store               |
-| **`graphics/`**        | [`graphics/blender.cmd`](graphics/blender.cmd)       | Provisionamento do Blender 3D Suite via Winget                                         |
-| **`shaders.cmd`**      | [`shaders.cmd`](shaders.cmd)                         | Toolchains de shaders (Vulkan SDK, DXC, Slang via winget/vcpkg)                        |
-| **`setup.ps1`**        | [`setup.ps1`](setup.ps1)                             | Módulos PowerShell, WinNAT IANA e atalhos de inicialização rápida (Emacs & Ollama)     |
-| **`workspace.ps1`**    | [`workspace.ps1`](workspace.ps1)                     | Cria `~/Workspace`, clona os 6 repositórios hub e executa `make clone`                 |
+| Subdiretório / Arquivo       | Arquivo                                              | Descrição                                                                              |
+| :--------------------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------- |
+| **`pkg/winget.json`**        | [`pkg/winget.json`](pkg/winget.json)                 | Manifesto declarativo oficial de pacotes Winget e Microsoft Store                      |
+| **`pkg/winget.cmd`**         | [`pkg/winget.cmd`](pkg/winget.cmd)                   | Importa `winget.json` (`winget import`) e fixa toolchains essenciais (`winget pin`)    |
+| **`pkg/scoop.cmd`**          | [`pkg/scoop.cmd`](pkg/scoop.cmd)                     | Setup idempotente do Scoop com buckets e ferramentas portáteis                         |
+| **`registry/`**              | [`registry/utf8.reg`](registry/utf8.reg)             | Força Code Page 65001 (UTF-8) global no Prompt de Comando (`cmd.exe`)                  |
+| **`registry/`**              | [`registry/altgr2alt.reg`](registry/altgr2alt.reg)   | Mapeia a tecla AltGr para funcionar como tecla Alt esquerda                            |
+| **`registry/`**              | [`registry/emacs.reg`](registry/emacs.reg)           | Associação `.el` e menu de contexto para `emacsclientw.exe`                            |
+| **`registry/`**              | [`registry/gcc.reg`](registry/gcc.reg)               | Variáveis de inclusão e biblioteca para toolchains MSYS2                               |
+| **`hyper-v.cmd`**            | [`hyper-v.cmd`](hyper-v.cmd)                         | Instala pacotes DISM e habilita o recurso Microsoft-Hyper-V                            |
+| **`fonts/`**                 | [`fonts/fonts.ps1`](fonts/fonts.ps1)                 | Baixa e registra Carlito e Nerd Fonts (`JetBrainsMono`, `RobotoMono`, `MesloLGS`)      |
+| **`shell/`**                 | [`shell/oh-my-posh.cmd`](shell/oh-my-posh.cmd)       | Instalação do binário Oh-My-Posh via Winget                                            |
+| **`security/`**              | [`security/ghidra.cmd`](security/ghidra.cmd)         | Instalação automatizada do Ghidra SRE (NSA) portátil                                   |
+| **`security/`**              | [`security/binaries.cmd`](security/binaries.cmd)     | Utilitários de análise de binários (XPEViewer, XELFViewer, Detect It Easy)             |
+| **`security/`**              | [`security/debuggers.cmd`](security/debuggers.cmd)   | Instalação e plugins do x64dbg Plugin Manager                                          |
+| **`security/`**              | [`security/assemblers.cmd`](security/assemblers.cmd) | Flat Assembler Suite (FASM, FASMG, FASMARM)                                            |
+| **`security/`**              | [`security/ropgadget.cmd`](security/ropgadget.cmd)   | Wrapper para chamadas do ROPgadget no Prompt de Comando                                |
+| **`dev-tools.cmd`**          | [`dev-tools.cmd`](dev-tools.cmd)                     | Visual Studio Community, Windows Terminal, PowerToys, Sysinternals, CMake e `uv`       |
+| **`languages/`**             | [`languages/python.cmd`](languages/python.cmd)       | Provisionamento do Python, `uv` e módulos TUI/GUI/Visão/Docs/Ollama via Winget e `pip` |
+| **`llm/`**                   | [`llm/ollama.cmd`](llm/ollama.cmd)                   | Instalação do servidor de inferência Ollama via Winget                                 |
+| **`office/`**                | [`office/libreoffice.cmd`](office/libreoffice.cmd)   | Provisionamento do LibreOffice Suite (`soffice.exe`) via Winget                        |
+| **`office/`**                | [`office/collabora.cmd`](office/collabora.cmd)       | Provisionamento do Collabora Office Desktop via Winget / Microsoft Store               |
+| **`graphics/`**              | [`graphics/blender.cmd`](graphics/blender.cmd)       | Provisionamento do Blender 3D Suite via Winget                                         |
+| **`shaders.cmd`**            | [`shaders.cmd`](shaders.cmd)                         | Toolchains de shaders (Vulkan SDK, DXC, Slang via winget/vcpkg)                        |
+| **`antigravity-remote.ps1`** | [`antigravity-remote.ps1`](antigravity-remote.ps1)   | Configura daemon persistente do `agy remote-control`, `config.json` e `powercfg` AC    |
+| **`setup.ps1`**              | [`setup.ps1`](setup.ps1)                             | Módulos PowerShell, WinNAT IANA e atalhos de inicialização rápida (Emacs & Ollama)     |
+| **`workspace.ps1`**          | [`workspace.ps1`](workspace.ps1)                     | Cria `~/Workspace`, clona os 6 repositórios hub e executa `make clone`                 |
 
 ---
 
@@ -57,6 +58,7 @@ windows\native\pkg\winget.cmd
 windows\native\pkg\scoop.cmd
 pwsh -ExecutionPolicy Bypass -File windows\native\setup.ps1
 pwsh -ExecutionPolicy Bypass -File windows\native\workspace.ps1
+pwsh -ExecutionPolicy Bypass -File windows\native\antigravity-remote.ps1
 ```
 
 ## Higiene de `PATH` e Shims MSYS2 (`setup.ps1`)
