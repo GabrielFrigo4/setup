@@ -113,6 +113,7 @@ load_rc_config "\${name}"
 : "\${antigravity_remote_enable:=NO}"
 : "\${antigravity_remote_runas:=${_ag_user}}"
 : "\${antigravity_remote_home:=${_ag_home}}"
+: "\${antigravity_remote_workdir:=\${antigravity_remote_home}/Workspace}"
 : "\${antigravity_remote_log:=${_ag_log_file}}"
 : "\${antigravity_remote_nice:=${_ag_nice}}"
 
@@ -122,10 +123,13 @@ command="/usr/sbin/daemon"
 antigravity_remote_env="HOME=\${antigravity_remote_home} USER=\${antigravity_remote_runas} LOGNAME=\${antigravity_remote_runas} PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin XDG_CONFIG_HOME=\${antigravity_remote_home}/.config XDG_DATA_HOME=\${antigravity_remote_home}/.local/share"
 
 start_precmd="\${name}_prestart"
-command_args="-f -r -R 10 -t \${name} -P \${pidfile} -u \${antigravity_remote_runas} -o \${antigravity_remote_log} /usr/bin/env \${antigravity_remote_env} /usr/bin/nice -n \${antigravity_remote_nice} /usr/local/bin/agy remote-control serve"
+command_args="-f -r -R 10 -t \${name} -P \${pidfile} -u \${antigravity_remote_runas} -o \${antigravity_remote_log} /usr/bin/env -C \${antigravity_remote_workdir} \${antigravity_remote_env} /usr/bin/nice -n \${antigravity_remote_nice} /usr/local/bin/agy remote-control serve"
 
 antigravity_remote_prestart()
 {
+	if [ ! -d "\${antigravity_remote_workdir}" ]; then
+		install -d -o "\${antigravity_remote_runas}" -m 0755 "\${antigravity_remote_workdir}"
+	fi
 	if [ ! -f "\${antigravity_remote_log}" ]; then
 		install -o "\${antigravity_remote_runas}" -g wheel -m 0640 /dev/null "\${antigravity_remote_log}"
 	fi

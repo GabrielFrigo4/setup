@@ -116,8 +116,14 @@ if ($AppProcs) {
 	Write-Warning "Antigravity App esta em execucao; feche-o para evitar sessao remota duplicada."
 }
 
+$WorkDir = Join-Path $env:USERPROFILE "Workspace"
+if (-not (Test-Path -LiteralPath $WorkDir)) {
+	New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
+}
+
 $TaskName = "AntigravityCliDaemon"
 $Task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$TaskWorkDirChanged = $false
 if (-not $Task) {
 	Write-Host "[*] Registrando daemon via agy remote-control start --name $RemoteName..." -ForegroundColor Cyan
 	& $AgyBin remote-control start --name $RemoteName 2>&1 | Out-Null
@@ -125,7 +131,7 @@ if (-not $Task) {
 }
 
 if (-not $Task) {
-	$Action = New-ScheduledTaskAction -Execute $AgyBin -Argument "remote-control serve"
+	$Action = New-ScheduledTaskAction -Execute $AgyBin -Argument "remote-control serve" -WorkingDirectory $WorkDir
 	$Trigger = New-ScheduledTaskTrigger -AtStartup
 	$Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Highest
 	$Settings = New-ScheduledTaskSettingsSet `
@@ -139,7 +145,8 @@ if (-not $Task) {
 	Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
 	Write-Host "[v] Tarefa '$TaskName' registrada." -ForegroundColor Green
 } else {
-	$Action = New-ScheduledTaskAction -Execute $AgyBin -Argument "remote-control serve"
+	$TaskWorkDirChanged = $Task.Actions[0].WorkingDirectory -ine $WorkDir
+	$Action = New-ScheduledTaskAction -Execute $AgyBin -Argument "remote-control serve" -WorkingDirectory $WorkDir
 	$Trigger = New-ScheduledTaskTrigger -AtStartup
 	$Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Highest
 	$Settings = New-ScheduledTaskSettingsSet `
@@ -155,7 +162,7 @@ if (-not $Task) {
 }
 
 $TaskNow = Get-ScheduledTask -TaskName $TaskName
-if ($ConfigChanged -and $TaskNow.State -eq "Running") {
+if (($ConfigChanged -or $TaskWorkDirChanged) -and $TaskNow.State -eq "Running") {
 	Stop-ScheduledTask -TaskName $TaskName
 	Start-Sleep -Seconds 1
 	Start-ScheduledTask -TaskName $TaskName

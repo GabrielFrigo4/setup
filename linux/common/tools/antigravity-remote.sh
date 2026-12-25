@@ -15,6 +15,7 @@ _cfg_file="${_cfg_dir}/config.json"
 _unit_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user"
 _unit_name="antigravity-cli-daemon.service"
 _unit_file="${_unit_dir}/${_unit_name}"
+_work_dir="${HOME}/Workspace"
 _autostart_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
 _dry_run="${SETUP_DRY_RUN:-0}"
 
@@ -176,6 +177,7 @@ if pgrep -f 'Antigravity\.AppImage' > "/dev/null" 2>&1; then
 	_ui_warn "Antigravity App ativo; feche-o para evitar sessão remota duplicada."
 fi
 
+mkdir -p "${_work_dir}"
 mkdir -p "${_unit_dir}"
 _unit_path_env="${HOME}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 _unit_tmp="${_unit_file}.tmp.$$"
@@ -188,6 +190,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+WorkingDirectory=%h/Workspace
 ExecStart=${_agy_bin} remote-control serve
 Restart=always
 RestartSec=10
