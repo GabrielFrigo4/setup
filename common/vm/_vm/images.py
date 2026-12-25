@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from . import _isa, defaults, ui
+from . import defaults, ui
 
 _CHUNK_SIZE = 1024 * 1024
 _USAGE = (
@@ -324,11 +324,12 @@ def _resolve_linux(
         return _resolve_alpine(arch, fmt, version, fs, client)
     if distro_key == "rocky":
         if not version:
-            ok, reason = _isa.check_compat("rocky")
-            if arch == "amd64" and not ok:
+            if arch == "amd64" and not defaults.cpu_supports_x86_64_v3():
                 ui.err(
-                    f"Host incompatível com Rocky Linux atual ({reason}). "
-                    "Escolha outra distro ou informe --version explicitamente."
+                    "CPU x86_64 deste host não suporta x86-64-v3 "
+                    "(AVX2/BMI1/BMI2/FMA/MOVBE/F16C), exigido pela release atual "
+                    "do Rocky Linux. Escolha outra distro ou informe --version "
+                    "explicitamente."
                 )
                 return None
             body = client.fetch_text("https://dl.rockylinux.org/pub/rocky/")
@@ -443,7 +444,7 @@ def _resolve_openbsd(
         for cand in candidates:
             sub_listing = client.fetch_text(f"{mirror}/{cand}/{arch}/")
             target_pat = (
-                rf"cd{cand.replace('.', '')}\.iso" if use_iso else r"bsd\.rd"
+                rf"install{cand.replace('.', '')}\.iso" if use_iso else r"bsd\.rd"
             )
             if re.search(target_pat, sub_listing):
                 ver = cand
@@ -455,7 +456,7 @@ def _resolve_openbsd(
             )
             return None
     if use_iso:
-        iso_name = f"cd{ver.replace('.', '')}.iso"
+        iso_name = f"install{ver.replace('.', '')}.iso"
         return ImageSpec(
             guest="ob",
             arch=arch,
@@ -643,11 +644,6 @@ def decompress_image(dl_path: Path, final_path: Path) -> bool:
         dl_path.unlink(missing_ok=True)
         return True
     if suffix == ".zst":
-        if _compat.HAS_ZSTD:
-            with _compat.open_zstd(dl_path, "rb") as src, final_path.open("wb") as dst:
-                shutil.copyfileobj(src, dst, _CHUNK_SIZE)
-            dl_path.unlink(missing_ok=True)
-            return True
         if shutil.which("zstd"):
             return (
                 subprocess.run(

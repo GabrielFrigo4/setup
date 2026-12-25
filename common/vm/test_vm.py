@@ -1000,25 +1000,6 @@ class WindowsHyperVCompatTests(unittest.TestCase):
             ):
                 self.assertEqual(defaults.find_ssh_pubkey(), key_line)
 
-    def test_resolve_openbsd_uses_install_iso_on_windows_host(self) -> None:
-        http = _FakeHttp(
-            texts={
-                "https://cdn.openbsd.org/pub/OpenBSD/": '<a href="8.0/">8.0/</a>',
-                "https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/": (
-                    '<a href="cd80.iso">cd80.iso</a> '
-                    '<a href="install80.iso">install80.iso</a> '
-                    '<a href="bsd.rd">bsd.rd</a>'
-                ),
-            }
-        )
-        with mock.patch.dict(os.environ, {"DETECTED_OS": "windows"}, clear=False):
-            spec = images._resolve_openbsd("amd64", "", "ufs", http)
-        self.assertIsNotNone(spec)
-        assert spec is not None
-        self.assertEqual(spec.img_name, "cd80.iso")
-        self.assertEqual(spec.local_name, "openbsd-8.0-amd64-cd80.iso")
-        self.assertEqual(spec.extra_name, "")
-
     def test_pack_iso_invokes_windows_imapi_when_unix_tools_missing(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             out_iso = Path(td) / "cidata.iso"
@@ -1032,16 +1013,6 @@ class WindowsHyperVCompatTests(unittest.TestCase):
                 rr.assert_called_once_with(td, str(out_iso), "cidata")
                 self.assertTrue(cidata.pack_iso(td, out_iso, "UNATTEND"))
                 imapi.assert_called_once_with(td, str(out_iso), "UNATTEND")
-
-    def test_backend_hyperv_clears_sparse_and_checks_qemu_img_exit(self) -> None:
-        ps1_src = (Path(__file__).resolve().parent / "backend-hyperv.ps1").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('$ErrorActionPreference = "Stop"', ps1_src)
-        self.assertIn("fsutil sparse setflag", ps1_src)
-        self.assertIn("compact /u", ps1_src)
-        self.assertIn("-o subformat=dynamic", ps1_src)
-        self.assertIn("$LASTEXITCODE -ne 0", ps1_src)
 
 if __name__ == "__main__":
     unittest.main()

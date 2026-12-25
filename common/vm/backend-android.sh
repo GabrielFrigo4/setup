@@ -137,7 +137,7 @@ _ad_x86_create() {
 				--disk "path=${_pool}/${_vm_name}.qcow2,format=qcow2,bus=virtio" \
 				--network network=default,model=virtio --os-variant generic ${_kgfx} --noautoconsole
 			;;
-		macos|netbsd)
+		macos|netbsd|windows)
 			_qdir="${XDG_DATA_HOME:-${HOME}/.local/share}/vms/${_vm_name}"
 			mkdir -p "${_qdir}"
 			qemu-img create -f qcow2 "${_qdir}/disk0.qcow2" "${_disk}" > "/dev/null"
@@ -219,14 +219,14 @@ case "${_action}" in
 		case "${_engine}" in
 			waydroid) ${ELEVATE} systemctl start waydroid-container 2> "/dev/null" || true; waydroid session start > "/dev/null" 2>&1 & [ "${_vm_gui}" -eq 1 ] && waydroid show-full-ui > "/dev/null" 2>&1 & ;;
 			emulator) _sdk="$(_resolve_sdk)"; _eflags=""; [ "${_vm_gui}" -eq 0 ] && _eflags="-no-window -no-audio"; nohup "${_sdk}/emulator/emulator" -avd "${_vm_name}" ${_eflags} > "/dev/null" 2>&1 & ;;
-			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm start "${_vm_name}" ;; linux) virsh start "${_vm_name}" ;; macos|netbsd) sh "${_setup_root}/common/vm/backend-qemu.sh" start "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl start "${_vm_name}" ;; esac ;;
+			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm start "${_vm_name}" ;; linux) virsh start "${_vm_name}" ;; macos|netbsd|windows) sh "${_setup_root}/common/vm/backend-qemu.sh" start "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl start "${_vm_name}" ;; esac ;;
 		esac
 		;;
 	stop)
 		case "${_engine}" in
 			waydroid) waydroid session stop 2> "/dev/null" || true; ${ELEVATE} systemctl stop waydroid-container 2> "/dev/null" || true ;;
 			emulator) command -v adb > "/dev/null" 2>&1 && adb emu kill > "/dev/null" 2>&1 || true ;;
-			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm stop "${_vm_name}" ;; linux) virsh shutdown "${_vm_name}" ;; macos|netbsd) sh "${_setup_root}/common/vm/backend-qemu.sh" stop "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl stop "${_vm_name}" ;; esac ;;
+			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm stop "${_vm_name}" ;; linux) virsh shutdown "${_vm_name}" ;; macos|netbsd|windows) sh "${_setup_root}/common/vm/backend-qemu.sh" stop "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl stop "${_vm_name}" ;; esac ;;
 		esac
 		;;
 	restart) "$0" stop "${_vm_name}" --engine "${_engine}" 2> "/dev/null" || true; sleep 1; "$0" start "${_vm_name}" --engine "${_engine}" ;;
@@ -246,7 +246,7 @@ case "${_action}" in
 		case "${_engine}" in
 			waydroid) waydroid session stop 2> "/dev/null" || true; ${ELEVATE} waydroid container stop 2> "/dev/null" || true ;;
 			emulator) _sdk="$(_resolve_sdk || true)"; [ -n "${_sdk}" ] && "${_sdk}/cmdline-tools/latest/bin/avdmanager" delete avd -n "${_vm_name}" || true ;;
-			x86)      case "${DETECTED_OS}" in freebsd) sh "${_setup_root}/common/vm/backend-bhyve.sh" destroy "${_vm_name}" ${_farg} ;; linux) sh "${_setup_root}/common/vm/backend-kvm.sh" destroy "${_vm_name}" ${_farg} ;; macos|netbsd) sh "${_setup_root}/common/vm/backend-qemu.sh" destroy "${_vm_name}" ${_farg} ;; openbsd) sh "${_setup_root}/common/vm/backend-vmm.sh" destroy "${_vm_name}" ${_farg} ;; illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" destroy "${_vm_name}" ${_farg} ;; esac ;;
+			x86)      case "${DETECTED_OS}" in freebsd) sh "${_setup_root}/common/vm/backend-bhyve.sh" destroy "${_vm_name}" ${_farg} ;; linux) sh "${_setup_root}/common/vm/backend-kvm.sh" destroy "${_vm_name}" ${_farg} ;; macos|netbsd|windows) sh "${_setup_root}/common/vm/backend-qemu.sh" destroy "${_vm_name}" ${_farg} ;; openbsd) sh "${_setup_root}/common/vm/backend-vmm.sh" destroy "${_vm_name}" ${_farg} ;; illumos) sh "${_setup_root}/common/vm/backend-illumos-bhyve.sh" destroy "${_vm_name}" ${_farg} ;; esac ;;
 		esac
 		rm -f "${_state_file}" 2> "/dev/null" || true
 		;;

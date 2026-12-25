@@ -12,10 +12,9 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
-import sys
 from pathlib import Path
 
-from . import _isa, cidata, defaults, images, state, ui
+from . import cidata, defaults, images, state, ui
 from .profile import ProvisionProfile
 
 _SHORT_USAGE = (
@@ -71,6 +70,7 @@ class CreateOptions:
     disk_explicit: bool = False
     keep_image: bool = False
     dry_run: bool = False
+    allow_tcg: bool = False
     version: str = ""
     fs: str = "ufs"
     distro: str = ""
@@ -254,129 +254,6 @@ def _run_checked(argv: list[str], env: dict[str, str]) -> int:
     return subprocess.run(argv, env=env, check=False).returncode
 
 
-def _dispatch_windows(
-    opts: CreateOptions, img_path: str, vm_dir: Path, env: dict[str, str]
-) -> tuple[int, str]:
-    ssh_key = ""
-    if opts.guest_id in ("nb", "ob"):
-        ssh_key = defaults.find_ssh_pubkey() or ""
-        if not ssh_key:
-            label = "NetBSD" if opts.guest_id == "nb" else "OpenBSD"
-            ui.err(f"Nenhuma chave pública SSH encontrada para provisionar {label}.")
-            return 1, ""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        ci_iso = ""
-        if opts.guest_id == "wn":
-            ci_iso = os.path.join(tmp, "autounattend.iso")
-            if not cidata.build_windows_unattend_iso(
-                opts.vm_name, opts.vm_user, "", "", ci_iso
-            ):
-                return 1, ""
-        elif opts.guest_id in ("lx", "fb", "ix"):
-            use_img = opts.guest_id != "ix" and shutil.which("qemu-img") is not None
-            ci_iso = os.path.join(tmp, "cidata.img" if use_img else "cidata.iso")
-            if not cidata.build_cidata_iso(
-                opts.guest_id,
-                opts.vm_name,
-                opts.vm_user,
-                "",
-                "",
-                ci_iso,
-                server=opts.profile.is_server(),
-                distro=opts.distro or ("debian" if opts.guest_id == "lx" else ""),
-            ):
-                return 1, ""
-        win_ci = _cygpath_w(ci_iso) if ci_iso else ""
-        win_img = _cygpath_w(img_path)
-        ps_exe = (
-            shutil.which("pwsh.exe")
-            or shutil.which("pwsh")
-            or shutil.which("powershell.exe")
-            or shutil.which("powershell")
-            or "pwsh"
-        )
-        win_ps = _cygpath_w(str(vm_dir / "backend-hyperv.ps1"))
-        rc = _run_checked(
-            [
-                ps_exe,
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                win_ps,
-                "create",
-                opts.vm_name,
-                "-GuestId",
-                opts.guest_id,
-                "-ImagePath",
-                win_img,
-                "-IsoPath",
-                win_ci,
-                "-Memory",
-                opts.ram,
-                "-Cpus",
-                opts.cpus,
-                "-DiskSize",
-                opts.disk,
-            ],
-            env,
-        )
-        if rc != 0:
-            return rc, ""
-
-        def _rollback_vm() -> None:
-            subprocess.run(
-                [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", win_ps, "destroy", opts.vm_name],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                env=env,
-                check=False,
-            )
-
-        if opts.guest_id == "nb":
-            from . import hyperv_console
-
-            ui.step(f"Provisionando NetBSD '{opts.vm_name}' via Msvm_Keyboard (Hyper-V Gen 1)...")
-            ok_nb, nb_ip = hyperv_console.provision_netbsd_hyperv(
-                opts.vm_name, opts.vm_user, ssh_key, win_ps
-            )
-            if not ok_nb:
-                _rollback_vm()
-                return 1, ""
-            return 0, nb_ip
-        elif opts.guest_id == "ob":
-            from . import hyperv_openbsd
-
-            if not hyperv_openbsd.run_openbsd_hyperv_autoinstall(
-                opts.vm_name, opts.vm_user, ssh_key
-            ):
-                _rollback_vm()
-                return 1, ""
-        import re as _re
-        import time as _time
-
-        resolved_ip = ""
-        for _attempt in range(15):
-            proc = subprocess.run(
-                [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", win_ps, "ip", opts.vm_name],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                env=env,
-                check=False,
-            )
-            for _line in proc.stdout.replace("\r", "").splitlines():
-                _cand = _line.strip()
-                if _re.match(r"^\d+\.\d+\.\d+\.\d+$", _cand) and not _cand.startswith(("169.254.", "127.", "0.")):
-                    resolved_ip = _cand
-                    break
-            if resolved_ip:
-                break
-            _time.sleep(3)
-        return 0, resolved_ip
-
-
 def _apply_size_defaults(opts: CreateOptions) -> None:
     if opts.guest_id == "mx":
         if not opts.ram_explicit and not os.environ.get("VM_RAM"):
@@ -426,7 +303,7 @@ def _dispatch_backend(
             return rc, vm_ip, ssh_port
         resolved = "" if opts.guest_id == "wn" else _kvm_resolve_ip(setup_root, opts.vm_name)
         return 0, resolved, ssh_port
-    if current_os in ("macos", "netbsd"):
+    if current_os in ("macos", "netbsd", "windows"):
         if opts.guest_id == "mx" and current_os == "macos":
             script = str(vm_dir / "backend-macos-vz.sh")
             rc = _run_checked(
@@ -465,37 +342,8 @@ def _dispatch_backend(
             env,
         )
         return rc, vm_ip, ssh_port
-    if current_os == "windows":
-        rc, resolved = _dispatch_windows(opts, img_path, vm_dir, env)
-        return rc, resolved, ssh_port
     ui.err(f"Criação automática de VM não suportada em '{current_os}'.")
     return 1, vm_ip, ssh_port
-
-
-def _render_help_text() -> str:
-    """Render --help with host ISA incompatibilities highlighted in red."""
-    host = _isa.detect_host_isa()
-    use_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-    lines = [_HELP_TEXT]
-    notes: list[str] = []
-    for target, label in (
-        ("rocky", "lx --distro rocky"),
-        ("debian", "lx --distro debian"),
-        ("alpine", "lx --distro alpine"),
-        ("freebsd", "fb (FreeBSD)"),
-        ("openbsd", "ob (OpenBSD)"),
-        ("netbsd", "nb (NetBSD)"),
-        ("omnios", "ix (OmniOS)"),
-        ("windows", "wn (Windows)"),
-    ):
-        ok, reason = _isa.check_compat(target, host)
-        if not ok:
-            msg = f"  [INCOMPATÍVEL] {label}: {reason}"
-            notes.append(f"\x1b[31m{msg}\x1b[0m" if use_color else msg)
-    if notes:
-        lines.append(f"\nCompatibilidade ISA deste host ({host.arch}, {host.tier}):")
-        lines.extend(notes)
-    return "\n".join(lines)
 
 
 def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
@@ -504,7 +352,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
     if opts is None:
         return 1
     if opts.show_help:
-        print(_render_help_text())
+        print(_HELP_TEXT)
         return 0
     if not defaults.require_bare_metal(f"vm-create ({opts.guest_id})"):
         return 1
@@ -524,6 +372,8 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
     )
     env = os.environ.copy()
     env["VM_GUI"] = "1" if opts.gui else "0"
+    if opts.allow_tcg:
+        env["VM_ALLOW_TCG"] = "1"
     env["VM_DISTRO"] = vm_distro
     if opts.guest_id == "ad":
         ad_argv = [
@@ -675,7 +525,6 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
                         vm_ip,
                         "--port",
                         ssh_port,
-                        "--none",
                         "--elevation-only",
                     ],
                     env,

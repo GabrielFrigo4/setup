@@ -54,7 +54,9 @@ _install_nu_linux_bin() {
 
 _install_shells() {
 	if [ "${_os_name}" = "SunOS" ] && command -v pkg > "/dev/null" 2>&1; then
-		${ELEVATE} pkg install --accept shell/bash 2> "/dev/null" || _ui_warn "Falha ao instalar shell/bash via IPS."
+		if ! command -v bash > "/dev/null" 2>&1; then
+			${ELEVATE} pkg install --accept shell/bash 2> "/dev/null" || _ui_warn "Falha ao instalar shell/bash via IPS."
+		fi
 		if ! command -v zsh > "/dev/null" 2>&1; then
 			${ELEVATE} pkg install --accept shell/zsh 2> "/dev/null" 				|| ${ELEVATE} pkg install --accept ooce/shell/zsh 2> "/dev/null" 				|| _ui_warn "Falha ao instalar zsh (shell/zsh ou ooce/shell/zsh) via IPS."
 		fi

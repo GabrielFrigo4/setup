@@ -6,32 +6,31 @@
 
 ## 📂 Catálogo de Módulos
 
-| Arquivo                                                | Descrição                                                                                   | Plataforma        |
-| :----------------------------------------------------- | :------------------------------------------------------------------------------------------ | :---------------- |
-| [`_compat.py`](_compat.py)                             | Camada _opt-in_ (`# template:sync`) de capacidades Python `3.11+` (estilo `IFUNC`)          | Universal         |
-| [`_ui.py`](_ui.py)                                     | Camada _opt-in_ (`# template:sync`) de UI semântica em 3 níveis e `os_icon()`               | Universal         |
-| [`_vm/`](_vm/)                                         | Núcleo Python `3.11+` stdlib (CLI, defaults, estado, perfis, imagens e cidata)              | Universal         |
-| [`vm-create.sh`](vm-create.sh)                         | Wrapper POSIX fino (`lx`, `fb`, `ob`, `nb`, `ix`, `wn`, `mx`, `ad`) e guarda BM             | Universal (7 SOs) |
-| [`images.sh`](images.sh)                               | Wrapper POSIX fino do resolver/verificador fail-closed de imagens oficiais                  | Universal         |
-| [`common.sh`](common.sh)                               | Guarda bare-metal, bootstrap do `python3` e helpers de `virsh`/SSH                          | Universal         |
-| [`state.sh`](state.sh)                                 | Wrapper POSIX fino para estado atômico `.env` e alocação de IP                              | Universal         |
-| [`profile.sh`](profile.sh)                             | Wrapper POSIX fino de presets, `--with` e prompt de provisionamento                         | Universal         |
-| [`cidata.sh`](cidata.sh)                               | Wrapper POSIX fino de `cidata.iso` e injeção UFS offline para NetBSD                        | Universal         |
-| [`windows-unattend.sh`](windows-unattend.sh)           | Wrapper POSIX fino de ISO Windows/VirtIO e provisionamento Bhyve                            | Universal         |
-| [`openbsd-autoinstall.sh`](openbsd-autoinstall.sh)     | Motor PXE/TFTP + HTTP efêmero oficial do `autoinstall(8)` do OpenBSD (zero PTY)             | Universal         |
-| [`netbsd-provision.py`](netbsd-provision.py)           | Provisionador serial orientado a eventos para NetBSD (zero sleep)                           | FreeBSD / Linux   |
-| [`bootstrap.sh`](bootstrap.sh)                         | Bootstrap pós-SSH (`virtiofs`/`9p` no KVM, NFSv3 no Bhyve ou clone soberano)                | Universal         |
-| [`bootstrap-desktop.sh`](bootstrap-desktop.sh)         | Camada opcional de desktop pós-bootstrap para guests Linux/BSD                              | Universal         |
-| [`bootstrap-elev.sh`](bootstrap-elev.sh)               | Helpers de elevação temporária (`--server`) e paridade `sudo`/`doas` em `lx`/`fb`/`ob`/`nb` | Universal         |
-| [`backend-bhyve.sh`](backend-bhyve.sh)                 | Ciclo de vida antifrágil, NFSv3 idempotente (`--share`) e snapshots ZFS via `vm-bhyve`      | FreeBSD           |
-| [`backend-kvm.sh`](backend-kvm.sh)                     | Ciclo de vida via `virt-install`/`virsh` com `virtiofs` automático (fallback `9p`)          | Linux             |
-| [`backend-qemu.sh`](backend-qemu.sh)                   | Orquestrador QEMU leve com `-accel hvf` / `-accel nvmm`, TFTP nativo e port-forward SSH     | macOS / NetBSD    |
-| [`backend-macos-vz.sh`](backend-macos-vz.sh)           | Provisionador nativo de guests `mx` via Virtualization.framework                            | macOS             |
-| [`backend-vmm.sh`](backend-vmm.sh)                     | Provisionador nativo sobre `vmm(4)` e `vmctl` (boot direto de `bsd.rd`)                     | OpenBSD           |
-| [`backend-illumos-bhyve.sh`](backend-illumos-bhyve.sh) | Provisionador nativo bhyve via `zadm`/`zoneadm` sobre ZFS                                   | OmniOS / illumos  |
-| [`backend-hyperv.ps1`](backend-hyperv.ps1)             | Provisionador nativo Hyper-V (Gen2 para `lx`/`fb`/`wn`, Gen1 para `ob`/`nb`, VHD→VHDX)      | Windows           |
-| [`backend-android.sh`](backend-android.sh)             | Provisionador Android (`waydroid`, `emulator` ou `x86`)                                     | Linux / Universal |
-| [`test_vm.py`](test_vm.py)                             | Suíte `unittest` offline do núcleo `_vm` e integração dos wrappers                          | Universal         |
+| Arquivo                                                | Descrição                                                                                   | Plataforma               |
+| :----------------------------------------------------- | :------------------------------------------------------------------------------------------ | :----------------------- |
+| [`_compat.py`](_compat.py)                             | Camada _opt-in_ (`# template:sync`) de capacidades Python `3.11+` (estilo `IFUNC`)          | Universal                |
+| [`_ui.py`](_ui.py)                                     | Camada _opt-in_ (`# template:sync`) de UI semântica em 3 níveis e `os_icon()`               | Universal                |
+| [`_vm/`](_vm/)                                         | Núcleo Python `3.11+` stdlib (CLI, defaults, estado, perfis, imagens e cidata)              | Universal                |
+| [`vm-create.sh`](vm-create.sh)                         | Wrapper POSIX fino (`lx`, `fb`, `ob`, `nb`, `ix`, `wn`, `mx`, `ad`) e guarda BM             | Universal (7 SOs)        |
+| [`images.sh`](images.sh)                               | Wrapper POSIX fino do resolver/verificador fail-closed de imagens oficiais                  | Universal                |
+| [`common.sh`](common.sh)                               | Guarda bare-metal, bootstrap do `python3` e helpers de `virsh`/SSH                          | Universal                |
+| [`state.sh`](state.sh)                                 | Wrapper POSIX fino para estado atômico `.env` e alocação de IP                              | Universal                |
+| [`profile.sh`](profile.sh)                             | Wrapper POSIX fino de presets, `--with` e prompt de provisionamento                         | Universal                |
+| [`cidata.sh`](cidata.sh)                               | Wrapper POSIX fino de `cidata.iso` e injeção UFS offline para NetBSD                        | Universal                |
+| [`windows-unattend.sh`](windows-unattend.sh)           | Wrapper POSIX fino de ISO Windows/VirtIO e provisionamento Bhyve                            | Universal                |
+| [`openbsd-autoinstall.sh`](openbsd-autoinstall.sh)     | Motor PXE/TFTP + HTTP efêmero oficial do `autoinstall(8)` do OpenBSD (zero PTY)             | Universal                |
+| [`netbsd-provision.py`](netbsd-provision.py)           | Provisionador serial orientado a eventos para NetBSD (zero sleep)                           | FreeBSD / Linux          |
+| [`bootstrap.sh`](bootstrap.sh)                         | Bootstrap pós-SSH (`virtiofs`/`9p` no KVM, NFSv3 no Bhyve ou clone soberano)                | Universal                |
+| [`bootstrap-desktop.sh`](bootstrap-desktop.sh)         | Camada opcional de desktop pós-bootstrap para guests Linux/BSD                              | Universal                |
+| [`bootstrap-elev.sh`](bootstrap-elev.sh)               | Helpers de elevação temporária (`--server`) e paridade `sudo`/`doas` em `lx`/`fb`/`ob`/`nb` | Universal                |
+| [`backend-bhyve.sh`](backend-bhyve.sh)                 | Ciclo de vida antifrágil, NFSv3 idempotente (`--share`) e snapshots ZFS via `vm-bhyve`      | FreeBSD                  |
+| [`backend-kvm.sh`](backend-kvm.sh)                     | Ciclo de vida via `virt-install`/`virsh` com `virtiofs` automático (fallback `9p`)          | Linux                    |
+| [`backend-qemu.sh`](backend-qemu.sh)                   | Orquestrador QEMU leve com `-accel whpx`/`hvf`/`nvmm`/`kvm`, TFTP nativo e port-forward SSH | Windows / macOS / NetBSD |
+| [`backend-macos-vz.sh`](backend-macos-vz.sh)           | Provisionador nativo de guests `mx` via Virtualization.framework                            | macOS                    |
+| [`backend-vmm.sh`](backend-vmm.sh)                     | Provisionador nativo sobre `vmm(4)` e `vmctl` (boot direto de `bsd.rd`)                     | OpenBSD                  |
+| [`backend-illumos-bhyve.sh`](backend-illumos-bhyve.sh) | Provisionador nativo bhyve via `zadm`/`zoneadm` sobre ZFS                                   | OmniOS / illumos         |
+| [`backend-android.sh`](backend-android.sh)             | Provisionador Android (`waydroid`, `emulator` ou `x86`)                                     | Linux / Universal        |
+| [`test_vm.py`](test_vm.py)                             | Suíte `unittest` offline do núcleo `_vm` e integração dos wrappers                          | Universal                |
 
 ---
 
