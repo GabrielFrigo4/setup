@@ -11,7 +11,7 @@ Todo artefato nesta pasta obedece integralmente às quatro regras abaixo e perma
 1. **Rastreabilidade Upstream:** Referência explícita a PR, commit ou revisão Phabricator upstream (ex.: FreeBSD PR `300076` / commit `2bdde7628113` / Phabricator `D63187`).
 2. **Guarda Future-Safe:** Verificação de versão do kernel (`1500000 <= uname -K < 1503000`) que converte a receita em no-op automático fora do host afetado, dentro de Jails ou após o lançamento corrigido.
 3. **Rollback Nativo:** Criação preventiva de Boot Environment ZFS via `bectl`, instalação out-of-tree em `/boot/modules/` (sem sobrescrever `/boot/kernel/`) e compilação KBI-safe via `build(7)` (`config(8)` + `KERNBUILDDIR`).
-4. **Sunset Explícito:** Registro obrigatório em [`TODO.md`](../../../TODO.md) indicando o marco de remoção definitiva (`FreeBSD 15.3-RELEASE` ou `16.0-RELEASE`).
+4. **Sunset Explícito:** Registro obrigatório em [`TODO.md`](../../TODO.md) indicando o marco de remoção definitiva (`FreeBSD 15.3-RELEASE` ou `16.0-RELEASE`).
 
 ---
 

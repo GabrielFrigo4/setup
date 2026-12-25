@@ -33,7 +33,7 @@ if [ "$(uname -s 2> "/dev/null" || true)" = "FreeBSD" ] && [ "${_ag_jailed}" -eq
 		''|*[!0-9]*) _ag_kver=0 ;;
 	esac
 	if [ "${_ag_kver}" -ge 1500000 ] && [ "${_ag_kver}" -lt 1503000 ] && [ ! -f "/boot/modules/linux64.ko" ]; then
-		_ui_warn "FreeBSD 15.x detectado sem /boot/modules/linux64.ko; aplique freebsd/common/hotfix/linux64-epoll-fix.sh para evitar loop epoll no fsnotify."
+		_ui_warn "FreeBSD 15.x detectado sem /boot/modules/linux64.ko; aplique freebsd/hotfix/linux64-epoll-fix.sh para evitar loop epoll no fsnotify."
 	fi
 fi
 
