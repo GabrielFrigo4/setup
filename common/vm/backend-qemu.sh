@@ -29,6 +29,21 @@ _qemu_bin() {
 
 _is_win_host() { [ "${_os}" = "windows" ] || [ -n "${USERPROFILE:-}" ] || [ -n "${MSYSTEM:-}" ]; }
 
+if _is_win_host; then
+	for _qdir in "/c/Program Files/qemu" "/ucrt64/bin" "/mingw64/bin"; do
+		[ -d "${_qdir}" ] && case ":${PATH}:" in *":${_qdir}:"*) ;; *) PATH="${PATH}:${_qdir}" ;; esac
+	done
+	export PATH
+fi
+
+_win_path() {
+	if _is_win_host && command -v cygpath > "/dev/null" 2>&1; then
+		cygpath -m "$1" 2> "/dev/null" || printf '%s' "$1"
+	else
+		printf '%s' "$1"
+	fi
+}
+
 _qemu_accel() {
 	_qbin_chk="$(_qemu_bin)"
 	[ "${VM_ALLOW_TCG:-0}" = "1" ] && { _ui_warn "Executando QEMU em emulação por software TCG (opt-in explícito)." >&2; echo "tcg"; return 0; }
@@ -53,10 +68,42 @@ _read_cfg() {
 	_cfg_ram="${VM_RAM:-2G}"; _cfg_cpus="${VM_CPUS:-2}"; _cfg_gui="${VM_GUI:-0}"
 }
 
+_is_pid_running() {
+	_p="${1:-}"
+	[ -n "${_p}" ] || return 1
+	kill -0 "${_p}" 2> "/dev/null" && return 0
+	if _is_win_host && command -v tasklist.exe > "/dev/null" 2>&1; then
+		MSYS2_ARG_CONV_EXCL="*" tasklist.exe /FI "PID eq ${_p}" /NH 2> "/dev/null" | grep -Eq "(^|[[:space:]])${_p}([[:space:]]|$)"
+		return $?
+	fi
+	return 1
+}
+
+_kill_pid() {
+	_p="${1:-}"
+	[ -n "${_p}" ] || return 0
+	kill "${_p}" 2> "/dev/null" || {
+		_is_win_host && command -v taskkill.exe > "/dev/null" 2>&1 && MSYS2_ARG_CONV_EXCL="*" taskkill.exe /F /PID "${_p}" > "/dev/null" 2>&1 || true
+	}
+}
+
+_tcp_port_open() {
+	_tp="${1:-}"
+	[ -n "${_tp}" ] || return 1
+	if _is_win_host || ! command -v nc > "/dev/null" 2>&1; then
+		_py_tcp="$(command -v python3 2> "/dev/null" || command -v python 2> "/dev/null" || true)"
+		if [ -n "${_py_tcp}" ]; then
+			"${_py_tcp}" -B -c "import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(0 if s.connect_ex(('127.0.0.1',int(sys.argv[1])))==0 else 1)" "${_tp}" 2> "/dev/null"
+			return $?
+		fi
+	fi
+	command -v nc > "/dev/null" 2>&1 && nc -z -w 1 127.0.0.1 "${_tp}" > "/dev/null" 2>&1
+}
+
 _is_running() {
 	[ -f "${_vm_dir}/qemu.pid" ] || return 1
 	_pid="$(cat "${_vm_dir}/qemu.pid" 2> "/dev/null" || true)"
-	[ -n "${_pid}" ] && kill -0 "${_pid}" 2> "/dev/null"
+	_is_pid_running "${_pid}"
 }
 
 _find_uefi_code() {
@@ -84,29 +131,36 @@ _launch_qemu() {
 		whpx*|tcg) _cpu="max" ;;
 		*)         _cpu="host" ;;
 	esac
-	_bios_args=""; _cd_arg=""; _net_extra="${2:-}"; _disp_arg="-display none"
-	if [ "${_arch}" = "arm64" ] || [ "${_cfg_guest}" = "ob" ]; then
-		[ "${_arch}" = "arm64" ] && _mach="virt"
+	_net_extra="${2:-}"
+	_ser_port="$((_cfg_port + 2000))"
+	_wdisk="$(_win_path "${_vm_dir}/disk0.qcow2")"
+	_wpid="$(_win_path "${_vm_dir}/qemu.pid")"
+	set -- -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}"
+	if [ "${_arch}" = "arm64" ] || [ "${_cfg_guest}" = "ob" ] || [ "${_cfg_guest}" = "nb" ]; then
 		_ucode="$(_find_uefi_code || true)"
-		[ -n "${_ucode}" ] && _bios_args="-bios ${_ucode}"
+		if [ "${_arch}" = "arm64" ]; then
+			set -- -machine "virt,accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}"
+			[ -n "${_ucode}" ] && set -- "$@" -bios "$(_win_path "${_ucode}")"
+		elif [ -n "${_ucode}" ]; then
+			set -- "$@" -drive "if=pflash,format=raw,readonly=on,file=$(_win_path "${_ucode}")"
+		fi
 	fi
-	[ -f "${_vm_dir}/cidata.iso" ] && _cd_arg="-cdrom ${_vm_dir}/cidata.iso"
-	[ "${_cfg_gui}" = "1" ] && _disp_arg="-display default -device virtio-vga"
-	if _is_win_host; then
-		_ser_port="$((_cfg_port + 2000))"
-		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
-		# shellcheck disable=SC2086
-		"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}" ${_bios_args} \
-			-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" ${_cd_arg} \
-			-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" -device "virtio-net-pci,netdev=net0" \
-			${_disp_arg} -serial "tcp:127.0.0.1:${_ser_port},server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" > "${_vm_dir}/qemu.log" 2>&1 &
-		printf '%s\n' "$!" >| "${_vm_dir}/qemu.pid"
+	set -- "$@" -drive "file=${_wdisk},format=qcow2,if=virtio"
+	[ -f "${_vm_dir}/cidata.iso" ] && set -- "$@" -cdrom "$(_win_path "${_vm_dir}/cidata.iso")"
+	set -- "$@" -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" -device "virtio-net-pci,netdev=net0"
+	if [ "${_cfg_gui}" = "1" ]; then
+		set -- "$@" -display default -device virtio-vga
+	elif [ "${_cfg_guest}" = "nb" ]; then
+		set -- "$@" -display none -vga none
 	else
-		# shellcheck disable=SC2086
-		"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}" ${_bios_args} \
-			-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" ${_cd_arg} \
-			-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" -device "virtio-net-pci,netdev=net0" \
-			${_disp_arg} -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" -daemonize
+		set -- "$@" -display none
+	fi
+	if _is_win_host; then
+		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
+		"${_qbin}" "$@" -serial "tcp:127.0.0.1:${_ser_port},server=on,wait=off" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
+		[ -s "${_vm_dir}/qemu.pid" ] || printf '%s\n' "$!" >| "${_vm_dir}/qemu.pid"
+	else
+		"${_qbin}" "$@" -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_wpid}" -daemonize
 	fi
 }
 
@@ -160,7 +214,22 @@ case "${_action}" in
 		elif [ "${_guest_id}" = "nb" ]; then
 			qemu-img convert -f raw -O qcow2 "${_img_path}" "${_vm_dir}/disk0.qcow2"; qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_launch_qemu "${_guest_id}"
-			_ui_warn "NetBSD iniciado em QEMU sem PTY; conclua o 1o login em 'console' se o SSH ainda nao estiver ativo."
+			_nb_prov="${_setup_root}/common/vm/netbsd-provision.py"
+			_pubkey="$(_vm_find_ssh_pubkey)"
+			_py_nb="$(command -v python3 2> "/dev/null" || command -v python 2> "/dev/null" || echo "python3")"
+			if _is_win_host; then
+				_nb_dev="tcp:127.0.0.1:$((_port + 2000))"
+			else
+				_nb_dev="unix:${_vm_dir}/console.sock"
+			fi
+			if [ -f "${_nb_prov}" ] && [ -n "${_pubkey}" ]; then
+				_ui_sub "Provisionando NetBSD via console serial QEMU (${_nb_dev})..."
+				if "${_py_nb}" -B "${_nb_prov}" "${_nb_dev}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "dhcp" "" 480; then
+					_wait_qemu_ssh "${_vm_user}" "${_port}" 64 || _ui_warn "SSH de '${_vm_name}' (127.0.0.1:${_port}) não respondeu no tempo limite."
+				else
+					_ui_warn "Provisionamento serial do NetBSD não concluiu automaticamente; use 'console' se necessário."
+				fi
+			fi
 		elif [ "${_guest_id}" = "wn" ]; then
 			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_virtio_iso="${VM_VIRTIO_ISO:-}"; _bios_args=""; _cd_virtio=""
@@ -185,13 +254,14 @@ case "${_action}" in
 			trap '[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true; _ob_pxe_server_stop' EXIT INT TERM
 			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "" "dhcp"
 			_OB_PXE_DIR="${_pxe_dir}"
-			${ELEVATE:-} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind 127.0.0.1 --directory "$2"' \
-				_ "${_pxe_dir}/http.pid" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
+			_py_http="$(command -v python3 2> "/dev/null" || command -v python 2> "/dev/null" || echo "python3")"
+			${ELEVATE:-} "${_py_http}" -B -c "import os,runpy,sys; open(sys.argv[1],'w').write(str(os.getpid())+'\n'); sys.argv=['http.server','80','--bind','127.0.0.1','--directory',sys.argv[2]]; runpy.run_module('http.server',run_name='__main__')" \
+				"$(_win_path "${_pxe_dir}/http.pid")" "$(_win_path "${_pxe_dir}/http")" > "${_pxe_dir}/http.log" 2>&1 &
 			_OB_HTTP_PID=$!
 			sleep 1
 			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
-			[ -n "${_ob_hpid}" ] && ${ELEVATE:-} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD falhou em 127.0.0.1:80."; exit 1; }
-			_launch_qemu "${_guest_id}" ",tftp=${_pxe_dir}/tftp,bootfile=auto_install"
+			_is_pid_running "${_ob_hpid}" || { _ui_err "Servidor HTTP do OpenBSD falhou em 127.0.0.1:80."; exit 1; }
+			_launch_qemu "${_guest_id}" ",tftp=$(_win_path "${_pxe_dir}/tftp"),bootfile=auto_install"
 			_ui_sub "OpenBSD autoinstall(8) em andamento via QEMU TFTP + HTTP (zero PTY)..."
 			if ! _wait_qemu_ssh "root" "${_port}" 256; then
 				_ui_err "OpenBSD autoinstall(8) não concluiu via SSH em 127.0.0.1:${_port}."
@@ -207,13 +277,19 @@ case "${_action}" in
 		_is_running || _launch_qemu "${_cfg_guest}"
 		_w=0
 		while [ "${_w}" -lt 32 ]; do
-			nc -z -w 1 127.0.0.1 "${_cfg_port}" > "/dev/null" 2>&1 && exit 0
+			_tcp_port_open "${_cfg_port}" && exit 0
 			_is_running || { _ui_err "QEMU '${_vm_name}' parou durante ensure."; exit 1; }
 			sleep 1; _w=$((_w + 1))
 		done
 		_ui_err "QEMU '${_vm_name}' não abriu SSH em 127.0.0.1:${_cfg_port} após 32s."; exit 1
 		;;
-	stop)    _is_running && kill "$(cat "${_vm_dir}/qemu.pid")" 2> "/dev/null" || true; rm -f "${_vm_dir}/qemu.pid" ;;
+	stop)
+		if _is_running; then
+			_pid="$(cat "${_vm_dir}/qemu.pid" 2> "/dev/null" || true)"
+			_kill_pid "${_pid}"
+		fi
+		rm -f "${_vm_dir}/qemu.pid"
+		;;
 	restart) "$0" stop "${_vm_name}"; sleep 1; "$0" start "${_vm_name}" "${1:-lx}" ;;
 	status)  if _is_running; then _ui_ok "${_vm_name}: running (PID $(cat "${_vm_dir}/qemu.pid"))"; else _ui_info "${_vm_name}: stopped"; fi ;;
 	console)

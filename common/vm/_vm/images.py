@@ -434,7 +434,6 @@ def _resolve_openbsd(
 ) -> ImageSpec | None:
     mirror = "https://cdn.openbsd.org/pub/OpenBSD"
     efi = "BOOTAA64.EFI" if arch == "arm64" else "BOOTX64.EFI"
-    use_iso = _is_windows_host()
     ver = version
     if not ver:
         listing = client.fetch_text(f"{mirror}/")
@@ -443,10 +442,7 @@ def _resolve_openbsd(
         )
         for cand in candidates:
             sub_listing = client.fetch_text(f"{mirror}/{cand}/{arch}/")
-            target_pat = (
-                rf"install{cand.replace('.', '')}\.iso" if use_iso else r"bsd\.rd"
-            )
-            if re.search(target_pat, sub_listing):
+            if re.search(r"bsd\.rd", sub_listing):
                 ver = cand
                 break
         if not ver:
@@ -455,17 +451,6 @@ def _resolve_openbsd(
                 "OpenBSD (use --version)."
             )
             return None
-    if use_iso:
-        iso_name = f"install{ver.replace('.', '')}.iso"
-        return ImageSpec(
-            guest="ob",
-            arch=arch,
-            fs=fs,
-            img_name=iso_name,
-            local_name=f"openbsd-{ver}-{arch}-{iso_name}",
-            img_url=f"{mirror}/{ver}/{arch}/{iso_name}",
-            chk_url=f"{mirror}/{ver}/{arch}/SHA256",
-        )
     return ImageSpec(
         guest="ob",
         arch=arch,

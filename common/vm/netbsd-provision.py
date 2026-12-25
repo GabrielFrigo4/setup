@@ -2,7 +2,7 @@
 # ----------------------------------------------------------------
 # Provisioner: NetBSD Event-Driven Serial Console (Zero-Sleep)
 # ----------------------------------------------------------------
-import base64, ctypes, hashlib, os, select, sys, time
+import base64, ctypes, hashlib, os, select, socket, sys, time
 try: import tty
 except ImportError: tty = None
 _PIPE_DROP_ERRS, _PIPE_RETRY_ERRS = (109, 232, 233), (2, 231)
@@ -60,6 +60,9 @@ class SerialConsole:
     def __init__(self, dev, deadline):
         self.dev, self.deadline, self.fd, self.buf = dev, deadline, None, b""
         self.win_pipe = os.name == "nt" and dev.startswith("\\\\.\\pipe\\")
+        self.tcp_addr = dev[4:] if dev.startswith("tcp:") else None
+        self.unix_sock = dev[5:] if dev.startswith("unix:") else None
+        self.sock = None
         self._k32 = self._init_win_k32() if self.win_pipe else None
 
     @staticmethod
@@ -98,7 +101,27 @@ class SerialConsole:
         time.sleep(0.25)
         self._win_open()
 
+    def _sock_open(self):
+        while time.monotonic() < self.deadline:
+            try:
+                if self.tcp_addr:
+                    host, port = self.tcp_addr.rsplit(":", 1)
+                    s = socket.create_connection((host, int(port)), timeout=2.0)
+                else:
+                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    s.settimeout(2.0)
+                    s.connect(self.unix_sock)
+                s.setblocking(False)
+                self.sock = s
+                return
+            except OSError:
+                time.sleep(0.25)
+        raise TimeoutError(f"Timeout aguardando socket serial {self.dev}.")
+
     def __enter__(self):
+        if self.tcp_addr or self.unix_sock:
+            self._sock_open()
+            return self
         if self.win_pipe:
             self._win_open()
             return self
@@ -114,6 +137,12 @@ class SerialConsole:
         raise TimeoutError(f"Timeout aguardando dispositivo serial {self.dev}.")
 
     def __exit__(self, exc_type, exc, tb):
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
         if self.fd is not None:
             try:
                 self._k32.CloseHandle(self.fd) if self.win_pipe else os.close(self.fd)
@@ -122,6 +151,11 @@ class SerialConsole:
             self.fd = None
 
     def _read_available(self, timeout):
+        if self.sock is not None:
+            r, _, _ = select.select([self.sock], [], [], timeout)
+            if not r: return b""
+            try: return self.sock.recv(4096)
+            except OSError: return b""
         if self.win_pipe:
             end, avail = time.monotonic() + timeout, ctypes.c_uint32(0)
             while True:
@@ -158,7 +192,11 @@ class SerialConsole:
             rem = self.deadline - time.monotonic()
             if rem <= 0: raise TimeoutError("Timeout escrevendo no console serial.")
             part = data[offset:offset + 8]
-            if self.win_pipe:
+            if self.sock is not None:
+                _, w, _ = select.select([], [self.sock], [], min(1.0, rem))
+                if not w: continue
+                written = self.sock.send(part)
+            elif self.win_pipe:
                 nw, wbuf = ctypes.c_uint32(0), ctypes.create_string_buffer(part, len(part))
                 if not self._k32.WriteFile(self.fd, wbuf, len(part), ctypes.byref(nw), None):
                     err = ctypes.get_last_error()
@@ -208,7 +246,7 @@ def _boot_to_shell(con):
         if pat == b"Choose an option":
             con.write_frame(b"3")
             con.expect([b"> "])
-        send = con.write_frame if con.win_pipe else (lambda b: os.write(con.fd, b))
+        send = con.write_frame if (con.win_pipe or con.sock is not None) else (lambda b: os.write(con.fd, b))
         send(b"consdev com0,115200\r")
         con.expect([b"> "])
         send(b"boot\r")

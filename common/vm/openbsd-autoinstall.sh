@@ -93,7 +93,11 @@ _ob_pxe_server_stop() {
 		for _pf in "${_OB_PXE_DIR}/http.pid" "${_OB_PXE_DIR}/dnsmasq.pid"; do
 			if [ -f "${_pf}" ]; then
 				_pid="$(cat "${_pf}" 2> "/dev/null" || true)"
-				[ -n "${_pid}" ] && ${ELEVATE:-} kill "${_pid}" 2> "/dev/null" || true
+				if [ -n "${_pid}" ]; then
+					${ELEVATE:-} kill "${_pid}" 2> "/dev/null" || {
+						command -v taskkill.exe > "/dev/null" 2>&1 && MSYS2_ARG_CONV_EXCL="*" taskkill.exe /F /PID "${_pid}" > "/dev/null" 2>&1 || true
+					}
+				fi
 			fi
 		done
 	fi
