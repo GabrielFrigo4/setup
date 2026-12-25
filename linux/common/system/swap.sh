@@ -11,7 +11,11 @@ _setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 _ui_step "Configurando swap de 2GB e swappiness=10..."
 
 if [ ! -f "/swap" ]; then
-	${ELEVATE} fallocate -l 2G "/swap"
+	if command -v fallocate > "/dev/null" 2>&1; then
+		${ELEVATE} fallocate -l 2G "/swap"
+	else
+		${ELEVATE} dd if=/dev/zero of="/swap" bs=1M count=2048
+	fi
 	${ELEVATE} chmod 0600 "/swap"
 	${ELEVATE} mkswap "/swap"
 	${ELEVATE} swapon "/swap"

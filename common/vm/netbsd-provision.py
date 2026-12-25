@@ -240,15 +240,16 @@ class SerialConsole:
 def _boot_to_shell(con):
     booted = False
     while True:
-        pats = [b"login:"] if booted else [b"Choose an option", b"\n> ", b"login:"]
-        pat = con.expect(pats, poke_interval=20.0)
+        pats = [b"login:"] if booted else [b"Choose an option", b"starting in", b"\n> ", b"login:"]
+        pat = con.expect(pats, poke_interval=15.0)
         if pat == b"login:": break
-        if pat == b"Choose an option":
+        if pat in (b"Choose an option", b"starting in"):
             con.write_frame(b"3")
-            con.expect([b"> "])
+            after = con.expect([b"> ", b"login:"], poke_interval=15.0)
+            if after == b"login:": break
         send = con.write_frame if (con.win_pipe or con.sock is not None) else (lambda b: os.write(con.fd, b))
         send(b"consdev com0,115200\r")
-        con.expect([b"> "])
+        if con.expect([b"> ", b"login:"], poke_interval=15.0) == b"login:": break
         send(b"boot\r")
         booted = True
     con.write_frame(b"root\r")

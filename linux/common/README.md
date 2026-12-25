@@ -23,6 +23,7 @@ Esta pasta centraliza as receitas de infraestrutura de sistema, ferramentas e se
 | **`security/`** | [`security/firewall.sh`](security/firewall.sh)                             | Regras de portas 22, 80 e 443 para `firewalld`, `ufw` e `iptables`             |
 | **`security/`** | [`../../common/security/wireshark.sh`](../../common/security/wireshark.sh) | Instalação do Wireshark e permissões de captura não-root                       |
 | **`tools/`**    | [`tools/antigravity.sh`](tools/antigravity.sh)                             | Instalação do Antigravity IDE & CLI com lançador `.desktop` universal          |
+| **`tools/`**    | [`tools/antigravity-app.sh`](tools/antigravity-app.sh)                     | Instalação XDG do Antigravity App (AppImage com auto-update, sem conflito IDE) |
 
 ---
 
@@ -32,4 +33,5 @@ Esta pasta centraliza as receitas de infraestrutura de sistema, ferramentas e se
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/linux/common/system/console.sh"
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/linux/common/system/flatpak.sh"
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/linux/common/tools/antigravity.sh"
+sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/linux/common/tools/antigravity-app.sh"
 ```

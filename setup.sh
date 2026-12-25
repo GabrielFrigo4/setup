@@ -194,6 +194,7 @@ _exec_single_profile() {
 					illumos) _run_recipe "${_repo_root}/illumos/server/base.sh" ;;
 					linux)
 						[ "${DETECTED_PKG_MGR}" = "apt" ] && _run_recipe "${_repo_root}/linux/server/ubuntu.sh"
+						[ "${DETECTED_PKG_MGR}" = "apk" ] && _run_recipe "${_repo_root}/linux/server/alpine.sh"
 						_run_recipe "${_repo_root}/linux/common/security/firewall.sh" ;;
 				esac
 			fi ;;
