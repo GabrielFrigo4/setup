@@ -10,6 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/common/vm/profile.sh"
 . "${_setup_root}/common/vm/bootstrap-desktop.sh"
 . "${_setup_root}/common/vm/bootstrap-elev.sh"
+. "${_setup_root}/common/vm/bootstrap-agents.sh"
 
 [ "$#" -ge 3 ] || { _ui_err "Uso: bootstrap.sh <lx|fb|ob|nb|ix|wn|mx> <usuario> <ip> [--port P] [--elevation-only] [--shell|--no-shell] [--setup[=R]|--no-setup] [--profile|--no-profile] [--editors[=L]|--no-editors] [--vault] [--none] [--with L] [--share|--share-ro|--no-share]"; exit 1; }
 _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
@@ -17,10 +18,8 @@ _guest_id="$1"; _vm_user="$2"; _vm_ip="$3"; shift 3
 _ssh_port=22
 _elevation_only=0
 _srv_elev_active=0
-_host_os="$(uname -s 2> "/dev/null" || echo "unknown")"
-_host_user="${HOST_USER:-${USER:-$(id -un)}}"
-_host_home="${HOST_HOME:-${HOME:-}}"
-_nfs_ip="${NFS_HOST_IP:-${LINUX_HOST_GATEWAY:-192.168.8.1}}"
+_host_os="$(uname -s 2> "/dev/null" || echo "unknown")"; _host_user="${HOST_USER:-${USER:-$(id -un)}}"
+_host_home="${HOST_HOME:-${HOME:-}}"; _nfs_ip="${NFS_HOST_IP:-${LINUX_HOST_GATEWAY:-192.168.8.1}}"
 _prov_reset
 
 while [ "$#" -gt 0 ]; do
@@ -58,7 +57,7 @@ fi
 _doas_mode_word="nopass"
 [ "${_is_server}" -eq 1 ] && _doas_mode_word="persist"
 
-if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ -z "${_prov_editors:-}" ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
+if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_profile}" -eq 0 ] && [ "${_prov_setup_clone}" -eq 0 ] && [ -z "${_prov_editors:-}" ] && [ -z "${_prov_agents:-}" ] && [ "${_use_vault}" -eq 0 ] && [ "${_use_share}" -eq 0 ]; then
 	_ui_info "Nenhuma camada selecionada para ${_guest_id}."
 	exit 0
 fi
@@ -251,5 +250,6 @@ done
 EDEOF
 fi
 
+[ -n "${_prov_agents:-}" ] && _vm_bootstrap_agents "${_prov_agents}" || true
 _vm_server_elev_cleanup
 _ui_ok "Environment provisionado com sucesso na VM (${_guest_id})!"

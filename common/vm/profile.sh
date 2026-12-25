@@ -70,6 +70,7 @@ _prov_py() {
 		_prov_setup_clone="${_prov_setup_clone:-1}" \
 		_prov_setup_run="${_prov_setup_run:-}" \
 		_prov_editors="${_prov_editors:-}" \
+		_prov_agents="${_prov_agents:-}" \
 		_prov_vault="${_prov_vault:-0}" \
 		_prov_share="${_prov_share:--1}" \
 		_prov_share_mode="${_prov_share_mode:-rw}" \

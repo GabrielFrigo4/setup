@@ -6,7 +6,7 @@ set -eu
 
 _is_valid_profile_token() {
 	case "$1" in
-		none|nenhuma|base|shells|server|desktop|dev|dev-host|icpc|contest|ai|security|virtualization|workspace|host|doctor|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop)
+		none|nenhuma|base|shells|server|desktop|dev|dev-host|icpc|contest|ai|agents|security|virtualization|workspace|host|doctor|fedora-desktop|arch-desktop|debian-desktop|freebsd-desktop|openbsd-desktop|netbsd-desktop|macos-desktop)
 			return 0 ;;
 		*) return 1 ;;
 	esac
@@ -42,6 +42,7 @@ _resolve_interactive_choice() {
 				4|icpc) _ric_mapped="icpc" ;;
 				5|contest) _ric_mapped="contest" ;;
 				6|ai) _ric_mapped="ai" ;;
+				agents) _ric_mapped="agents" ;;
 				7|security) _ric_mapped="security" ;;
 				8|workspace) _ric_mapped="workspace" ;;
 				d|doctor) _ric_mapped="doctor" ;;
@@ -58,6 +59,7 @@ _resolve_interactive_choice() {
 				5|icpc) _ric_mapped="icpc" ;;
 				6|contest) _ric_mapped="contest" ;;
 				7|ai) _ric_mapped="ai" ;;
+				agents) _ric_mapped="agents" ;;
 				8|security) _ric_mapped="security" ;;
 				9|workspace) _ric_mapped="workspace" ;;
 				10|virtualization) _ric_mapped="virtualization" ;;

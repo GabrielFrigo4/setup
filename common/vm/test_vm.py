@@ -368,7 +368,7 @@ class ProfileTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with \
             mock.patch.dict(os.environ, {"HYP_FORCE_INTERACTIVE": "1"}, clear=False), \
-            mock.patch.object(sys, "stdin", _FakeTty("s\ns\ndev\ns\ns\ns\nneovim,vim\n", tty=False)), \
+            mock.patch.object(sys, "stdin", _FakeTty("s\ns\ndev\ns\ns\ns\nneovim,vim\nn\n", tty=False)), \
             redirect_stdout(out), \
             redirect_stderr(err):
             prof.prompt_interactive("rocky")
@@ -383,6 +383,16 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("↳ Receita", err.getvalue())
         self.assertIn("Editors? [s/N]:", err.getvalue())
         self.assertIn("↳ Editores", err.getvalue())
+        self.assertIn("Agents? [s/N]:", err.getvalue())
+        self.assertEqual(prof.agents, "")
+        self.assertTrue(prof.apply_with("shell,editors:vim,agents:antigravity"))
+        self.assertEqual(prof.agents, "antigravity")
+        self.assertEqual(prof.consume_flag(["--agents"]), (True, 1))
+        self.assertEqual(prof.agents, "antigravity")
+        self.assertEqual(prof.consume_flag(["--agents=all"]), (True, 1))
+        self.assertEqual(prof.agents, "all")
+        self.assertEqual(prof.consume_flag(["--no-agents"]), (True, 1))
+        self.assertEqual(prof.agents, "")
         import _vm
         self.assertEqual(_vm.MIN_PYTHON, (3, 11))
         with self.assertRaises(TypeError):

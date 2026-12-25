@@ -204,6 +204,7 @@ class ProvisionProfile:
     setup_clone: int = 1
     setup_run: str = ""
     editors: str = ""
+    agents: str = ""
     vault: int = 0
     share: int = -1
     share_mode: str = "rw"
@@ -220,6 +221,7 @@ class ProvisionProfile:
             setup_clone=_env_int(src, "_prov_setup_clone", 1),
             setup_run=src.get("_prov_setup_run", ""),
             editors=src.get("_prov_editors", ""),
+            agents=src.get("_prov_agents", ""),
             vault=_env_int(src, "_prov_vault", 0),
             share=_env_int(src, "_prov_share", -1),
             share_mode=src.get("_prov_share_mode", "rw") or "rw",
@@ -234,6 +236,7 @@ class ProvisionProfile:
         self.setup_clone = 1
         self.setup_run = ""
         self.editors = ""
+        self.agents = ""
         self.vault = 0
         self.share = -1
         self.share_mode = "rw"
@@ -246,6 +249,7 @@ class ProvisionProfile:
         self.setup_clone = 0
         self.setup_run = ""
         self.editors = ""
+        self.agents = ""
         self.vault = 0
         if self.share == -1:
             self.share = 0
@@ -257,6 +261,7 @@ class ProvisionProfile:
         self.setup_clone = 0
         self.setup_run = ""
         self.editors = ""
+        self.agents = ""
         self.vault = 0
         self.share = 0
         for tok in spec.split(","):
@@ -284,6 +289,10 @@ class ProvisionProfile:
                 if norm is None:
                     return False
                 self.editors = norm
+            elif tok == "agents":
+                self.agents = "all"
+            elif tok.startswith("agents:"):
+                self.agents = tok[7:] or "all"
             elif tok == "vault":
                 self.vault = 1
             elif tok in ("nfs", "share"):
@@ -317,6 +326,7 @@ class ProvisionProfile:
             and self.profile == 0
             and self.setup_clone == 0
             and not self.editors
+            and not self.agents
             and self.vault == 0
             and self.share <= 0
         )
@@ -339,6 +349,10 @@ class ProvisionProfile:
         if self.editors:
             layers.append(
                 "editors" if self.editors == "all" else f"editors:{self.editors}"
+            )
+        if self.agents:
+            layers.append(
+                "agents" if self.agents == "all" else f"agents:{self.agents}"
             )
         return ",".join(layers) if layers else "none"
 
@@ -406,6 +420,9 @@ class ProvisionProfile:
             _, ans_list = ui.prompt("  ↳ Editores [all]: ", "all")
             norm = normalize_editors(ans_list or "all")
             self.editors = norm if norm is not None else "all"
+
+        _, ans_ag = ui.prompt("Agents? [s/N]: ", "n")
+        self.agents = "antigravity" if _parse_yn(ans_ag, False) else ""
 
         if self.is_empty() and self.share == -1:
             self.share = 0
@@ -478,6 +495,22 @@ class ProvisionProfile:
             self.editors = ""
             self.explicit = 1
             return True, 1
+        if flag == "--agents":
+            if len(args) >= 2 and not args[1].startswith("-"):
+                self.agents = args[1]
+                self.explicit = 1
+                return True, 2
+            self.agents = "antigravity"
+            self.explicit = 1
+            return True, 1
+        if flag.startswith("--agents="):
+            self.agents = flag.split("=", 1)[1] or "antigravity"
+            self.explicit = 1
+            return True, 1
+        if flag == "--no-agents":
+            self.agents = ""
+            self.explicit = 1
+            return True, 1
         if flag == "--with":
             if len(args) < 2 or not self.apply_with(args[1]):
                 raise ValueError(flag)
@@ -526,6 +559,7 @@ class ProvisionProfile:
             ("_prov_setup_clone", str(self.setup_clone)),
             ("_prov_setup_run", self.setup_run),
             ("_prov_editors", self.editors),
+            ("_prov_agents", self.agents),
             ("_prov_vault", str(self.vault)),
             ("_prov_share", str(self.share)),
             ("_prov_share_mode", self.share_mode),

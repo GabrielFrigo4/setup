@@ -37,7 +37,7 @@ for _arg in "$@"; do
 			_ui_banner "Universal Setup Orchestrator"
 			_ui_info "Uso: $0 [receita[,receita2]] [--dry-run] [--profile=<receita>] [--host=<nome>]"
 			_ui_info "Base: base, server, desktop"
-			_ui_info "Derivadas: dev, icpc, contest, ai, security, workspace, virtualization, host"
+			_ui_info "Derivadas: dev, icpc, contest, ai, agents, security, workspace, virtualization, host"
 			_ui_info "Interno/Utilitários: shells, doctor, audit, test"
 			exit 0 ;;
 		*)
@@ -157,6 +157,7 @@ _exec_single_profile() {
 		icpc)      _run_recipe "${_repo_root}/common/languages/icpc.sh" ;;
 		contest)   _run_recipe "${_repo_root}/common/languages/contest.sh" ;;
 		ai)        _run_recipe "${_repo_root}/common/ai/ollama.sh" ;;
+		agents)    _run_recipe "${_repo_root}/common/ai/agents.sh" ;;
 		security)
 			_run_recipe "${_repo_root}/common/security/re.sh"
 			if [ "${DETECTED_VIRT_ENV:-bare-metal}" != "container" ]; then
