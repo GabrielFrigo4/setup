@@ -76,6 +76,10 @@ if not isinstance(user_settings, dict):
 changed = user_settings.get("cliRemoteControlHostname") != remote_name
 if changed:
     user_settings["cliRemoteControlHostname"] = remote_name
+if "remoteControlHostname" in user_settings:
+    user_settings.pop("remoteControlHostname", None)
+    changed = True
+if changed:
     parent = os.path.dirname(cfg_path)
     fd, tmp_path = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=parent)
     try:
@@ -96,6 +100,55 @@ if [ "${_cfg_res}" = "1" ]; then
 	_ui_ok "Hostname remoto definido: ${_remote_name} (${_cfg_file})."
 else
 	_ui_ok "Hostname remoto já configurado: ${_remote_name}."
+fi
+
+_tok_dir="${HOME}/.gemini/antigravity-cli"
+_tok_file="${_tok_dir}/antigravity-oauth-token"
+if [ ! -s "${_tok_file}" ] && command -v secret-tool > "/dev/null" 2>&1; then
+	mkdir -p "${_tok_dir}"
+	_tok_res="$(python3 - "${_tok_file}" << 'PYEOF'
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+tok_path = sys.argv[1]
+proc = subprocess.run(
+    ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
+    capture_output=True,
+)
+if proc.returncode != 0 or not proc.stdout.strip():
+    print("missing")
+    sys.exit(0)
+payload = json.loads(proc.stdout.decode("utf-8"))
+if not isinstance(payload, dict) or "token" not in payload:
+    print("invalid")
+    sys.exit(0)
+fd, tmp_path = tempfile.mkstemp(prefix=".oauth.", suffix=".tmp", dir=os.path.dirname(tok_path))
+try:
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(proc.stdout.strip() + b"\n")
+    os.chmod(tmp_path, 0o600)
+    os.replace(tmp_path, tok_path)
+except Exception:
+    if os.path.exists(tmp_path):
+        os.unlink(tmp_path)
+    raise
+print("synced")
+PYEOF
+	)"
+	if [ "${_tok_res}" = "synced" ]; then
+		_config_changed="1"
+		_ui_ok "Token OAuth sincronizado para modo headless (0600)."
+	elif [ "${_tok_res}" = "invalid" ]; then
+		_ui_warn "Payload do keyring em formato inesperado; token não exportado."
+	else
+		_ui_warn "Token ausente no keyring; execute 'agy login' antes de subir o daemon."
+	fi
+elif [ -s "${_tok_file}" ]; then
+	chmod 0600 "${_tok_file}"
+	_ui_ok "Token OAuth headless presente (0600)."
 fi
 
 for _desk in "${_autostart_dir}"/antigravity*.desktop; do
