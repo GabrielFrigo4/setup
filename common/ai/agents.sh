@@ -11,18 +11,6 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 _agents_spec="${1:-antigravity}"
 [ "${_agents_spec}" = "all" ] && _agents_spec="antigravity"
 
-_is_linuxulator=0
-if [ "${DETECTED_OS}" = "freebsd" ]; then
-	if [ -d "/compat/linux/lib64" ] || kldstat -n linux64 > "/dev/null" 2>&1; then
-		_is_linuxulator=1
-	fi
-fi
-if [ "${_is_linuxulator}" -eq 1 ]; then
-	: "${ANTIGRAVITY_GOMAXPROCS:=1}"
-	: "${ANTIGRAVITY_NICE:=10}"
-	export ANTIGRAVITY_GOMAXPROCS ANTIGRAVITY_NICE
-fi
-
 _dispatch_antigravity() {
 	case "${DETECTED_OS}" in
 		freebsd)
@@ -38,15 +26,17 @@ _dispatch_antigravity() {
 			if [ -f "${_lx_script}" ]; then
 				sh "${_lx_script}"
 			else
-				_ui_info "Hook Linux pronto (linux/common/tools/antigravity-remote.sh ainda não presente neste branch)."
+				_ui_warn "Receita Linux ausente: ${_lx_script}"
 			fi
 			;;
 		windows)
 			_wn_script="${_setup_root}/windows/native/antigravity-remote.ps1"
-			if [ -f "${_wn_script}" ] && command -v pwsh > "/dev/null" 2>&1; then
-				pwsh -NoProfile -ExecutionPolicy Bypass -File "${_wn_script}"
+			if [ ! -f "${_wn_script}" ]; then
+				_ui_warn "Receita Windows ausente: ${_wn_script}"
+			elif ! command -v pwsh > "/dev/null" 2>&1; then
+				_ui_warn "pwsh ausente no PATH; execute ${_wn_script} no PowerShell do Windows."
 			else
-				_ui_info "Hook Windows pronto (windows/native/antigravity-remote.ps1 ainda não presente neste branch)."
+				pwsh -NoProfile -ExecutionPolicy Bypass -File "${_wn_script}"
 			fi
 			;;
 		*)

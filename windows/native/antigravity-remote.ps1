@@ -62,7 +62,11 @@ if (-not $Data.Contains("userSettings") -or -not ($Data["userSettings"] -is [Sys
 }
 
 $CurrentRemote = $Data["userSettings"]["cliRemoteControlHostname"]
-$ConfigChanged = $CurrentRemote -cne $RemoteName
+$HadLegacyKey = $Data["userSettings"].Contains("remoteControlHostname")
+if ($HadLegacyKey) {
+	$Data["userSettings"].Remove("remoteControlHostname")
+}
+$ConfigChanged = ($CurrentRemote -cne $RemoteName) -or $HadLegacyKey
 if ($ConfigChanged) {
 	$Data["userSettings"]["cliRemoteControlHostname"] = $RemoteName
 	$Json = ($Data | ConvertTo-Json -Depth 16) -replace "`r`n", "`n"

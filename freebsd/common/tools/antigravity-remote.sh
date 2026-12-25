@@ -19,7 +19,6 @@ if [ -z "${_ag_home}" ]; then
 		[ -n "${_ag_home}" ] || _ag_home="/home/${_ag_user}"
 	fi
 fi
-_ag_gomaxprocs="${ANTIGRAVITY_GOMAXPROCS:-1}"
 _ag_nice="${ANTIGRAVITY_NICE:-10}"
 _ag_rc_file="/usr/local/etc/rc.d/antigravity_remote"
 _ag_log_file="/var/log/antigravity_remote.log"
@@ -28,9 +27,14 @@ _ag_dry_run="${SETUP_DRY_RUN:-0}"
 _ag_jailed=0
 [ "$(sysctl -n security.jail.jailed 2> "/dev/null" || echo 0)" = "1" ] && _ag_jailed=1
 
-_ag_linuxulator=0
-if [ -d "/compat/linux/lib64" ] || kldstat -n linux64 > "/dev/null" 2>&1; then
-	_ag_linuxulator=1
+if [ "$(uname -s 2> "/dev/null" || true)" = "FreeBSD" ] && [ "${_ag_jailed}" -eq 0 ]; then
+	_ag_kver="$(uname -K 2> "/dev/null" || echo 0)"
+	case "${_ag_kver}" in
+		''|*[!0-9]*) _ag_kver=0 ;;
+	esac
+	if [ "${_ag_kver}" -ge 1500000 ] && [ "${_ag_kver}" -lt 1503000 ] && [ ! -f "/boot/modules/linux64.ko" ]; then
+		_ui_warn "FreeBSD 15.x detectado sem /boot/modules/linux64.ko; aplique freebsd/common/hotfix/linux64-epoll-fix.sh para evitar loop epoll no fsnotify."
+	fi
 fi
 
 if ! command -v agy > "/dev/null" 2>&1; then
@@ -85,14 +89,8 @@ PY
 
 _configure_hostname
 
-_guard_flags="--log-file /dev/null"
-_guard_env="GOMAXPROCS=${_ag_gomaxprocs}"
-if [ "${_ag_linuxulator}" -eq 1 ]; then
-	_ui_info "Linuxulator detectado (jailed=${_ag_jailed}); aplicando guardrails (GOMAXPROCS=${_ag_gomaxprocs}, nice=${_ag_nice}, --log-file /dev/null)."
-fi
-
 if [ "${_ag_dry_run}" = "1" ]; then
-	_ui_ok "[DRY-RUN] Serviço ${_ag_rc_file} pronto para '${_ag_name}' (user=${_ag_user}, ${_guard_env})."
+	_ui_ok "[DRY-RUN] Serviço ${_ag_rc_file} pronto para '${_ag_name}' (user=${_ag_user})."
 	exit 0
 fi
 
@@ -116,16 +114,15 @@ load_rc_config "\${name}"
 : "\${antigravity_remote_runas:=${_ag_user}}"
 : "\${antigravity_remote_home:=${_ag_home}}"
 : "\${antigravity_remote_log:=${_ag_log_file}}"
-: "\${antigravity_remote_gomaxprocs:=${_ag_gomaxprocs}}"
 : "\${antigravity_remote_nice:=${_ag_nice}}"
 
 pidfile="/var/run/\${name}.pid"
 command="/usr/sbin/daemon"
 
-antigravity_remote_env="HOME=\${antigravity_remote_home} USER=\${antigravity_remote_runas} LOGNAME=\${antigravity_remote_runas} PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin XDG_CONFIG_HOME=\${antigravity_remote_home}/.config XDG_DATA_HOME=\${antigravity_remote_home}/.local/share GOMAXPROCS=\${antigravity_remote_gomaxprocs}"
+antigravity_remote_env="HOME=\${antigravity_remote_home} USER=\${antigravity_remote_runas} LOGNAME=\${antigravity_remote_runas} PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin XDG_CONFIG_HOME=\${antigravity_remote_home}/.config XDG_DATA_HOME=\${antigravity_remote_home}/.local/share"
 
 start_precmd="\${name}_prestart"
-command_args="-f -r -R 10 -t \${name} -P \${pidfile} -u \${antigravity_remote_runas} -o \${antigravity_remote_log} /usr/bin/env \${antigravity_remote_env} /usr/bin/nice -n \${antigravity_remote_nice} /usr/local/bin/agy ${_guard_flags} remote-control serve"
+command_args="-f -r -R 10 -t \${name} -P \${pidfile} -u \${antigravity_remote_runas} -o \${antigravity_remote_log} /usr/bin/env \${antigravity_remote_env} /usr/bin/nice -n \${antigravity_remote_nice} /usr/local/bin/agy remote-control serve"
 
 antigravity_remote_prestart()
 {

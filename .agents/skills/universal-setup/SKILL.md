@@ -35,6 +35,7 @@ Este guia orienta a evolução e auditoria do repositório `Setup` sob o modelo 
     - Spleen: `spleen-8x16` (`<1080p`), `spleen-12x24` (`1080p`), `spleen-16x32` (`1440p`), `spleen-32x64` (`>=2160p`).
     - Linux `fbcon`: `vt.cur_default=0xee10` (`60944`), `/etc/issue` com `\x1b%G\x1b[?16;238;0c`, paleta DAC `\x1b]P0`..`\x1b]PF` e init neutro (`systemd`, `udev`, `OpenRC`, `SysVinit`).
     - FreeBSD: serviço `vt_autofont` em `/usr/local/etc/rc.d/` e `kern.vt.enable_bell=0`.
+8. **Hotfixes temporários (`freebsd/common/hotfix/`):** toda mitigação de bug upstream exige: (1) PR/commit/Phabricator upstream explícito, (2) guarda de versão no-op após a versão corrigida, (3) rollback nativo (`bectl` + `/boot/modules/` + `config(8)`/`KERNBUILDDIR`), (4) Sunset registrado em `TODO.md` e (5) isolamento em `Setup` (não vazar workarounds específicos de SO para `Shell`).
 
 ### Armadilhas Conhecidas (FreeBSD e Auditores)
 
