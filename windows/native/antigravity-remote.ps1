@@ -51,9 +51,13 @@ if (-not (Test-Path -LiteralPath $CfgDir)) {
 
 $Data = [ordered]@{}
 if (Test-Path -LiteralPath $CfgFile) {
-	$Raw = (Get-Content -LiteralPath $CfgFile -Raw -Encoding UTF8).Trim()
+	$RawContent = Get-Content -LiteralPath $CfgFile -Raw -Encoding UTF8
+	$Raw = if ($null -ne $RawContent) { $RawContent.Trim() } else { "" }
 	if ($Raw) {
-		$Data = $Raw | ConvertFrom-Json -AsHashtable
+		$Parsed = $Raw | ConvertFrom-Json -AsHashtable
+		if ($Parsed -is [System.Collections.IDictionary]) {
+			$Data = $Parsed
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ _unit_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user"
 _unit_name="antigravity-cli-daemon.service"
 _unit_file="${_unit_dir}/${_unit_name}"
 _autostart_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
+_dry_run="${SETUP_DRY_RUN:-0}"
 
 _resolve_agy() {
 	if command -v agy > "/dev/null" 2>&1; then
@@ -35,6 +36,18 @@ _resolve_agy() {
 }
 
 _ui_step "Configurando Antigravity Remote Control (${_remote_name})..."
+
+if [ "${_dry_run}" = "1" ]; then
+	if ! _resolve_agy > "/dev/null" 2>&1; then
+		_ui_info "[DRY-RUN] Binário 'agy' ausente; seria exigido via tools/antigravity.sh."
+	fi
+	if ! command -v systemctl > "/dev/null" 2>&1; then
+		_ui_info "[DRY-RUN] systemd ('systemctl') ausente neste host."
+	fi
+	_ui_info "[DRY-RUN] Definiria cliRemoteControlHostname='${_remote_name}' em ${_cfg_file}."
+	_ui_ok "[DRY-RUN] Daemon '${_unit_name}' pronto para '${_remote_name}'."
+	exit 0
+fi
 
 _agy_bin="$(_resolve_agy)" || {
 	_ui_err "Binário 'agy' não encontrado. Instale via tools/antigravity.sh."
