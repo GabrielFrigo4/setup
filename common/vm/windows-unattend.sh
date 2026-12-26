@@ -22,10 +22,12 @@ _vm_bhyve_create_windows() {
 	${ELEVATE} truncate -s "${_wb_disk}" "${_wb_dir}/disk0.img"
 	_wb_virtio="${VM_VIRTIO_ISO:-}"
 	_wb_u_iso="${_wb_dir}/autounattend.iso"
-	_wb_tmp="$(mktemp -d)"
+	_wb_tmp="$(_vm_mktemp_dir)" || return 1
+	trap 'rm -rf "${_wb_tmp}" 2> "/dev/null" || true' EXIT INT TERM
 	_vm_build_windows_unattend_iso "${_wb_name}" "${_wb_user}" "${_wb_ip}" "${_wb_gw}" "${_wb_tmp}/autounattend.iso"
 	${ELEVATE} mv -f "${_wb_tmp}/autounattend.iso" "${_wb_u_iso}"
 	rm -rf "${_wb_tmp}"
+	trap - EXIT INT TERM
 	cat <<- EOF | ${ELEVATE} tee "${_wb_dir}/${_wb_name}.conf" > "/dev/null"
 		loader="uefi"
 		graphics="yes"

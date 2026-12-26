@@ -47,8 +47,14 @@ _build_got_portable() {
 		return 1
 	fi
 	_ver="${_tag#v}"
-	_tmp_dir="$(mktemp -d "/tmp/got_build.XXXXXX")"
-	trap 'rm -rf "${_tmp_dir}"' EXIT INT TERM
+	_tmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+	[ -d "${_tmp_base}" ] || _tmp_base="/tmp"
+	_tmp_dir="$(mktemp -d "${_tmp_base%/}/got_build.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+	if [ -z "${_tmp_dir}" ] || [ ! -d "${_tmp_dir}" ]; then
+		_ui_err "Falha ao criar diretório temporário em ${_tmp_base}."
+		return 1
+	fi
+	trap '[ -n "${_tmp_dir:-}" ] && rm -rf -- "${_tmp_dir}"' EXIT INT TERM
 	_url="https://github.com/gameoftrees/got-portable/releases/download/${_tag}/got-portable-${_ver}.tar.gz"
 	_ui_sub "Compilando got-portable ${_ver} a partir do código-fonte oficial..."
 	if curl -fsSL "${_url}" | tar -xz -C "${_tmp_dir}" 2> "/dev/null"; then
@@ -60,12 +66,12 @@ _build_got_portable() {
 				make -j"$(nproc 2> "/dev/null" || echo 2)"
 				${ELEVATE} make install
 			)
-			rm -rf "${_tmp_dir}"
+			rm -rf -- "${_tmp_dir}"
 			trap - EXIT INT TERM
 			return 0
 		fi
 	fi
-	rm -rf "${_tmp_dir}"
+	rm -rf -- "${_tmp_dir}"
 	trap - EXIT INT TERM
 	return 1
 }

@@ -68,12 +68,12 @@ case "${_action}" in
 			${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
 			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
 			_ci_iso="${_pool_dir}/${_vm_name}-cidata.iso"
-			_tmp_dir="$(mktemp -d)"
+			_tmp_dir="$(_vm_mktemp_dir)" || exit 1; trap 'rm -rf "${_tmp_dir}" 2> "/dev/null" || true' EXIT INT TERM
 			_tmp_iso="${_tmp_dir}/cidata.iso"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
 			${ELEVATE} install -m 0644 "${_tmp_iso}" "${_ci_iso}"
 			command -v restorecon > "/dev/null" 2>&1 && ${ELEVATE} restorecon "${_ci_iso}" > "/dev/null" 2>&1 || true
-			rm -rf "${_tmp_dir}"
+			rm -rf "${_tmp_dir}"; trap - EXIT INT TERM
 			_k_bus="virtio"
 			[ "${_guest_id}" = "ix" ] && _k_bus="sata"
 			_k_gfx="--graphics none --video none --console pty,target_type=serial"
@@ -193,11 +193,11 @@ case "${_action}" in
 			${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
 			_virtio_iso="${VM_VIRTIO_ISO:-}"
 			_unattend_iso="${_pool_dir}/${_vm_name}-autounattend.iso"
-			_tmp_dir="$(mktemp -d)"
+			_tmp_dir="$(_vm_mktemp_dir)" || exit 1; trap 'rm -rf "${_tmp_dir}" 2> "/dev/null" || true' EXIT INT TERM
 			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_tmp_dir}/autounattend.iso"
 			${ELEVATE} install -m 0644 "${_tmp_dir}/autounattend.iso" "${_unattend_iso}"
 			command -v restorecon > "/dev/null" 2>&1 && ${ELEVATE} restorecon "${_unattend_iso}" > "/dev/null" 2>&1 || true
-			rm -rf "${_tmp_dir}"
+			rm -rf "${_tmp_dir}"; trap - EXIT INT TERM
 			_cd_virtio=""
 			[ -n "${_virtio_iso}" ] && _cd_virtio="--disk path=${_virtio_iso},device=cdrom,readonly=on"
 			# shellcheck disable=SC2086

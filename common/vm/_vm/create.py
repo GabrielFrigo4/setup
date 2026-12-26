@@ -45,6 +45,7 @@ _HELP_TEXT = "\n".join(
         "  --with CAMADAS               Composição livre: shell,setup[:R],profile,editors[:L],vault,share,all,none",
         "  --share [DIR]                Espelha $HOME (ou DIR) RW (--share-ro para RO, --no-share desliga)",
         "  --gui, -g | --cli            Modo gráfico (VNC/SPICE) ou serial headless (padrão: --cli)",
+        "  --tcg                        Força emulação QEMU TCG no lugar de aceleração hardware",
         "  --engine E                   Engine Android (waydroid|emulator|x86)",
         "  --keep-image                 Preserva imagem base em cache após criação",
         "  -n, --dry-run        Valida URL de imagem e parâmetros sem criar VM",
@@ -142,6 +143,9 @@ def parse_args(argv: list[str]) -> CreateOptions | None:
             idx += 1
         elif arg == "--cli":
             opts.gui = False
+            idx += 1
+        elif arg == "--tcg":
+            opts.allow_tcg = True
             idx += 1
         elif arg == "--no-verify":
             opts.no_verify = True
@@ -404,7 +408,7 @@ def run_cli(argv: list[str], client: images.HttpClient | None = None) -> int:
         current_os == "windows"
         and opts.guest_id == "lx"
         and opts.distro == "alpine"
-        and shutil.which("qemu-img") is None
+        and defaults.find_qemu_img() is None
     ):
         img_fmt = "vhd"
     else:

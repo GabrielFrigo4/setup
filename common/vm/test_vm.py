@@ -875,7 +875,7 @@ class CreateTests(unittest.TestCase):
                     rc = create.run_cli(["fb", "--fs", "zfs", "--dry-run"], client=http)
                 self.assertEqual(rc, 0)
                 self.assertIn("fs=zfs", out_fb.getvalue())
-            with mock.patch.dict(os.environ, {**base_env, "DETECTED_OS": "windows"}), mock.patch.object(create.shutil, "which", return_value=None):
+            with mock.patch.dict(os.environ, {**base_env, "DETECTED_OS": "windows"}), mock.patch.object(defaults, "find_qemu_img", return_value=None):
                 out_win_alp = io.StringIO()
                 with redirect_stdout(out_win_alp):
                     rc = create.run_cli(["lx", "--distro", "alpine", "--dry-run"], client=http)
@@ -985,7 +985,7 @@ class CreateTests(unittest.TestCase):
             bhyve_src = (vm_dir / "backend-bhyve.sh").read_text(encoding="utf-8")
             self.assertIn('[ "${_guest_id}" != "wn" ]', bhyve_src)
             qemu_src = (vm_dir / "backend-qemu.sh").read_text(encoding="utf-8")
-            self.assertIn('_is_running || { _ui_err "QEMU', qemu_src)
+            self.assertIn("_ui_err \"QEMU '${_vm_name}' parou durante ensure.\"", qemu_src)
 
 
 
@@ -1023,6 +1023,88 @@ class WindowsHyperVCompatTests(unittest.TestCase):
                 rr.assert_called_once_with(td, str(out_iso), "cidata")
                 self.assertTrue(cidata.pack_iso(td, out_iso, "UNATTEND"))
                 imapi.assert_called_once_with(td, str(out_iso), "UNATTEND")
+
+
+class WindowsQemuFlowTests(unittest.TestCase):
+    def test_parse_args_accepts_tcg_flag(self) -> None:
+        opts = create.parse_args(["ob", "--tcg", "--dry-run"])
+        self.assertIsNotNone(opts)
+        assert opts is not None
+        self.assertEqual(opts.guest_id, "ob")
+        self.assertTrue(opts.allow_tcg)
+        self.assertTrue(opts.dry_run)
+
+    def test_find_qemu_img_windows_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            qdir = Path(td) / "qemu"
+            qdir.mkdir(parents=True)
+            qimg = qdir / "qemu-img.exe"
+            qimg.write_text("", encoding="utf-8")
+            with (
+                mock.patch.object(defaults, "host_os", return_value="windows"),
+                mock.patch.object(defaults.shutil, "which", return_value=None),
+                mock.patch.dict(os.environ, {"ProgramFiles": td}, clear=False),
+            ):
+                self.assertEqual(defaults.find_qemu_img(), str(qimg))
+
+    def test_backend_qemu_whpx_and_windows_contracts(self) -> None:
+        qemu_src = (_vm_dir / "backend-qemu.sh").read_text(encoding="utf-8")
+        self.assertIn("_resolve_qemu_tool", qemu_src)
+        self.assertIn("whpx,kernel-irqchip=off", qemu_src)
+        self.assertIn('VM_ALLOW_TCG:-}" = "0"', qemu_src)
+        self.assertIn('_pxe_dir="$(_vm_mktemp_dir)"', qemu_src)
+        self.assertIn('$(_qemu_img_bin)', qemu_src)
+        self.assertNotIn('-serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" -daemonize', qemu_src)
+
+        common_src = (_vm_dir / "common.sh").read_text(encoding="utf-8")
+        self.assertIn("_vm_mktemp_dir()", common_src)
+        ssh_src = (_vm_dir / "ssh-helpers.sh").read_text(encoding="utf-8")
+        self.assertIn("_qemu_ssh_bin", ssh_src)
+        self.assertIn("_qemu_ssh_key_path", ssh_src)
+
+    def test_qemu_helpers_sh_resolution_and_mktemp_with_spaces(self) -> None:
+        sh_bin = defaults.shutil.which("sh")
+        if not sh_bin:
+            self.skipTest("POSIX sh unavailable")
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            fake_bin = base / "Program Files" / "qemu"
+            fake_bin.mkdir(parents=True)
+            fake_q = fake_bin / "qemu-system-x86_64.exe"
+            fake_i = fake_bin / "qemu-img.exe"
+            fake_q.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake_i.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            if os.name != "nt":
+                fake_q.chmod(0o755)
+                fake_i.chmod(0o755)
+            temp_spaces = base / "Temp With Spaces"
+            temp_spaces.mkdir()
+            setup_root = _vm_dir.parent.parent
+            script = (
+                f'_os="windows"; '
+                f'_setup_root="{setup_root.as_posix()}"; '
+                f'ProgramFiles="{(base / "Program Files").as_posix()}"; '
+                f'. "{setup_root.as_posix()}/core/ui.sh"; '
+                f'. "{_vm_dir.as_posix()}/common.sh"; '
+                f'. "{_vm_dir.as_posix()}/qemu-helpers.sh"; '
+                f'printf "QEMU=%s\\n" "$(_resolve_qemu_tool qemu-system-x86_64)"; '
+                f'printf "QIMG=%s\\n" "$(_qemu_img_bin)"; '
+                f'd="$(TMPDIR="" TEMP="{temp_spaces.as_posix()}" _vm_mktemp_dir)"; '
+                f'printf "MKTEMP_EXISTS=%s\\n" "$([ -d "$d" ] && echo yes || echo no)"; '
+                f'rm -rf "$d"'
+            )
+            proc = subprocess.run(
+                [sh_bin, "-c", script],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("MKTEMP_EXISTS=yes", proc.stdout)
+            self.assertIn("qemu-system-x86_64.exe", proc.stdout)
+            self.assertIn("qemu-img.exe", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

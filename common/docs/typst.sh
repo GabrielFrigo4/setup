@@ -46,14 +46,19 @@ elif [ "$(uname -s)" = "Linux" ] && command -v curl > "/dev/null" 2>&1 && comman
 			exit 1
 			;;
 	esac
-	_tmp_dir="$(mktemp -d)"
+	_tmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+	[ -d "${_tmp_base}" ] || _tmp_base="/tmp"
+	_tmp_dir="$(mktemp -d "${_tmp_base%/}/typst.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+	[ -n "${_tmp_dir}" ] && [ -d "${_tmp_dir}" ] || { _ui_err "Falha ao criar diretório temporário em ${_tmp_base}."; exit 1; }
+	trap '[ -n "${_tmp_dir:-}" ] && rm -rf -- "${_tmp_dir}"' EXIT INT TERM
 	_url="https://github.com/typst/typst/releases/latest/download/typst-${_target}.tar.xz"
 	if curl -fsSL -o "${_tmp_dir}/typst.tar.xz" "${_url}"; then
 		tar -xf "${_tmp_dir}/typst.tar.xz" -C "${_tmp_dir}"
 		mkdir -p "${HOME}/.local/bin"
 		install -m 0755 "${_tmp_dir}/typst-${_target}/typst" "${HOME}/.local/bin/typst"
 	fi
-	rm -rf "${_tmp_dir}"
+	rm -rf -- "${_tmp_dir}"
+	trap - EXIT INT TERM
 fi
 
 if ! command -v typst > "/dev/null" 2>&1 && [ ! -x "${HOME}/.local/bin/typst" ] && command -v cargo > "/dev/null" 2>&1; then

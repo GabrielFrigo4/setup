@@ -18,7 +18,9 @@ _vm_provision_netbsd_offline() {
 	_nb_md="$(${ELEVATE} mdconfig -a -t vnode -f "${_nb_img}" 2> "/dev/null" || true)"
 	[ -n "${_nb_md}" ] || return 1
 	${ELEVATE} gpart recover "${_nb_md}" > "/dev/null" 2>&1 || true
-	_nb_mnt="$(mktemp -d)"; _nb_ok=0; _nb_err=""
+	_nb_mnt="$(_vm_mktemp_dir)" || return 1
+	_nb_ok=0; _nb_err=""
+	trap 'rm -rf "${_nb_mnt}" "${_nb_mnt}.err" 2> "/dev/null" || true' EXIT INT TERM
 	for _nb_part in /dev/"${_nb_md}"p* /dev/"${_nb_md}"s* "/dev/${_nb_md}"; do
 		[ -e "${_nb_part}" ] || continue
 		if ${ELEVATE} mount -t ufs "${_nb_part}" "${_nb_mnt}" 2> "${_nb_mnt}.err" || ${ELEVATE} mount -t ufs -o noclusterr "${_nb_part}" "${_nb_mnt}" 2>> "${_nb_mnt}.err"; then

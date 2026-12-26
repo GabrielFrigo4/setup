@@ -99,11 +99,13 @@ ${_exp_dir} -alldirs -mapall=${_exp_user} -network 192.168.8.0 -mask 255.255.255
 			${ELEVATE} chmod 0600 "${_disk_img}"
 			${ELEVATE} truncate -s "${_disk}" "${_disk_img}"
 			_ci_iso="${_vm_dir}/cidata.iso"
-			_tmp_dir="$(mktemp -d)"
+			_tmp_dir="$(_vm_mktemp_dir)" || exit 1
+			trap 'rm -rf "${_tmp_dir}" 2> "/dev/null" || true' EXIT INT TERM
 			_tmp_iso="${_tmp_dir}/cidata.iso"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "${_vm_ip}" "${_gw_ip}" "${_tmp_iso}" "${_vm_mac}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_ci_iso}"
 			rm -rf "${_tmp_dir}"
+			trap - EXIT INT TERM
 			_d0_type="virtio-blk"
 			[ "${_guest_id}" = "ix" ] && _d0_type="ahci-hd"
 			cat <<- EOF | ${ELEVATE} tee "${_vm_dir}/${_vm_name}.conf" > "/dev/null"

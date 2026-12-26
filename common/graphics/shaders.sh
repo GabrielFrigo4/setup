@@ -63,8 +63,11 @@ _write_wrapper() {
 
 if ! command -v slangc > "/dev/null" 2>&1 || ! command -v slangd > "/dev/null" 2>&1; then
 	if [ ! -d "${HOME}/.local/opt/slang/bin" ]; then
-		_stmp="$(mktemp -d)"
-		trap 'rm -rf "${_stmp}"' EXIT INT TERM
+		_stmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+		[ -d "${_stmp_base}" ] || _stmp_base="/tmp"
+		_stmp="$(mktemp -d "${_stmp_base%/}/slang.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+		[ -n "${_stmp}" ] && [ -d "${_stmp}" ] || { _ui_err "Falha ao criar diretório temporário para Slang."; exit 1; }
+		trap '[ -n "${_stmp:-}" ] && rm -rf -- "${_stmp}"' EXIT INT TERM
 		_smeta="$(curl -fsSL "https://api.github.com/repos/shader-slang/slang/releases/latest")"
 		SLANG_URL="$(printf '%s' "${_smeta}" | jq -r '.assets[] | select(.name | test("linux-x86_64\\.zip$")) | .browser_download_url' | head -n 1)"
 		SLANG_SHA="$(printf '%s' "${_smeta}" | jq -r '.assets[] | select(.name | test("linux-x86_64\\.zip$")) | (.digest // "") | sub("^sha256:"; "")' | head -n 1)"
@@ -74,7 +77,7 @@ if ! command -v slangc > "/dev/null" 2>&1 || ! command -v slangd > "/dev/null" 2
 		[ "${_sgot}" = "${SLANG_SHA}" ] || { _ui_err "Checksum SHA256 inválido para Slang."; rm -rf "${_stmp}"; exit 1; }
 		mkdir -p "${HOME}/.local/opt/slang"
 		unzip -o "${_stmp}/slang.zip" -d "${HOME}/.local/opt/slang"
-		rm -rf "${_stmp}"
+		rm -rf -- "${_stmp}"
 		trap - EXIT INT TERM
 	fi
 	for _bin in slangc slangd slang slangi; do
@@ -84,8 +87,11 @@ fi
 
 if ! command -v dxc > "/dev/null" 2>&1 || ! command -v dxv > "/dev/null" 2>&1; then
 	if [ ! -d "${HOME}/.local/opt/dxc/bin" ]; then
-		_dtmp="$(mktemp -d)"
-		trap 'rm -rf "${_dtmp}"' EXIT INT TERM
+		_dtmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+		[ -d "${_dtmp_base}" ] || _dtmp_base="/tmp"
+		_dtmp="$(mktemp -d "${_dtmp_base%/}/dxc.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+		[ -n "${_dtmp}" ] && [ -d "${_dtmp}" ] || { _ui_err "Falha ao criar diretório temporário para DXC."; exit 1; }
+		trap '[ -n "${_dtmp:-}" ] && rm -rf -- "${_dtmp}"' EXIT INT TERM
 		_dmeta="$(curl -fsSL "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest")"
 		DXC_URL="$(printf '%s' "${_dmeta}" | jq -r '.assets[] | select(.name | test("linux.*x86.*64.*\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
 		DXC_SHA="$(printf '%s' "${_dmeta}" | jq -r '.assets[] | select(.name | test("linux.*x86.*64.*\\.tar\\.gz$")) | (.digest // "") | sub("^sha256:"; "")' | head -n 1)"
@@ -95,7 +101,7 @@ if ! command -v dxc > "/dev/null" 2>&1 || ! command -v dxv > "/dev/null" 2>&1; t
 		[ "${_dgot}" = "${DXC_SHA}" ] || { _ui_err "Checksum SHA256 inválido para DXC."; rm -rf "${_dtmp}"; exit 1; }
 		mkdir -p "${HOME}/.local/opt/dxc"
 		tar -xf "${_dtmp}/dxc.tar.gz" -C "${HOME}/.local/opt/dxc"
-		rm -rf "${_dtmp}"
+		rm -rf -- "${_dtmp}"
 		trap - EXIT INT TERM
 	fi
 	for _bin in dxc dxv; do

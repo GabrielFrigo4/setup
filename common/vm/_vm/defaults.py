@@ -436,3 +436,23 @@ def warn_x86_64_v3(label: str = "guest") -> None:
         f"'{label}' pode não inicializar aqui. Use --version com uma release "
         "compatível ou prefira Debian/Alpine."
     )
+
+
+def find_qemu_img() -> str | None:
+    """Resolve `qemu-img` (including `.exe` and standard Windows QEMU paths)."""
+    for candidate in ("qemu-img", "qemu-img.exe"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    if host_os() == "windows":
+        pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+        for path in (
+            Path(pf) / "qemu" / "qemu-img.exe",
+            Path(r"C:\Program Files\qemu\qemu-img.exe"),
+            Path("/c/Program Files/qemu/qemu-img.exe"),
+            Path("/ucrt64/bin/qemu-img.exe"),
+            Path("/mingw64/bin/qemu-img.exe"),
+        ):
+            if path.is_file():
+                return str(path)
+    return None

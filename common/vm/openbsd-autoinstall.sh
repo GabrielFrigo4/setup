@@ -93,7 +93,7 @@ _ob_pxe_server_stop() {
 		for _pf in "${_OB_PXE_DIR}/http.pid" "${_OB_PXE_DIR}/dnsmasq.pid"; do
 			if [ -f "${_pf}" ]; then
 				_pid="$(cat "${_pf}" 2> "/dev/null" || true)"
-				[ -n "${_pid}" ] && ${ELEVATE:-} _kill_pid "${_pid}" 2> "/dev/null" || true
+				[ -n "${_pid}" ] && { [ -n "${ELEVATE:-}" ] && ${ELEVATE} kill "${_pid}" 2> "/dev/null" || _kill_pid "${_pid}" 2> "/dev/null" || true; }
 			fi
 		done
 	fi
@@ -180,10 +180,11 @@ _ob_bhyve_autoinstall() {
 	_ob_ip="$5"
 	_ob_gw="$6"
 
-	_pxe_dir="$(mktemp -d)"
+	_pxe_dir="$(_vm_mktemp_dir)" || return 1
 	_OB_PXE_DIR="${_pxe_dir}"
-	_OB_CONSOLE_LOG="$(mktemp /tmp/ob-console.XXXXXX)"
+	_OB_CONSOLE_LOG="${_pxe_dir}/console.log"
 	_OB_CONSOLE_PID=""
+	trap '_ob_console_capture_stop; _ob_pxe_server_stop' EXIT INT TERM
 	_ob_prepare_pxe_dir "${_pxe_dir}" "${_ob_img}" "${_ob_vm_name}" "${_ob_user}" "${_ob_pubkey}" "${_ob_ip}" "${_ob_gw}" "static"
 	_ob_pxe_server_start "${_pxe_dir}" "${_ob_gw}" "${_ob_ip}" "vm-public"
 	${ELEVATE} vm start "${_ob_vm_name}"

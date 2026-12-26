@@ -29,7 +29,11 @@ fi
 
 mkdir -p "${FONTS_DIR}"
 
-_TMP_DIR="$(mktemp -d)"
+_TMP_BASE="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+[ -d "${_TMP_BASE}" ] || _TMP_BASE="/tmp"
+_TMP_DIR="$(mktemp -d "${_TMP_BASE%/}/fonts.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+[ -n "${_TMP_DIR}" ] && [ -d "${_TMP_DIR}" ] || { _ui_err "Falha ao criar diretório temporário em ${_TMP_BASE}."; exit 1; }
+trap '[ -n "${_TMP_DIR:-}" ] && rm -rf -- "${_TMP_DIR}"' EXIT INT TERM
 
 if ! ls "${FONTS_DIR}"/RobotoMono* > "/dev/null" 2>&1; then
 	_ui_sub "Baixando RobotoMono Nerd Font..."
@@ -57,7 +61,8 @@ if [ ! -f "${FONTS_DIR}/MesloLGS NF Regular.ttf" ]; then
 	done
 fi
 
-rm -rf "${_TMP_DIR}"
+rm -rf -- "${_TMP_DIR}"
+trap - EXIT INT TERM
 
 if command -v fc-cache > "/dev/null" 2>&1; then
 	fc-cache -f "${FONTS_DIR}" 2> "/dev/null" || true

@@ -37,11 +37,13 @@ case "${_action}" in
 			command -v qemu-img > "/dev/null" 2>&1 || ${ELEVATE} pkg_add -I qemu
 			${ELEVATE} cp "${_img_path}" "${_disk_img}"
 			${ELEVATE} qemu-img resize "${_disk_img}" "${_disk}" > "/dev/null"
-			_tmp_dir="$(mktemp -d)"
+			_tmp_dir="$(_vm_mktemp_dir)" || exit 1
+			trap 'rm -rf "${_tmp_dir}" 2> "/dev/null" || true' EXIT INT TERM
 			_tmp_iso="${_tmp_dir}/cidata.iso"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_tmp_iso}"
 			${ELEVATE} mv -f "${_tmp_iso}" "${_vmm_dir}/${_vm_name}/cidata.iso"
 			rm -rf "${_tmp_dir}"
+			trap - EXIT INT TERM
 		else
 			${ELEVATE} vmctl create -s "${_disk}" "${_disk_img}"
 		fi
@@ -75,7 +77,8 @@ case "${_action}" in
 		fi
 		${ELEVATE} vmctl stop -f "${_vm_name}" > "/dev/null" 2>&1 || true
 		if [ -f "/etc/vm.conf" ] && grep -q "vm \"${_vm_name}\"" "/etc/vm.conf" 2> "/dev/null"; then
-			_tmp_vmconf="$(mktemp -d)"
+			_tmp_vmconf="$(_vm_mktemp_dir)" || exit 1
+			trap 'rm -rf "${_tmp_vmconf}" 2> "/dev/null" || true' EXIT INT TERM
 			awk -v name="\"${_vm_name}\"" '
 				$1 == "vm" && $2 == name && $0 ~ /\{/ { skip=1; next }
 				skip && /\}/ { skip=0; next }
@@ -83,6 +86,7 @@ case "${_action}" in
 			' "/etc/vm.conf" >| "${_tmp_vmconf}/vm.conf"
 			${ELEVATE} cp "${_tmp_vmconf}/vm.conf" "/etc/vm.conf"
 			rm -rf "${_tmp_vmconf}"
+			trap - EXIT INT TERM
 			${ELEVATE} vmctl reload > "/dev/null" 2>&1 || true
 		fi
 		${ELEVATE} rm -rf "${_vmm_dir}/${_vm_name}"

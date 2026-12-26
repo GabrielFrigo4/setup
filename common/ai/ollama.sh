@@ -22,18 +22,20 @@ _setup_freebsd_logrotate() {
 
 _setup_run_remote_sh() {
 	_rr_url="$1"
-	_rr_tmp="$(mktemp 2> "/dev/null" || printf '%s/remote-install.%s.sh' "${TMPDIR:-/tmp}" "$$")"
-	trap 'rm -f "${_rr_tmp}"' EXIT HUP INT TERM
+	_rr_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+	[ -d "${_rr_base}" ] || _rr_base="/tmp"
+	_rr_tmp="$(mktemp "${_rr_base%/}/remote-install.XXXXXX" 2> "/dev/null" || mktemp 2> "/dev/null" || printf '%s/remote-install.%s.sh' "${_rr_base%/}" "$$")"
+	trap '[ -n "${_rr_tmp:-}" ] && rm -f -- "${_rr_tmp}"' EXIT HUP INT TERM
 	curl -fsSL "${_rr_url}" -o "${_rr_tmp}"
 	if [ ! -s "${_rr_tmp}" ] || ! sh -n "${_rr_tmp}"; then
-		rm -f "${_rr_tmp}"
+		rm -f -- "${_rr_tmp}"
 		trap - EXIT HUP INT TERM
 		_ui_err "Instalador remoto inválido ou vazio: ${_rr_url}"
 		return 1
 	fi
 	sh "${_rr_tmp}"
 	_rr_rc=$?
-	rm -f "${_rr_tmp}"
+	rm -f -- "${_rr_tmp}"
 	trap - EXIT HUP INT TERM
 	return "${_rr_rc}"
 }

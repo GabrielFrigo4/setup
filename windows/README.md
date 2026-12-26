@@ -32,10 +32,10 @@ Para acessar as ferramentas nativas de desenvolvimento, pacotes e segurança no 
 
 ## 🧭 Ordem Canônica do `PATH`
 
-O script [`native/setup.ps1`](native/setup.ps1) normaliza e deduplica automaticamente o `PATH` do usuário (`HKCU:\Environment`), garantindo que a pilha MSYS2 UCRT64 preceda `scoop\shims` e `GnuWin32\bin`:
+O script [`native/setup.ps1`](native/setup.ps1) normaliza e deduplica automaticamente o `PATH` do usuário (`HKCU:\Environment`), removendo a raiz `C:\msys64` e posicionando a pilha MSYS2 UCRT64 após ferramentas nativas do Windows (`Python`, `Go`, `Nu`) e imediatamente antes de `scoop\shims` e `GnuWin32\bin`:
 
 1. `C:\msys64\ucrt64\bin`
 2. `C:\msys64\usr\local\bin`
 3. `C:\msys64\usr\bin`
 
-Essa precedência impede que binários `make.exe`/`sh.exe` do Scoop ou BusyBox sombreiem o toolchain POSIX do MSYS2 e evita falhas em wrappers `winpty` de ferramentas UCRT64 (`node`, `prettier`).
+Essa precedência evita sombreamento de `python`, `find.exe`, `sort.exe`, `ssh.exe` e `tar.exe` no shell nativo do Windows, impede que binários `make.exe`/`sh.exe` do Scoop ou BusyBox sombreiem o toolchain POSIX do MSYS2 e evita falhas em wrappers `winpty` de ferramentas UCRT64 (`node`, `prettier`).

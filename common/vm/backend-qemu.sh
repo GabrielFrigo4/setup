@@ -10,6 +10,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
 . "${_setup_root}/common/vm/qemu-helpers.sh"
+. "${_setup_root}/common/vm/qemu-launch.sh"
 . "${_setup_root}/common/vm/openbsd-autoinstall.sh"
 . "${_setup_root}/common/vm/windows-unattend.sh"
 
@@ -25,7 +26,9 @@ _arch="$(_vm_host_arch)"
 _os="$(_detect_os)"
 
 _qemu_bin() {
-	[ "${_arch}" = "arm64" ] && echo "qemu-system-aarch64" || echo "qemu-system-x86_64"
+	_qb_base="qemu-system-x86_64"
+	[ "${_arch}" = "arm64" ] && _qb_base="qemu-system-aarch64"
+	_resolve_qemu_tool "${_qb_base}"
 }
 
 _qemu_accel() {
@@ -36,8 +39,17 @@ _qemu_accel() {
 		netbsd) echo "nvmm" ;;
 		linux)  echo "kvm" ;;
 		windows)
-			"${_qbin_chk}" -accel help 2> "/dev/null" | grep -qi "whpx" && { echo "whpx"; return 0; }
-			_ui_err "Aceleração WHPX indisponível no QEMU. Ative com: DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart (ou passe --tcg / VM_ALLOW_TCG=1)." >&2; return 1 ;;
+			if "${_qbin_chk}" -accel help 2> "/dev/null" | grep -qi "whpx"; then
+				echo "whpx"
+				return 0
+			fi
+			if [ "${VM_ALLOW_TCG:-}" = "0" ]; then
+				_ui_err "Aceleração WHPX indisponível no QEMU. Ative com: DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart (ou passe --tcg / VM_ALLOW_TCG=1)." >&2
+				return 1
+			fi
+			_ui_warn "Aceleração WHPX indisponível no QEMU; aplicando fallback para '-accel tcg'. Ative WHPX com: DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart." >&2
+			echo "tcg"
+			return 0 ;;
 		*) _ui_err "Nenhum acelerador de hardware suportado para '${_os}' (fallback silencioso para TCG desativado; passe --tcg ou VM_ALLOW_TCG=1)." >&2; return 1 ;;
 	esac
 }
@@ -61,44 +73,30 @@ _is_running() {
 _launch_qemu() {
 	_read_cfg "${1:-lx}"
 	_qbin="$(_qemu_bin)"
-	command -v "${_qbin}" > "/dev/null" 2>&1 || { _ui_err "${_qbin} não encontrado."; return 1; }
+	[ -x "${_qbin}" ] || command -v "${_qbin}" > "/dev/null" 2>&1 || { _ui_err "${_qbin} não encontrado."; return 1; }
 	_accel="$(_qemu_accel)" || return 1
-	_mach="q35"
-	case "${_accel}" in
-		whpx*|tcg) _cpu="max" ;;
-		*)         _cpu="host" ;;
-	esac
 	_net_extra="${2:-}"
-	_ser_port="$((_cfg_port + 2000))"
-	_wdisk="$(_win_path "${_vm_dir}/disk0.qcow2")"
-	_wpid="$(_win_path "${_vm_dir}/qemu.pid")"
-	set -- -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}"
-	if [ "${_arch}" = "arm64" ] || [ "${_cfg_guest}" = "ob" ] || [ "${_cfg_guest}" = "nb" ]; then
-		_ucode="$(_find_uefi_code || true)"
-		if [ "${_arch}" = "arm64" ]; then
-			set -- -machine "virt,accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}"
-			[ -n "${_ucode}" ] && set -- "$@" -bios "$(_win_path "${_ucode}")"
-		elif [ -n "${_ucode}" ]; then
-			set -- "$@" -drive "if=pflash,format=raw,readonly=on,file=$(_win_path "${_ucode}")"
+	if _launch_qemu_with_accel "${_accel}" "${_net_extra}"; then
+		return 0
+	fi
+	if _is_win_host && [ "${_accel}" = "whpx" ]; then
+		_ui_warn "WHPX falhou na inicialização; tentando '-accel whpx,kernel-irqchip=off'." >&2
+		if _launch_qemu_with_accel "whpx,kernel-irqchip=off" "${_net_extra}"; then
+			return 0
+		fi
+		if [ "${VM_ALLOW_TCG:-}" = "0" ]; then
+			[ -s "${_vm_dir}/qemu.log" ] && tail -n 20 "${_vm_dir}/qemu.log" >&2 || true
+			_ui_err "WHPX falhou (incluindo kernel-irqchip=off) e TCG foi desabilitado (VM_ALLOW_TCG=0). Ative WHPX com: DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart."
+			return 1
+		fi
+		_ui_warn "WHPX indisponível ou em conflito (inclusive kernel-irqchip=off); aplicando fallback para '-accel tcg'. Ative WHPX com: DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart." >&2
+		if _launch_qemu_with_accel "tcg" "${_net_extra}"; then
+			return 0
 		fi
 	fi
-	set -- "$@" -drive "file=${_wdisk},format=qcow2,if=virtio"
-	[ -f "${_vm_dir}/cidata.iso" ] && set -- "$@" -cdrom "$(_win_path "${_vm_dir}/cidata.iso")"
-	set -- "$@" -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" -device "virtio-net-pci,netdev=net0"
-	if [ "${_cfg_gui}" = "1" ]; then
-		set -- "$@" -display default -device virtio-vga
-	elif [ "${_cfg_guest}" = "nb" ]; then
-		set -- "$@" -display none -vga none
-	else
-		set -- "$@" -display none
-	fi
-	if _is_win_host; then
-		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
-		"${_qbin}" "$@" -serial "tcp:127.0.0.1:${_ser_port},server=on,wait=off" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
-		[ -s "${_vm_dir}/qemu.pid" ] || printf '%s\n' "$!" >| "${_vm_dir}/qemu.pid"
-	else
-		"${_qbin}" "$@" -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_wpid}" -daemonize
-	fi
+	[ -s "${_vm_dir}/qemu.log" ] && { _ui_warn "--- qemu.log (tail) ---"; tail -n 20 "${_vm_dir}/qemu.log" >&2 || true; }
+	_ui_err "Falha ao iniciar QEMU '${_vm_name}' com accel=${_accel}."
+	return 1
 }
 
 case "${_action}" in
@@ -116,14 +114,15 @@ case "${_action}" in
 			VM_GUI="${VM_GUI:-0}"
 		EOF
 		_vm_clean_known_hosts "127.0.0.1" "${_port}"
+		_qimg="$(_qemu_img_bin)"
 		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
-			cp "${_img_path}" "${_vm_dir}/disk0.qcow2"; qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			cp "${_img_path}" "${_vm_dir}/disk0.qcow2"; "${_qimg}" resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_vm_build_cidata_iso "${_guest_id}" "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/cidata.iso"
 			_launch_qemu "${_guest_id}"
 			_wait_qemu_ssh "${_vm_user}" "${_port}" 64 || _ui_warn "SSH de '${_vm_name}' (127.0.0.1:${_port}) não respondeu no tempo limite."
 			rm -f "${_vm_dir}/cidata.iso" 2> "/dev/null" || true
 		elif [ "${_guest_id}" = "nb" ]; then
-			qemu-img convert -f raw -O qcow2 "${_img_path}" "${_vm_dir}/disk0.qcow2"; qemu-img resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			"${_qimg}" convert -f raw -O qcow2 "${_img_path}" "${_vm_dir}/disk0.qcow2"; "${_qimg}" resize "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_launch_qemu "${_guest_id}"
 			_nb_prov="${_setup_root}/common/vm/netbsd-provision.py"
 			_pubkey="$(_vm_find_ssh_pubkey)"
@@ -142,36 +141,26 @@ case "${_action}" in
 				fi
 			fi
 		elif [ "${_guest_id}" = "wn" ]; then
-			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
-			_virtio_iso="${VM_VIRTIO_ISO:-}"; _bios_args=""; _cd_virtio=""
-			_vm_build_windows_unattend_iso "${_vm_name}" "${_vm_user}" "" "" "${_vm_dir}/autounattend.iso"
-			_qbin="$(_qemu_bin)"; _accel="$(_qemu_accel)" || exit 1
-			case "${_accel}" in whpx*|tcg) _cpu="max" ;; *) _cpu="host" ;; esac
-			_mach="q35"; [ "${_arch}" = "arm64" ] && _mach="virt"
-			_ucode="$(_find_uefi_code || true)"; [ -n "${_ucode}" ] && _bios_args="-bios ${_ucode}"
-			[ -n "${_virtio_iso}" ] && _cd_virtio="-drive file=${_virtio_iso},media=cdrom,readonly=on"
-			# shellcheck disable=SC2086
-			"${_qbin}" -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus:-${_cpus}}" -m "${_cfg_ram:-${_ram}}" ${_bios_args} \
-				-drive "file=${_vm_dir}/disk0.qcow2,format=qcow2,if=virtio" -drive "file=${_img_path},media=cdrom,readonly=on" \
-				${_cd_virtio} -drive "file=${_vm_dir}/autounattend.iso,media=cdrom,readonly=on" \
-				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" -device "virtio-net-pci,netdev=net0" \
-				-display none -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" -daemonize
-			_ui_sub "Windows unattended em instalação via QEMU (127.0.0.1:${_port})..."
+			_qemu_create_wn
 		else
-			qemu-img create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			"${_qimg}" create -f qcow2 "${_vm_dir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			_pubkey="$(_vm_find_ssh_pubkey)"
-			_pxe_dir="$(mktemp -d)"
-			_ob_install_ok=0
-			trap '[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true; _ob_pxe_server_stop' EXIT INT TERM
-			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "" "dhcp"
+			_pxe_dir="$(_vm_mktemp_dir)" || exit 1
 			_OB_PXE_DIR="${_pxe_dir}"
+			_ob_install_ok=0
+			trap '[ "${_ob_install_ok:-0}" = "0" ] && [ -s "${_OB_PXE_DIR}/http.log" ] && tail -n 16 "${_OB_PXE_DIR}/http.log" >&2 || true; _ob_pxe_server_stop' EXIT INT TERM
+			_ob_prepare_pxe_dir "${_pxe_dir}" "${_img_path}" "${_vm_name}" "${_vm_user}" "${_pubkey}" "" "" "dhcp"
 			_py_http="$(command -v python3 2> "/dev/null" || command -v python 2> "/dev/null" || echo "python3")"
 			${ELEVATE:-} "${_py_http}" -B -c "import os,runpy,sys; open(sys.argv[1],'w').write(str(os.getpid())+'\n'); sys.argv=['http.server','80','--bind','127.0.0.1','--directory',sys.argv[2]]; runpy.run_module('http.server',run_name='__main__')" \
 				"$(_win_path "${_pxe_dir}/http.pid")" "$(_win_path "${_pxe_dir}/http")" > "${_pxe_dir}/http.log" 2>&1 &
 			_OB_HTTP_PID=$!
 			sleep 1
 			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
-			_is_pid_running "${_ob_hpid}" || { _ui_err "Servidor HTTP do OpenBSD falhou em 127.0.0.1:80."; exit 1; }
+			if ! _is_pid_running "${_ob_hpid}"; then
+				[ -s "${_pxe_dir}/http.log" ] && tail -n 16 "${_pxe_dir}/http.log" >&2 || true
+				_ui_err "Servidor HTTP do OpenBSD falhou em 127.0.0.1:80."
+				exit 1
+			fi
 			_launch_qemu "${_guest_id}" ",tftp=$(_win_path "${_pxe_dir}/tftp"),bootfile=auto_install"
 			_ui_sub "OpenBSD autoinstall(8) em andamento via QEMU TFTP + HTTP (zero PTY)..."
 			if ! _wait_qemu_ssh "root" "${_port}" 256; then
@@ -189,7 +178,11 @@ case "${_action}" in
 		_w=0
 		while [ "${_w}" -lt 32 ]; do
 			_tcp_port_open "${_cfg_port}" && exit 0
-			_is_running || { _ui_err "QEMU '${_vm_name}' parou durante ensure."; exit 1; }
+			if ! _is_running; then
+				[ -s "${_vm_dir}/qemu.log" ] && tail -n 20 "${_vm_dir}/qemu.log" >&2 || true
+				_ui_err "QEMU '${_vm_name}' parou durante ensure."
+				exit 1
+			fi
 			sleep 1; _w=$((_w + 1))
 		done
 		_ui_err "QEMU '${_vm_name}' não abriu SSH em 127.0.0.1:${_cfg_port} após 32s."; exit 1
@@ -217,7 +210,7 @@ case "${_action}" in
 	ip)      echo "127.0.0.1" ;;
 	snapshot)
 		_snap="${1:-snap-$(date +%Y%m%d-%H%M%S)}"
-		qemu-img snapshot -c "${_snap}" "${_vm_dir}/disk0.qcow2"
+		"$(_qemu_img_bin)" snapshot -c "${_snap}" "${_vm_dir}/disk0.qcow2"
 		_ui_ok "Snapshot QEMU criado: ${_snap}"
 		;;
 	destroy)

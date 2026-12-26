@@ -40,7 +40,11 @@ _install_nu_linux_bin() {
 		| grep -Eo "https://[^\"]+${_nu_arch}\\.tar\\.gz" | head -n 1 || true)"
 	[ -n "${_nu_url}" ] || return 0
 	_ui_sub "Instalando Nushell (binário oficial Linux musl)..."
-	_nu_tmp="$(mktemp -d)"
+	_nu_tmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+	[ -d "${_nu_tmp_base}" ] || _nu_tmp_base="/tmp"
+	_nu_tmp="$(mktemp -d "${_nu_tmp_base%/}/nu_bin.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+	[ -n "${_nu_tmp}" ] && [ -d "${_nu_tmp}" ] || { _ui_warn "Falha ao criar diretório temporário para Nushell."; return 1; }
+	trap '[ -n "${_nu_tmp:-}" ] && rm -rf -- "${_nu_tmp}"' EXIT INT TERM
 	if curl -fsSL "${_nu_url}" | tar -xz -C "${_nu_tmp}" 2> "/dev/null"; then
 		_nu_bin="$(find "${_nu_tmp}" -type f -name "nu" | head -n 1 || true)"
 		if [ -n "${_nu_bin}" ]; then
@@ -49,7 +53,8 @@ _install_nu_linux_bin() {
 			${ELEVATE} chmod 0755 "/usr/local/bin/nu"
 		fi
 	fi
-	rm -rf "${_nu_tmp}"
+	rm -rf -- "${_nu_tmp}"
+	trap - EXIT INT TERM
 }
 
 _install_shells() {

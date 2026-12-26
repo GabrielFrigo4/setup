@@ -97,29 +97,54 @@ if (Test-Path $OllamaAppPath) {
 ### ================================
 ### CANONICAL PATH & MSYS2 SHIMS
 ### ================================
-Write-Host "[*] Normalizando ordem do PATH do usuario (MSYS2 antes de Scoop/GnuWin32)..." -ForegroundColor Cyan
+Write-Host "[*] Normalizando ordem do PATH do usuario (MSYS2 antes de Scoop/GnuWin32, sem sombrear nativos)..." -ForegroundColor Cyan
 
 $RegUser = 'HKCU:\Environment'
 $RawUserPath = (Get-Item -LiteralPath $RegUser).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 if (-not [string]::IsNullOrWhiteSpace($RawUserPath)) {
 	$MsysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
-	$CanonicalPrefix = @(
+	$MsysRootNorm = $MsysRoot.TrimEnd('\')
+	$MsysDirs = @(
 		(Join-Path $MsysRoot 'ucrt64\bin'),
 		(Join-Path $MsysRoot 'usr\local\bin'),
 		(Join-Path $MsysRoot 'usr\bin')
 	) | Where-Object { Test-Path -LiteralPath $_ }
+	$MsysNormSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+	[void]$MsysNormSet.Add($MsysRootNorm)
+	foreach ($Dir in $MsysDirs) {
+		[void]$MsysNormSet.Add($Dir.TrimEnd('\'))
+	}
+
 	$UserParts = $RawUserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
 	$Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-	$Clean = [System.Collections.Generic.List[string]]::new()
+	$Filtered = [System.Collections.Generic.List[string]]::new()
+	foreach ($Part in $UserParts) {
+		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
+		if ($MsysNormSet.Contains($Norm)) { continue }
+		if ($Seen.Add($Norm)) { $Filtered.Add($Part) }
+	}
 
-	foreach ($Dir in $CanonicalPrefix) {
+	$InsertIdx = $Filtered.Count
+	for ($i = 0; $i -lt $Filtered.Count; $i++) {
+		$Expanded = [Environment]::ExpandEnvironmentVariables($Filtered[$i])
+		if ($Expanded -match '(?i)(^|\\)(scoop\\shims|GnuWin32)(\\|$)') {
+			$InsertIdx = $i
+			break
+		}
+	}
+
+	$Clean = [System.Collections.Generic.List[string]]::new()
+	for ($i = 0; $i -lt $InsertIdx; $i++) {
+		$Clean.Add($Filtered[$i])
+	}
+	foreach ($Dir in $MsysDirs) {
 		$Norm = $Dir.TrimEnd('\')
 		if ($Seen.Add($Norm)) { $Clean.Add($Dir) }
 	}
-	foreach ($Part in $UserParts) {
-		$Norm = [Environment]::ExpandEnvironmentVariables($Part).TrimEnd('\')
-		if ($Seen.Add($Norm)) { $Clean.Add($Part) }
+	for ($i = $InsertIdx; $i -lt $Filtered.Count; $i++) {
+		$Clean.Add($Filtered[$i])
 	}
+
 	$NewUserPath = $Clean -join ';'
 	if ($NewUserPath -ne $RawUserPath) {
 		[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Environment', 'Path', $NewUserPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)

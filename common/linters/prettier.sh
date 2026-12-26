@@ -48,8 +48,13 @@ case "$(uname -s 2> "/dev/null" || echo "")" in
 		_prettier_bin="${MINGW_PREFIX:-/ucrt64}/bin/prettier"
 		if [ -f "${_prettier_bin}" ] && [ -f "${MINGW_PREFIX:-/ucrt64}/bin/node.exe" ]; then
 			if grep -q '\$basedir/node"' "${_prettier_bin}" 2> "/dev/null"; then
-				_prettier_tmp="$(mktemp 2> "/dev/null" || printf '%s/prettier.%s' "${TMPDIR:-/tmp}" "$$")"
+				_prettier_tmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+				[ -d "${_prettier_tmp_base}" ] || _prettier_tmp_base="/tmp"
+				_prettier_tmp="$(mktemp "${_prettier_tmp_base%/}/prettier.XXXXXX" 2> "/dev/null" || mktemp 2> "/dev/null" || printf '%s/prettier.%s' "${_prettier_tmp_base%/}" "$$")"
+				trap '[ -n "${_prettier_tmp:-}" ] && rm -f -- "${_prettier_tmp}"' EXIT INT TERM
 				sed 's|\$basedir/node"|$basedir/node.exe"|g' "${_prettier_bin}" > "${_prettier_tmp}" && mv -f "${_prettier_tmp}" "${_prettier_bin}"
+				rm -f -- "${_prettier_tmp}" 2> "/dev/null" || true
+				trap - EXIT INT TERM
 				chmod 0755 "${_prettier_bin}" 2> "/dev/null" || true
 			fi
 		fi

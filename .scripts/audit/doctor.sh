@@ -131,7 +131,60 @@ elif [ "${DETECTED_OS}" = "macos" ]; then
 	done
 elif [ "${DETECTED_OS}" = "windows" ]; then
 	_ui_info "Ambiente Windows (${MSYSTEM:-native})"
-	for _wc in winget.exe scoop pwsh wsl.exe; do
+	_win_sys32="/c/Windows/System32"
+	if [ -e "${_win_sys32}/WinHvPlatform.dll" ]; then
+		_ui_ok "WHPX (Windows Hypervisor Platform): WinHvPlatform.dll presente"
+	else
+		_ui_warn "WHPX (Windows Hypervisor Platform): WinHvPlatform.dll ausente"
+		_warn=$((_warn + 1))
+	fi
+	_qemu_bin="$(command -v qemu-system-x86_64 2> "/dev/null" || command -v qemu-system-x86_64.exe 2> "/dev/null" || true)"
+	[ -z "${_qemu_bin}" ] && [ -x "/c/Program Files/qemu/qemu-system-x86_64.exe" ] && _qemu_bin="/c/Program Files/qemu/qemu-system-x86_64.exe"
+	if [ -n "${_qemu_bin}" ]; then
+		_whpx_accel=""
+		"${_qemu_bin}" -accel help 2> "/dev/null" | grep -qi "whpx" && _whpx_accel=" (accel whpx ativo)" || true
+		_ui_ok "QEMU (${_qemu_bin}): disponível${_whpx_accel}"
+	else
+		_ui_warn "QEMU (qemu-system-x86_64): ausente"
+		_warn=$((_warn + 1))
+	fi
+	_ssh_bin="$(command -v ssh 2> "/dev/null" || true)"
+	if [ -x "${_win_sys32}/OpenSSH/ssh.exe" ]; then
+		_ui_ok "OpenSSH nativo (${_win_sys32}/OpenSSH/ssh.exe): disponível (ativo: ${_ssh_bin:-nenhum})"
+	elif [ -n "${_ssh_bin}" ]; then
+		_ui_ok "OpenSSH (${_ssh_bin}): disponível"
+	else
+		_ui_warn "OpenSSH (ssh): ausente"
+		_warn=$((_warn + 1))
+	fi
+	_msys_root="${MSYS2_ROOT:-C:\\msys64}"
+	if [ -n "${MSYSTEM:-}" ] || [ -d "/c/msys64" ]; then
+		_pac_st="ausente"
+		command -v pacman > "/dev/null" 2>&1 && _pac_st="pacman ativo"
+		_ui_ok "MSYS2 (${MSYSTEM:-host}, ${_msys_root}): ${_pac_st}"
+	else
+		_ui_warn "MSYS2: ausente"
+		_warn=$((_warn + 1))
+	fi
+	_py_bin="$(command -v python3 2> "/dev/null" || command -v python 2> "/dev/null" || true)"
+	if [ -n "${_py_bin}" ]; then
+		_py_ver="$("${_py_bin}" --version 2>&1 | head -n 1 || true)"
+		_ui_ok "Python (${_py_ver}): ${_py_bin}"
+	else
+		_ui_warn "Python: ausente"
+		_warn=$((_warn + 1))
+	fi
+	_sh_list=""
+	for _ws in pwsh pwsh.exe nu nu.exe zsh bash sh fish; do
+		command -v "${_ws}" > "/dev/null" 2>&1 && _sh_list="${_sh_list:+${_sh_list}, }${_ws}"
+	done
+	_clink_st="sem Clink"
+	if command -v clink > "/dev/null" 2>&1 || [ -d "/c/Program Files (x86)/clink" ] || [ -d "/c/Program Files/clink" ] || { [ -n "${LOCALAPPDATA:-}" ] && [ -d "${LOCALAPPDATA}/clink" ]; }; then
+		_clink_st="com Clink"
+	fi
+	command -v cmd.exe > "/dev/null" 2>&1 && _sh_list="${_sh_list:+${_sh_list}, }cmd.exe (${_clink_st})"
+	_ui_ok "Shells instalados: ${_sh_list:-nenhum}"
+	for _wc in winget.exe scoop wsl.exe; do
 		command -v "${_wc}" > "/dev/null" 2>&1 && _ui_ok "Ferramenta Windows (${_wc}): disponível" || _ui_info "${_wc}: ausente"
 	done
 fi

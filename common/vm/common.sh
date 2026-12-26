@@ -98,43 +98,32 @@ if [ -z "${ELEVATE+x}" ] && [ -f "${_setup_root:-}/core/elevate.sh" ]; then
 	. "${_setup_root}/core/elevate.sh"
 fi
 
-_vm_clean_known_hosts() {
-	_host="${1:-}"
-	_port="${2:-22}"
-	[ -n "${_host}" ] || return 0
-	[ -f "${HOME}/.ssh/known_hosts" ] || return 0
-	command -v ssh-keygen > "/dev/null" 2>&1 || return 0
-	if [ "${_port}" != "22" ]; then
-		ssh-keygen -R "[${_host}]:${_port}" > "/dev/null" 2>&1 || true
-	else
-		ssh-keygen -R "${_host}" > "/dev/null" 2>&1 || true
+_vm_mktemp_dir() {
+	_vmt_base=""
+	for _vmt_cand in "${TMPDIR:-}" "${TEMP:-}" "${TMP:-}" "/tmp"; do
+		[ -n "${_vmt_cand}" ] || continue
+		if command -v cygpath > "/dev/null" 2>&1; then
+			case "${_vmt_cand}" in
+				[A-Za-z]:*) _vmt_cand="$(cygpath -u "${_vmt_cand}" 2> "/dev/null" || printf '%s' "${_vmt_cand}")" ;;
+			esac
+		fi
+		if [ -d "${_vmt_cand}" ] && [ -w "${_vmt_cand}" ]; then
+			_vmt_base="${_vmt_cand}"
+			break
+		fi
+	done
+	[ -n "${_vmt_base}" ] || _vmt_base="/tmp"
+	_vmt_tpl="${_vmt_base%/}/vm.XXXXXX"
+	[ "${_vmt_base}" = "/" ] && _vmt_tpl="/vm.XXXXXX"
+	_vmt_dir="$(mktemp -d "${_vmt_tpl}" 2> "/dev/null" || true)"
+	if [ -z "${_vmt_dir}" ] || [ ! -d "${_vmt_dir}" ]; then
+		_ui_err "Falha ao criar diretório temporário seguro (base='${_vmt_base}')."
+		return 1
 	fi
+	printf '%s\n' "${_vmt_dir}"
 }
 
-_vm_postboot_openbsd() {
-	_ob_user="${1:-openbsd}"
-	_ob_ip="${2:-}"
-	_ob_port="${3:-22}"
-	_ob_server="${4:-${VM_SERVER:-0}}"
-	_ob_rule="permit nopass %s as root"
-	_ob_sudo="%s ALL=(ALL:ALL) NOPASSWD: ALL"
-	if [ "${_ob_server}" = "1" ]; then
-		_ob_rule="permit persist %s as root"
-		_ob_sudo="%s ALL=(ALL:ALL) ALL"
-	fi
-	[ -n "${_ob_ip}" ] || return 0
-	_vm_clean_known_hosts "${_ob_ip}" "${_ob_port}"
-	_w=0
-	while [ "${_w}" -lt 30 ]; do
-		if ssh -x -o ForwardX11=no -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_ob_ip}" \
-			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (command -v sudo > '/dev/null' 2>&1 || pkg_add -I sudo-- > '/dev/null' 2>&1 || pkg_add -I sudo > '/dev/null' 2>&1 || true) && (if command -v sudo > '/dev/null' 2>&1; then mkdir -p /etc/sudoers.d && printf '${_ob_sudo}\n' '${_ob_user}' > '/etc/sudoers.d/90-vm-${_ob_user}' && chmod 0440 '/etc/sudoers.d/90-vm-${_ob_user}'; fi) && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then
-			return 0
-		fi
-		sleep 2
-		_w=$((_w + 1))
-	done
-	return 1
-}
+. "${_setup_root}/common/vm/ssh-helpers.sh"
 
 _VM_VIRSH_MODE=""
 _vm_virsh() {

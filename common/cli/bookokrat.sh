@@ -27,12 +27,18 @@ elif [ "$(uname -s)" = "Linux" ] && command -v curl > "/dev/null" 2>&1 && comman
 	esac
 
 	if [ -n "${_version}" ] && [ -n "${_target}" ]; then
-		_tmp="$(mktemp -d)"
-		_url="https://github.com/bugzmanov/bookokrat/releases/download/${_version}/bookokrat-${_version}-${_target}.tar.gz"
-		if curl -fsSL -o "${_tmp}/bookokrat.tar.gz" "${_url}"; then
-			tar -xzf "${_tmp}/bookokrat.tar.gz" -C "${_tmp}"
-			${ELEVATE} install -m 0755 "${_tmp}/bookokrat" "/usr/local/bin/bookokrat"
-			rm -rf "${_tmp}"
+		_tmp_base="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+		[ -d "${_tmp_base}" ] || _tmp_base="/tmp"
+		_tmp="$(mktemp -d "${_tmp_base%/}/bookokrat.XXXXXX" 2> "/dev/null" || mktemp -d 2> "/dev/null" || true)"
+		if [ -n "${_tmp}" ] && [ -d "${_tmp}" ]; then
+			trap '[ -n "${_tmp:-}" ] && rm -rf -- "${_tmp}"' EXIT INT TERM
+			_url="https://github.com/bugzmanov/bookokrat/releases/download/${_version}/bookokrat-${_version}-${_target}.tar.gz"
+			if curl -fsSL -o "${_tmp}/bookokrat.tar.gz" "${_url}"; then
+				tar -xzf "${_tmp}/bookokrat.tar.gz" -C "${_tmp}"
+				${ELEVATE} install -m 0755 "${_tmp}/bookokrat" "/usr/local/bin/bookokrat"
+			fi
+			rm -rf -- "${_tmp}"
+			trap - EXIT INT TERM
 		fi
 	fi
 fi
