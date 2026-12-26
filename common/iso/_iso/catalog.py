@@ -10,6 +10,7 @@ from typing import Callable
 SYSTEMS: tuple[str, ...] = (
     "alpine",
     "arch",
+    "artix",
     "debian",
     "devuan",
     "dragonfly",
@@ -70,6 +71,15 @@ def resolve_iso(system: str, fetcher: Callable[[str], str] = fetch_text) -> IsoS
         mirror = "https://geo.mirror.pkgbuild.com/iso/latest"
         fn = _first_match(fetcher(mirror + "/"), r"archlinux-[0-9.]+-x86_64\.iso")
         return IsoSpec(system, fn, f"{mirror}/{fn}" if fn else "", f"{mirror}/sha256sums.txt", "sha256", "col1")
+
+    if system == "artix":
+        mirror = "https://iso.artixlinux.org/iso"
+        page = fetcher(mirror + "/")
+        url = _first_match(page, r'https://[^"]*artix-base-openrc-[0-9]+-x86_64\.iso')
+        fn = url.rsplit("/", 1)[-1] if url else _highest_match(page, r"artix-base-openrc-[0-9]+-x86_64\.iso")
+        if not url and fn:
+            url = f"https://mirrors.dotsrc.org/artix-linux/iso/{fn}"
+        return IsoSpec(system, fn, url, f"{mirror}/sha256sums", "sha256", "col1")
 
     if system == "debian":
         mirror = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd"

@@ -114,6 +114,13 @@ elif [ "${DETECTED_OS}" = "linux" ]; then
 	for _ct in incus podman docker virsh; do
 		command -v "${_ct}" > "/dev/null" 2>&1 && _ui_ok "Container/VM (${_ct}): disponível" || _ui_info "${_ct}: não instalado"
 	done
+	if [ "${DETECTED_DISTRO_FAMILY}" = "arch" ] || [ "${DETECTED_PKG_MGR}" = "pacman" ]; then
+		if [ "${DETECTED_DISTRO}" = "artix" ]; then
+			command -v rc-service > "/dev/null" 2>&1 && _ui_ok "Init OpenRC (Artix, systemd-free): rc-service disponível" || _ui_info "Artix detectado: verifique utilitários OpenRC (rc-service/rc-update)"
+		elif command -v systemctl > "/dev/null" 2>&1; then
+			_ui_ok "Init systemd (Arch): systemctl disponível"
+		fi
+	fi
 elif [ "${DETECTED_OS}" = "openbsd" ]; then
 	[ -f "/etc/doas.conf" ] && _ui_ok "/etc/doas.conf presente" || _ui_info "/etc/doas.conf ausente"
 	for _oc in pkg_add got xenodm vmctl; do

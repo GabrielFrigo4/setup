@@ -26,10 +26,13 @@ from . import defaults, ui
 _CHUNK_SIZE = 1024 * 1024
 _USAGE = (
     "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2|vhd] [--version VER] "
-    "[--fs ufs|zfs] [--distro debian|rocky|alpine] [--no-verify] <lx|fb|ob|nb|ix>"
+    "[--fs ufs|zfs] [--distro debian|rocky|alpine|arch|artix] [--no-verify] <lx|fb|ob|nb|ix>"
 )
 _ALPINE_CLOUD_PRIMARY = "https://dl-cdn.alpinelinux.org/alpine"
 _ALPINE_CLOUD_MIRROR = "https://cdn.alpinelinux.org"
+_ARCH_CLOUD_BASE = "https://geo.mirror.pkgbuild.com/images/latest"
+_ARTIX_ISO_INDEX = "https://iso.artixlinux.org/iso"
+_ARTIX_ISO_MIRROR = "https://mirrors.dotsrc.org/artix-linux/iso"
 _DEFAULT_VIRTIO_URL = (
     "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/"
     "stable-virtio/virtio-win.iso"
@@ -316,12 +319,94 @@ def _resolve_alpine(
     return None
 
 
+def _resolve_arch(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec | None:
+    """Resolve the official Arch Linux x86_64 cloud image and SHA-256 checksum."""
+    if arch != "amd64":
+        ui.err(
+            f"Imagem cloud oficial Arch Linux disponível apenas para x86_64 (arquitetura atual: '{arch}')."
+        )
+        return None
+    if version:
+        norm = version.strip()
+        img_name = f"Arch-Linux-x86_64-cloudimg-{norm}.qcow2"
+    else:
+        listing = client.fetch_text(f"{_ARCH_CLOUD_BASE}/")
+        img_name = _highest_match(listing, r"Arch-Linux-x86_64-cloudimg-[0-9.]+\.qcow2")
+        if not img_name:
+            img_name = "Arch-Linux-x86_64-cloudimg.qcow2"
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        img_name=img_name,
+        local_name=img_name,
+        img_url=f"{_ARCH_CLOUD_BASE}/{img_name}",
+        chk_url=f"{_ARCH_CLOUD_BASE}/{img_name}.SHA256",
+        alg="sha256",
+    )
+
+
+def _resolve_artix(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec | None:
+    """Resolve the official Artix Linux OpenRC base ISO and SHA-256 checksum."""
+    if arch != "amd64":
+        ui.err(
+            f"ISO oficial Artix Linux OpenRC disponível apenas para x86_64 (arquitetura atual: '{arch}')."
+        )
+        return None
+    del fmt
+    chk_url = f"{_ARTIX_ISO_INDEX}/sha256sums"
+    if version:
+        norm = version.strip()
+        img_name = f"artix-base-openrc-{norm}-x86_64.iso"
+        return ImageSpec(
+            guest="lx",
+            arch=arch,
+            fs=fs,
+            img_name=img_name,
+            local_name=img_name,
+            img_url=f"{_ARTIX_ISO_MIRROR}/{img_name}",
+            chk_url=chk_url,
+            alg="sha256",
+        )
+    listing = client.fetch_text(f"{_ARTIX_ISO_INDEX}/")
+    url = _highest_match(listing, r'https://[^"]*artix-base-openrc-[0-9]+-x86_64\.iso')
+    img_name = url.rsplit("/", 1)[-1] if url else _highest_match(listing, r"artix-base-openrc-[0-9]+-x86_64\.iso")
+    if not img_name:
+        mirror_listing = client.fetch_text(f"{_ARTIX_ISO_MIRROR}/")
+        img_name = _highest_match(mirror_listing, r"artix-base-openrc-[0-9]+-x86_64\.iso")
+    if not img_name:
+        ui.err("Falha ao resolver dinamicamente a ISO oficial Artix Linux (base-openrc/x86_64).")
+        return None
+    primary_url = url or f"{_ARTIX_ISO_MIRROR}/{img_name}"
+    alt_url = f"{_ARTIX_ISO_MIRROR}/{img_name}" if primary_url != f"{_ARTIX_ISO_MIRROR}/{img_name}" else ""
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        img_name=img_name,
+        local_name=img_name,
+        img_url=primary_url,
+        chk_url=chk_url,
+        alt_url=alt_url,
+        alt_chk_url=chk_url if alt_url else "",
+        alg="sha256",
+    )
+
+
 def _resolve_linux(
     arch: str, fmt: str, distro: str, version: str, fs: str, client: HttpClient
 ) -> ImageSpec | None:
     distro_key = (distro or "debian").strip().lower()
     if distro_key == "alpine":
         return _resolve_alpine(arch, fmt, version, fs, client)
+    if distro_key == "arch":
+        return _resolve_arch(arch, fmt, version, fs, client)
+    if distro_key == "artix":
+        return _resolve_artix(arch, fmt, version, fs, client)
     if distro_key == "rocky":
         if not version:
             if arch == "amd64" and not defaults.cpu_supports_x86_64_v3():
@@ -355,7 +440,7 @@ def _resolve_linux(
             chk_url=f"{base}/CHECKSUM",
         )
     if distro_key != "debian":
-        ui.err(f"Distro Linux inválida: '{distro}' (use debian, rocky ou alpine).")
+        ui.err(f"Distro Linux inválida: '{distro}' (use debian, rocky, alpine, arch ou artix).")
         return None
     suite = version
     if not suite:
@@ -855,7 +940,7 @@ def run_cli(argv: list[str]) -> int:
             idx += 2
         elif arg == "--distro":
             if idx + 1 >= len(argv):
-                ui.err("Opção --distro requer debian, rocky ou alpine.")
+                ui.err("Opção --distro requer debian, rocky, alpine, arch ou artix.")
                 return 1
             req_distro = argv[idx + 1]
             idx += 2

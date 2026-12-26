@@ -27,6 +27,7 @@ class SetupOnda9BTests(unittest.TestCase):
             "https://cdn.openbsd.org/pub/OpenBSD/7.8/amd64/": '<a href="install78.iso">iso</a>',
             "http://deb.devuan.org/merged/dists/stable/Release": "Origin: Devuan\nCodename: excalibur\n",
             "https://files.devuan.org/devuan_excalibur/installer-iso/": '<a href="devuan_excalibur_6.0.0_amd64_netinstall.iso">iso</a>',
+            "https://iso.artixlinux.org/iso/": '<a href="https://mirror3.artixlinux.org/iso/artix-base-openrc-20261102-x86_64.iso">iso</a>',
         }
         deb = catalog.resolve_iso("debian", fetcher=pages.__getitem__)
         self.assertEqual(deb.filename, "debian-13.2.0-amd64-netinst.iso")
@@ -41,7 +42,11 @@ class SetupOnda9BTests(unittest.TestCase):
 
         dev = catalog.resolve_iso("devuan", fetcher=pages.__getitem__)
         self.assertEqual(dev.filename, "devuan_excalibur_6.0.0_amd64_netinstall.iso")
-        self.assertEqual(len(SYSTEMS), 10)
+
+        artix = catalog.resolve_iso("artix", fetcher=pages.__getitem__)
+        self.assertEqual(artix.filename, "artix-base-openrc-20261102-x86_64.iso")
+        self.assertEqual(artix.checksum_url, "https://iso.artixlinux.org/iso/sha256sums")
+        self.assertEqual(len(SYSTEMS), 11)
 
     def test_checksum_parser_and_hash_verify(self) -> None:
         """Both BSD and GNU col1 checksum formats validate cleanly via hashlib."""

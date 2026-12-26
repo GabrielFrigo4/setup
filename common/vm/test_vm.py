@@ -196,6 +196,10 @@ class DefaultsTests(unittest.TestCase):
             self.assertEqual(defaults.default_user("lx", "rocky"), "rocky")
             self.assertEqual(defaults.default_name("lx", "alpine"), "alpine")
             self.assertEqual(defaults.default_user("lx", "alpine"), "alpine")
+            self.assertEqual(defaults.default_name("lx", "arch"), "arch")
+            self.assertEqual(defaults.default_user("lx", "arch"), "arch")
+            self.assertEqual(defaults.default_name("lx", "artix"), "artix")
+            self.assertEqual(defaults.default_user("lx", "artix"), "artix")
             self.assertEqual(defaults.default_user("fb"), "freebsd")
             self.assertEqual(defaults.default_user("ix"), "omnios")
             self.assertEqual(defaults.default_ip("lx"), "192.168.8.2")
@@ -209,6 +213,10 @@ class DefaultsTests(unittest.TestCase):
                 "ROCKY_VM_NAME": "rk",
                 "ALPINE_VM_NAME": "alp",
                 "ALPINE_HOST_USER": "alpuser",
+                "ARCH_VM_NAME": "ar",
+                "ARCH_HOST_USER": "aruser",
+                "ARTIX_VM_NAME": "ax",
+                "ARTIX_HOST_USER": "axuser",
                 "LINUX_HOST_GATEWAY": "10.0.0.1",
             },
             clear=True,
@@ -217,6 +225,10 @@ class DefaultsTests(unittest.TestCase):
             self.assertEqual(defaults.default_name("lx", "rocky"), "rk")
             self.assertEqual(defaults.default_name("lx", "alpine"), "alp")
             self.assertEqual(defaults.default_user("lx", "alpine"), "alpuser")
+            self.assertEqual(defaults.default_name("lx", "arch"), "ar")
+            self.assertEqual(defaults.default_user("lx", "arch"), "aruser")
+            self.assertEqual(defaults.default_name("lx", "artix"), "ax")
+            self.assertEqual(defaults.default_user("lx", "artix"), "axuser")
             self.assertEqual(defaults.default_gw(), "10.0.0.1")
 
     def test_validate_share_dir(self) -> None:
@@ -1084,6 +1096,14 @@ class WindowsQemuFlowTests(unittest.TestCase):
                 f'_os="windows"; '
                 f'_setup_root="{setup_root.as_posix()}"; '
                 f'ProgramFiles="{(base / "Program Files").as_posix()}"; '
+                f'command() {{ '
+                f'  if [ "${{1:-}}" = "-v" ]; then '
+                f'    case "${{2:-}}" in '
+                f'      qemu-system-x86_64|qemu-img) return 1 ;; '
+                f'    esac; '
+                f'  fi; '
+                f'  builtin command "$@"; '
+                f'}}; '
                 f'. "{setup_root.as_posix()}/core/ui.sh"; '
                 f'. "{_vm_dir.as_posix()}/common.sh"; '
                 f'. "{_vm_dir.as_posix()}/qemu-helpers.sh"; '
@@ -1104,6 +1124,65 @@ class WindowsQemuFlowTests(unittest.TestCase):
             self.assertIn("MKTEMP_EXISTS=yes", proc.stdout)
             self.assertIn("qemu-system-x86_64.exe", proc.stdout)
             self.assertIn("qemu-img.exe", proc.stdout)
+
+
+class ArchArtixTests(unittest.TestCase):
+    def test_resolve_arch_and_artix_images(self) -> None:
+        http = _FakeHttp(
+            texts={
+                "https://geo.mirror.pkgbuild.com/images/latest/": (
+                    'href="Arch-Linux-x86_64-cloudimg-20261201.1.qcow2" '
+                    'href="Arch-Linux-x86_64-cloudimg-20261215.640028.qcow2"'
+                ),
+                "https://iso.artixlinux.org/iso/": (
+                    'href="https://mirror3.artixlinux.org/iso/artix-base-openrc-20261102-x86_64.iso"'
+                ),
+            }
+        )
+        arch = images.resolve_vm_image("lx", "amd64", "qcow2", distro="arch", client=http)
+        self.assertIsNotNone(arch)
+        assert arch is not None
+        self.assertEqual(arch.img_name, "Arch-Linux-x86_64-cloudimg-20261215.640028.qcow2")
+        self.assertTrue(arch.chk_url.endswith(".SHA256"))
+        self.assertEqual(arch.alg, "sha256")
+
+        artix = images.resolve_vm_image("lx", "amd64", "qcow2", distro="artix", client=http)
+        self.assertIsNotNone(artix)
+        assert artix is not None
+        self.assertEqual(artix.img_name, "artix-base-openrc-20261102-x86_64.iso")
+        self.assertEqual(artix.chk_url, "https://iso.artixlinux.org/iso/sha256sums")
+        self.assertEqual(artix.alg, "sha256")
+
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertIsNone(images.resolve_vm_image("lx", "arm64", "qcow2", distro="arch", client=http))
+            self.assertIsNone(images.resolve_vm_image("lx", "arm64", "qcow2", distro="artix", client=http))
+
+    def test_cidata_arch_systemd_vs_artix_openrc(self) -> None:
+        arch_ud = cidata.render_user_data("lx", "arch", "arch", "ssh-ed25519 AAAA", "192.168.8.2", "192.168.8.1", distro="arch")
+        self.assertIn("systemctl", arch_ud)
+        self.assertIn("pacman", arch_ud)
+        self.assertIn("hyperv", arch_ud)
+
+        artix_ud = cidata.render_user_data("lx", "artix", "artix", "ssh-ed25519 AAAA", "192.168.8.2", "192.168.8.1", distro="artix")
+        self.assertIn("rc-update add sshd default", artix_ud)
+        self.assertIn("rc-service sshd restart", artix_ud)
+        self.assertIn("pacman -Sy --noconfirm opendoas sudo", artix_ud)
+        self.assertIn("hyperv-openrc", artix_ud)
+        self.assertNotIn("systemctl", artix_ud)
+
+    def test_create_parse_arch_and_artix(self) -> None:
+        opts_arch = create.parse_args(["lx", "--distro", "arch"])
+        self.assertIsNotNone(opts_arch)
+        assert opts_arch is not None
+        self.assertEqual(opts_arch.vm_name, "arch")
+        self.assertEqual(opts_arch.vm_user, "arch")
+
+        opts_artix = create.parse_args(["lx", "--distro", "artix"])
+        self.assertIsNotNone(opts_artix)
+        assert opts_artix is not None
+        self.assertEqual(opts_artix.vm_name, "artix")
+        self.assertEqual(opts_artix.vm_user, "artix")
 
 
 if __name__ == "__main__":
