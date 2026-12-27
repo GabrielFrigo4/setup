@@ -36,7 +36,7 @@ if ($DynamicPorts -notmatch $IanaStartPort) {
 		"netsh int ipv6 set dynamicport tcp start=$IanaStartPort num=16384",
 		"net start winnat"
 	) -join " && "
-	sudo cmd /c $Commands
+	if (Get-Command sudo -ErrorAction SilentlyContinue) { sudo cmd /c $Commands } elseif (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { cmd /c $Commands } else { Write-Warning "sudo nativo desabilitado e terminal nao elevado; pulei ajuste WinNAT." }
 }
 
 ### ================================

@@ -178,6 +178,47 @@ if pgrep -f 'Antigravity\.AppImage' > "/dev/null" 2>&1; then
 fi
 
 mkdir -p "${_work_dir}"
+_cli_settings_dir="${HOME}/.gemini/antigravity-cli"
+_cli_settings_file="${_cli_settings_dir}/settings.json"
+mkdir -p "${_cli_settings_dir}"
+chmod 0700 "${_cli_settings_dir}"
+_ws_trust_res="$(python3 - "${_cli_settings_file}" "${_work_dir}" << 'PYEOF'
+import json, os, sys, tempfile
+
+cfg_path, workdir = sys.argv[1], sys.argv[2]
+data = {}
+if os.path.exists(cfg_path):
+    with open(cfg_path, "r", encoding="utf-8") as fh:
+        raw = fh.read().strip()
+        if raw:
+            loaded = json.loads(raw)
+            if isinstance(loaded, dict):
+                data = loaded
+trusted = data.get("trustedWorkspaces")
+if not isinstance(trusted, list):
+    trusted = []
+changed = workdir not in trusted
+if changed:
+    trusted.append(workdir)
+    data["trustedWorkspaces"] = trusted
+    fd, tmp_path = tempfile.mkstemp(prefix=".settings.", suffix=".tmp", dir=os.path.dirname(cfg_path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, ensure_ascii=False)
+            fh.write("\n")
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, cfg_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+print("1" if changed else "0")
+PYEOF
+)"
+if [ "${_ws_trust_res}" = "1" ]; then
+	_config_changed="1"
+	_ui_ok "Workspace confiável registrado: ${_work_dir} (${_cli_settings_file})."
+fi
 mkdir -p "${_unit_dir}"
 _unit_path_env="${HOME}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 _unit_tmp="${_unit_file}.tmp.$$"

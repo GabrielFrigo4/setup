@@ -50,9 +50,11 @@ _vm_postboot_openbsd() {
 	_ob_key=""
 	command -v _qemu_ssh_bin > "/dev/null" 2>&1 && _ob_ssh="$(_qemu_ssh_bin)"
 	command -v _qemu_ssh_key_path > "/dev/null" 2>&1 && _ob_key="$(_qemu_ssh_key_path)"
+	_ob_null="/dev/null"
+	case "${_ob_ssh}" in *.exe|*.EXE) _ob_null="NUL" ;; esac
 	_w=0
 	while [ "${_w}" -lt 30 ]; do
-		set -- -x -o ForwardX11=no -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new
+		set -- -x -o ForwardX11=no -p "${_ob_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no -o "UserKnownHostsFile=${_ob_null}" -o "GlobalKnownHostsFile=${_ob_null}" -o LogLevel=ERROR
 		[ -n "${_ob_key}" ] && set -- "$@" -i "${_ob_key}" -o IdentitiesOnly=yes
 		if MSYS2_ARG_CONV_EXCL="*" "${_ob_ssh}" "$@" "root@${_ob_ip}" \
 			"printf '${_ob_rule}\n' '${_ob_user}' > /etc/doas.conf && chmod 0600 /etc/doas.conf && (command -v sudo > '/dev/null' 2>&1 || pkg_add -I sudo-- > '/dev/null' 2>&1 || pkg_add -I sudo > '/dev/null' 2>&1 || true) && (if command -v sudo > '/dev/null' 2>&1; then mkdir -p /etc/sudoers.d && printf '${_ob_sudo}\n' '${_ob_user}' > '/etc/sudoers.d/90-vm-${_ob_user}' && chmod 0440 '/etc/sudoers.d/90-vm-${_ob_user}'; fi) && (grep -q '^AcceptEnv COLORTERM' /etc/ssh/sshd_config || printf 'AcceptEnv COLORTERM TERM_PROGRAM RAW_TTY LC_RAW_TTY UNIVERSAL_RAW_TTY\n' >> /etc/ssh/sshd_config) && rcctl reload sshd" > "/dev/null" 2>&1; then

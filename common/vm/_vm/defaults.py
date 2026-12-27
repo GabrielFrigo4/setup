@@ -138,6 +138,8 @@ def default_name(guest: str, distro: str = "") -> str:
             return os.environ.get("ARCH_VM_NAME", "") or "arch"
         if norm == "artix":
             return os.environ.get("ARTIX_VM_NAME", "") or "artix"
+        if norm == "devuan":
+            return os.environ.get("DEVUAN_VM_NAME", "") or "devuan"
     spec = _NAME_DEFAULTS.get(guest)
     if spec is None:
         return ""
@@ -156,6 +158,8 @@ def default_user(guest: str, distro: str = "") -> str:
             return os.environ.get("ARCH_HOST_USER", "") or "arch"
         if norm == "artix":
             return os.environ.get("ARTIX_HOST_USER", "") or "artix"
+        if norm == "devuan":
+            return os.environ.get("DEVUAN_HOST_USER", "") or "devuan"
     spec = _USER_DEFAULTS.get(guest)
     if spec is None:
         return os.environ.get("USER", "") or "admin"

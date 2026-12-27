@@ -57,7 +57,7 @@ _vm_py() {
 	_vm_ensure_python3 || return 1
 	env PYTHONPATH="${_setup_root}/common/vm" PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8 PYTHON_LAZY_IMPORTS=all \
 		${ALPINE_HOST_USER+"ALPINE_HOST_USER=${ALPINE_HOST_USER}"} ${ALPINE_VM_NAME+"ALPINE_VM_NAME=${ALPINE_VM_NAME}"} ${ANDROID_VM_NAME+"ANDROID_VM_NAME=${ANDROID_VM_NAME}"} ${ARCH_HOST_USER+"ARCH_HOST_USER=${ARCH_HOST_USER}"} ${ARCH_VM_NAME+"ARCH_VM_NAME=${ARCH_VM_NAME}"} ${ARTIX_HOST_USER+"ARTIX_HOST_USER=${ARTIX_HOST_USER}"} ${ARTIX_VM_NAME+"ARTIX_VM_NAME=${ARTIX_VM_NAME}"} ${CLICOLOR+"CLICOLOR=${CLICOLOR}"} ${DETECTED_OS+"DETECTED_OS=${DETECTED_OS}"} \
-		${DETECTED_VIRT_ENV+"DETECTED_VIRT_ENV=${DETECTED_VIRT_ENV}"} ${FORCE_RAW_TTY+"FORCE_RAW_TTY=${FORCE_RAW_TTY}"} ${FREEBSD_HOST_IP+"FREEBSD_HOST_IP=${FREEBSD_HOST_IP}"} ${FREEBSD_HOST_USER+"FREEBSD_HOST_USER=${FREEBSD_HOST_USER}"} ${FREEBSD_IP+"FREEBSD_IP=${FREEBSD_IP}"} \
+		${DETECTED_VIRT_ENV+"DETECTED_VIRT_ENV=${DETECTED_VIRT_ENV}"} ${DEVUAN_HOST_USER+"DEVUAN_HOST_USER=${DEVUAN_HOST_USER}"} ${DEVUAN_VM_NAME+"DEVUAN_VM_NAME=${DEVUAN_VM_NAME}"} ${FORCE_RAW_TTY+"FORCE_RAW_TTY=${FORCE_RAW_TTY}"} ${FREEBSD_HOST_IP+"FREEBSD_HOST_IP=${FREEBSD_HOST_IP}"} ${FREEBSD_HOST_USER+"FREEBSD_HOST_USER=${FREEBSD_HOST_USER}"} ${FREEBSD_IP+"FREEBSD_IP=${FREEBSD_IP}"} \
 		${FREEBSD_USER+"FREEBSD_USER=${FREEBSD_USER}"} ${FREEBSD_VM_NAME+"FREEBSD_VM_NAME=${FREEBSD_VM_NAME}"} ${HOME+"HOME=${HOME}"} ${HYP_FORCE_INTERACTIVE+"HYP_FORCE_INTERACTIVE=${HYP_FORCE_INTERACTIVE}"} ${ILLUMOS_HOST_IP+"ILLUMOS_HOST_IP=${ILLUMOS_HOST_IP}"} \
 		${ILLUMOS_HOST_USER+"ILLUMOS_HOST_USER=${ILLUMOS_HOST_USER}"} ${ILLUMOS_VM_NAME+"ILLUMOS_VM_NAME=${ILLUMOS_VM_NAME}"} ${LANG+"LANG=${LANG}"} ${LC_ALL+"LC_ALL=${LC_ALL}"} ${LC_RAW_TTY+"LC_RAW_TTY=${LC_RAW_TTY}"} \
 		${LINUX_HOST_GATEWAY+"LINUX_HOST_GATEWAY=${LINUX_HOST_GATEWAY}"} ${LINUX_HOST_IP+"LINUX_HOST_IP=${LINUX_HOST_IP}"} ${LINUX_HOST_USER+"LINUX_HOST_USER=${LINUX_HOST_USER}"} ${LINUX_VM_NAME+"LINUX_VM_NAME=${LINUX_VM_NAME}"} ${LOCALAPPDATA+"LOCALAPPDATA=${LOCALAPPDATA}"} \
@@ -190,7 +190,8 @@ _vm_kvm_boot_arg() {
 	case "$1" in
 		fb|ob|ix|nb) printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no" ;;
 		lx)
-			if [ "${2:-${VM_DISTRO:-}}" = "alpine" ] || [ "${2:-${VM_DISTRO:-}}" = "artix" ]; then
+			_lk_d="${2:-${VM_DISTRO:-}}"
+			if [ "${_lk_d}" = "alpine" ] || [ "${_lk_d}" = "artix" ] || [ "${_lk_d}" = "devuan" ]; then
 				printf '%s\n' "firmware=efi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no"
 			else
 				printf '%s\n' "uefi"
@@ -205,7 +206,7 @@ _vm_kvm_wait_ssh() {
 	_kws_vm="$1"; _kws_user="$2"; _kws_max="${3:-45}"; _KVM_SSH_IP=""; _kws_i=0
 	while [ "${_kws_i}" -lt "${_kws_max}" ]; do
 		_kws_ip="$(_vm_virsh domifaddr "${_kws_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		if [ -n "${_kws_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then _KVM_SSH_IP="${_kws_ip}"; return 0; fi
+		if [ -n "${_kws_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR "${_kws_user}@${_kws_ip}" true > "/dev/null" 2>&1; then _KVM_SSH_IP="${_kws_ip}"; return 0; fi
 		_kws_st="$(_vm_virsh domstate "${_kws_vm}" 2> "/dev/null" || true)"
 		case "${_kws_st}" in "shut off"|"") _ui_err "VM '${_kws_vm}' parou durante boot."; return 1 ;; esac
 		[ "${_kws_i}" -gt 0 ] && [ $((_kws_i % 8)) -eq 0 ] && _ui_sub "Aguardando SSH em '${_kws_vm}' [$((_kws_i * 2))s]: ip=${_kws_ip:-sem-dhcp}"

@@ -62,9 +62,16 @@ if [ "${_elevation_only}" -eq 0 ] && [ "${_prov_shell}" -eq 0 ] && [ "${_prov_pr
 	exit 0
 fi
 
+_ssh_bin="$(_vm_ssh_bin)"
+_ssh_null="/dev/null"
+case "${_ssh_bin}" in *.exe|*.EXE) _ssh_null="NUL" ;; esac
 _ssh_id_opt="$(_vm_ssh_id_opt)"
 export MSYS2_ARG_CONV_EXCL="*"
-_ssh_base="$(_vm_ssh_bin) -x -p ${_ssh_port} ${_ssh_id_opt} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+_ssh_base="${_ssh_bin} -x -p ${_ssh_port}"
+if [ -n "${_ssh_id_opt}" ]; then
+	_ssh_base="${_ssh_base} ${_ssh_id_opt}"
+fi
+_ssh_base="${_ssh_base} -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=${_ssh_null} -o GlobalKnownHostsFile=${_ssh_null} -o LogLevel=ERROR"
 [ "${_use_vault}" -eq 1 ] && _ssh_base="${_ssh_base} -A"
 _ssh_tty=""; [ -t 0 ] && [ -t 1 ] && _ssh_tty="-t"
 [ "${_guest_id}" = "wn" ] && { _bootstrap_windows; exit $?; }
@@ -97,9 +104,9 @@ if [ "${_guest_id}" = "lx" ] && [ "${_host_os}" = "FreeBSD" ] && [ "${_use_share
 	_bhyve_guest="${_setup_root}/linux/desktop/debian/bhyve-guest.sh"
 	if [ -f "${_bhyve_guest}" ]; then
 		${_ssh_base} "${_vm_user}@${_vm_ip}" "mkdir -p /tmp/setup-boot/core /tmp/setup-boot/common/languages /tmp/setup-boot/linux/desktop/debian"
-		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_setup_root}/core/ui.sh" "${_setup_root}/core/elevate.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/core/"
-		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
-		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR -q "${_setup_root}/core/ui.sh" "${_setup_root}/core/elevate.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/core/"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR -q "${_setup_root}/common/languages/java.sh" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/common/languages/"
+		scp -P "${_ssh_port}" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR -q "${_bhyve_guest}" "${_vm_user}@${_vm_ip}:/tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"
 		# shellcheck disable=SC2086
 		_q_u="$(printf '%s' "${_host_user}" | sed "s/'/'\\\\''/g")"; _q_h="$(printf '%s' "${_host_home}" | sed "s/'/'\\\\''/g")"; _q_n="$(printf '%s' "${_nfs_ip}" | sed "s/'/'\\\\''/g")"
 		${_ssh_base} ${_ssh_tty} "${_vm_user}@${_vm_ip}" "trap 'rm -rf /tmp/setup-boot' EXIT INT TERM; HOST_USER='${_q_u}' HOST_HOME='${_q_h}' NFS_HOST_IP='${_q_n}' sh /tmp/setup-boot/linux/desktop/debian/bhyve-guest.sh"

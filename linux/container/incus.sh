@@ -48,7 +48,7 @@ for _sub in /etc/subuid /etc/subgid; do
 		echo "root:100000:65536" | ${ELEVATE} tee -a "${_sub}" > "/dev/null"
 	fi
 	if [ "${TARGET_USER}" != "root" ] && ! grep -q "^${TARGET_USER}:" "${_sub}" 2> "/dev/null"; then
-		echo "${TARGET_USER}:100000:65536" | ${ELEVATE} tee -a "${_sub}" > "/dev/null"
+		echo "${TARGET_USER}:200000:65536" | ${ELEVATE} tee -a "${_sub}" > "/dev/null"
 	fi
 done
 

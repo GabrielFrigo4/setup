@@ -65,8 +65,19 @@ case "${_action}" in
 		${ELEVATE} mkdir -p "${_pool_dir}"
 
 		if [ "${_guest_id}" = "lx" ] || [ "${_guest_id}" = "fb" ] || [ "${_guest_id}" = "ix" ]; then
-			${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
-			${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+			_k_iso_arg=""
+			_k_import_arg="--import"
+			case "${_img_path}" in
+				*.iso)
+					${ELEVATE} qemu-img create -f qcow2 "${_disk_qcow}" "${_disk}" > "/dev/null"
+					_k_iso_arg="--cdrom ${_img_path}"
+					_k_import_arg=""
+					;;
+				*)
+					${ELEVATE} cp "${_img_path}" "${_disk_qcow}"
+					${ELEVATE} qemu-img resize "${_disk_qcow}" "${_disk}" > "/dev/null"
+					;;
+			esac
 			_ci_iso="${_pool_dir}/${_vm_name}-cidata.iso"
 			_tmp_dir="$(_vm_mktemp_dir)" || exit 1; trap 'rm -rf "${_tmp_dir}" 2> "/dev/null" || true' EXIT INT TERM
 			_tmp_iso="${_tmp_dir}/cidata.iso"
@@ -84,11 +95,12 @@ case "${_action}" in
 			${ELEVATE} virt-install --connect "${_uri}" --name "${_vm_name}" \
 				--machine q35 ${_k_cpu} --memory "${_ram_mb}" --vcpus "${_cpus}" ${_mem_arg} --boot "$(_vm_kvm_boot_arg "${_guest_id}")" \
 				--disk "path=${_disk_qcow},format=qcow2,bus=${_k_bus}" \
+				${_k_iso_arg} \
 				--disk "path=${_ci_iso},device=cdrom,bus=sata" \
 				--network network=default,model=virtio \
 				${_fs_arg} \
 				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
-				--import --noautoconsole
+				${_k_import_arg} --noautoconsole
 			_k_max=45
 			[ "${_guest_id}" = "ix" ] && _k_max=150
 			if ! _vm_kvm_wait_ssh "${_vm_name}" "${_vm_user}" "${_k_max}"; then
@@ -152,11 +164,20 @@ case "${_action}" in
 					else _ui_warn "firewalld não liberou HTTP na zona libvirt; autoinstall(8) pode falhar."; fi
 				fi
 			fi
-			${ELEVATE} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server 80 --bind "$2" --directory "$3"' \
-				_ "${_pxe_dir}/http.pid" "${_k_gw}" "${_pxe_dir}/http" > "${_pxe_dir}/http.log" 2>&1 &
+			_ob_hport=80
+			_ob_gfwd=""
+			if [ "$(id -u)" -ne 0 ] && [ -z "${ELEVATE:-}" ]; then
+				_ob_hport="$(python3 -B -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+				_ob_gfwd="--qemu-commandline=-netdev user,id=obhttp,guestfwd=tcp:${_k_gw}:80-cmd:nc 127.0.0.1 ${_ob_hport}"
+				_ob_hbind="127.0.0.1"
+			else
+				_ob_hbind="${_k_gw}"
+			fi
+			${ELEVATE} sh -c 'echo $$ > "$1"; exec env PYTHONDONTWRITEBYTECODE=1 python3 -B -m http.server "$4" --bind "$2" --directory "$3"' \
+				_ "${_pxe_dir}/http.pid" "${_ob_hbind}" "${_pxe_dir}/http" "${_ob_hport}" > "${_pxe_dir}/http.log" 2>&1 &
 			sleep 1
 			_ob_hpid="$(cat "${_pxe_dir}/http.pid" 2> "/dev/null" || true)"
-			[ -n "${_ob_hpid}" ] && ${ELEVATE} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD autoinstall(8) falhou em ${_k_gw}:80."; exit 1; }
+			[ -n "${_ob_hpid}" ] && ${ELEVATE} kill -0 "${_ob_hpid}" 2> "/dev/null" || { _ui_err "Servidor HTTP do OpenBSD autoinstall(8) falhou em ${_ob_hbind}:${_ob_hport}."; exit 1; }
 			_k_gfx="--graphics none --video none --console pty,target_type=serial"
 			[ "${VM_GUI:-0}" = "1" ] && _k_gfx="--graphics spice,listen=127.0.0.1 --video virtio --console pty,target_type=serial"
 			# shellcheck disable=SC2086
@@ -165,6 +186,7 @@ case "${_action}" in
 				--disk "path=${_disk_qcow},format=qcow2,bus=virtio" \
 				--network "network=${_pxe_net},model=virtio" \
 				${_fs_arg} \
+				${_ob_gfwd:+"${_ob_gfwd}"} \
 				--os-variant "$(_vm_kvm_os_variant "${_guest_id}")" ${_k_gfx} \
 				--import --noautoconsole
 			_ob_kvm_wait_install "${_vm_name}" "${_pxe_dir}" "$(( (${SETUP_OB_TIMEOUT:-900} + 1) / 2 ))" || exit 1
@@ -173,7 +195,7 @@ case "${_action}" in
 			_vm_postboot_openbsd "${_vm_user}" "${_ob_pxe_ip}" 22 || true
 			_ob_mac="$(_virsh domiflist "${_vm_name}" 2> "/dev/null" | awk -v n="${_pxe_net}" '$3==n{print $5; exit}' || true)"
 			if [ -n "${_ob_mac}" ]; then
-				ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new "root@${_ob_pxe_ip}" 'shutdown -hp now' > "/dev/null" 2>&1 \
+				ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR "root@${_ob_pxe_ip}" 'shutdown -hp now' > "/dev/null" 2>&1 \
 					|| _virsh shutdown "${_vm_name}" > "/dev/null" 2>&1 || true
 				if ! _vm_kvm_wait_shutoff "${_vm_name}" 30; then
 					_virsh destroy "${_vm_name}" > "/dev/null" 2>&1 || true

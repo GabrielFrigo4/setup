@@ -26,13 +26,14 @@ from . import defaults, ui
 _CHUNK_SIZE = 1024 * 1024
 _USAGE = (
     "Uso: images.sh [-n|--dry-run] [-o DIR] [-f raw|qcow2|vhd] [--version VER] "
-    "[--fs ufs|zfs] [--distro debian|rocky|alpine|arch|artix] [--no-verify] <lx|fb|ob|nb|ix>"
+    "[--fs ufs|zfs] [--distro debian|devuan|rocky|almalinux|fedora|alpine|arch|artix|gentoo|void|chimera] [--no-verify] <lx|fb|ob|nb|ix>"
 )
 _ALPINE_CLOUD_PRIMARY = "https://dl-cdn.alpinelinux.org/alpine"
 _ALPINE_CLOUD_MIRROR = "https://cdn.alpinelinux.org"
 _ARCH_CLOUD_BASE = "https://geo.mirror.pkgbuild.com/images/latest"
 _ARTIX_ISO_INDEX = "https://iso.artixlinux.org/iso"
 _ARTIX_ISO_MIRROR = "https://mirrors.dotsrc.org/artix-linux/iso"
+_DEVUAN_BASE = "https://files.devuan.org/"
 _DEFAULT_VIRTIO_URL = (
     "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/"
     "stable-virtio/virtio-win.iso"
@@ -397,6 +398,177 @@ def _resolve_artix(
     )
 
 
+def _resolve_devuan(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec | None:
+    """Resolve the official Devuan netinstall ISO and SHA-256 checksum."""
+    if arch != "amd64":
+        ui.err(
+            f"ISO oficial Devuan netinstall disponível apenas para amd64 (arquitetura atual: '{arch}')."
+        )
+        return None
+    del fmt
+    release = version.strip().lower().removeprefix("devuan_") if version else ""
+    if not release:
+        index_html = client.fetch_text(_DEVUAN_BASE)
+        match = re.search(r"LATEST_STABLE_IS_([a-zA-Z0-9_-]+)", index_html)
+        release = match.group(1).lower() if match else ""
+        if not release:
+            ui.err(
+                "Falha ao resolver dinamicamente a release stable do "
+                "Devuan via LATEST_STABLE_IS_* (use --version)."
+            )
+            return None
+    iso_dir = f"{_DEVUAN_BASE}devuan_{release}/installer-iso"
+    chk_url = f"{iso_dir}/SHA256SUMS.txt"
+    pattern = rf"devuan_{re.escape(release)}_[0-9.]+_amd64_netinstall\.iso"
+    sums_text = client.fetch_text(chk_url)
+    img_name = _highest_match(sums_text, pattern)
+    if not img_name:
+        listing = client.fetch_text(f"{iso_dir}/")
+        img_name = _highest_match(listing, pattern)
+    if not img_name:
+        ui.err(
+            f"Falha ao resolver dinamicamente a ISO oficial Devuan ({release}/amd64_netinstall)."
+        )
+        return None
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        img_name=img_name,
+        local_name=img_name,
+        img_url=f"{iso_dir}/{img_name}",
+        chk_url=chk_url,
+        alg="sha256",
+    )
+
+
+
+def _resolve_almalinux(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec:
+    rver = version.strip() if version else ""
+    if not rver:
+        body = client.fetch_text("https://repo.almalinux.org/almalinux/")
+        vers = re.findall(r'href="([0-9]+)/"', body)
+        rver = max(vers, key=lambda v: int(v)) if vers else "10"
+    rarch = "aarch64" if arch == "arm64" else "x86_64"
+    if rarch == "x86_64" and int(rver.split(".")[0]) >= 10 and not defaults.cpu_supports_x86_64_v3():
+        rarch = "x86_64_v2"
+    base = f"https://repo.almalinux.org/almalinux/{rver}/cloud/{rarch}/images"
+    img_name = f"AlmaLinux-{rver}-GenericCloud-latest.{rarch}.qcow2"
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        local_name=f"almalinux-{rver}-{arch}.qcow2",
+        img_url=f"{base}/{img_name}",
+        img_name=img_name,
+        chk_url=f"{base}/CHECKSUM",
+        alg="sha256",
+    )
+
+
+def _resolve_fedora(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec:
+    rver = version.strip() if version else ""
+    if not rver:
+        body = client.fetch_text("https://dl.fedoraproject.org/pub/fedora/linux/releases/")
+        vers = re.findall(r'href="([0-9]+)/"', body)
+        rver = max(vers, key=lambda v: int(v)) if vers else "45"
+    rarch = "aarch64" if arch == "arm64" else "x86_64"
+    base = f"https://dl.fedoraproject.org/pub/fedora/linux/releases/{rver}/Cloud/{rarch}/images"
+    listing = client.fetch_text(f"{base}/")
+    img_name = _highest_match(listing, rf"Fedora-Cloud-Base-Generic-{re.escape(rver)}-[0-9.]+\.{rarch}\.qcow2")
+    if not img_name:
+        img_name = f"Fedora-Cloud-Base-Generic-{rver}-1.1.{rarch}.qcow2"
+    chk_name = _highest_match(listing, rf"Fedora-Cloud-{re.escape(rver)}-[0-9.]+-{rarch}-CHECKSUM") or "CHECKSUM"
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        local_name=f"fedora-{rver}-{arch}.qcow2",
+        img_url=f"{base}/{img_name}",
+        img_name=img_name,
+        chk_url=f"{base}/{chk_name}",
+        alg="sha256",
+    )
+
+
+def _resolve_gentoo(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec:
+    garch = "arm64" if arch == "arm64" else "amd64"
+    base = f"https://distfiles.gentoo.org/releases/{garch}/autobuilds"
+    txt = client.fetch_text(f"{base}/latest-di-{garch}-cloudinit.txt")
+    rel = ""
+    for line in txt.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and ".qcow2" in line:
+            rel = line.split()[0]
+            break
+    if not rel:
+        ui.err(f"Não foi possível resolver imagem QCOW2 oficial do Gentoo ({garch}).")
+        return None
+    img_name = rel.rsplit("/", 1)[-1]
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        local_name=f"gentoo-{arch}.qcow2",
+        img_url=f"{base}/{rel}",
+        img_name=img_name,
+        chk_url=f"{base}/{rel}.sha256",
+        alg="sha256",
+    )
+
+
+def _resolve_void(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec:
+    rarch = "aarch64" if arch == "arm64" else "x86_64"
+    base = "https://repo-default.voidlinux.org/live/current"
+    listing = client.fetch_text(f"{base}/")
+    img_name = _highest_match(listing, rf"void-live-{rarch}(?:-musl)?-[0-9]+-base\.iso")
+    if not img_name:
+        ui.err(f"Não foi possível resolver ISO oficial do Void Linux ({rarch}).")
+        return None
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        local_name=f"void-{arch}.iso",
+        img_url=f"{base}/{img_name}",
+        img_name=img_name,
+        chk_url=f"{base}/sha256sum.txt",
+        alg="sha256",
+    )
+
+
+def _resolve_chimera(
+    arch: str, fmt: str, version: str, fs: str, client: HttpClient
+) -> ImageSpec:
+    rarch = "aarch64" if arch == "arm64" else "x86_64"
+    base = "https://repo.chimera-linux.org/live/latest"
+    listing = client.fetch_text(f"{base}/")
+    img_name = _highest_match(listing, rf"chimera-linux-{rarch}-LIVE-[0-9]+-bootstrap\.iso")
+    if not img_name:
+        ui.err(f"Não foi possível resolver ISO oficial do Chimera Linux ({rarch}).")
+        return None
+    return ImageSpec(
+        guest="lx",
+        arch=arch,
+        fs=fs,
+        local_name=f"chimera-{arch}.iso",
+        img_url=f"{base}/{img_name}",
+        img_name=img_name,
+        chk_url=f"{base}/sha256sums.txt",
+        alg="sha256",
+    )
+
+
 def _resolve_linux(
     arch: str, fmt: str, distro: str, version: str, fs: str, client: HttpClient
 ) -> ImageSpec | None:
@@ -407,6 +579,18 @@ def _resolve_linux(
         return _resolve_arch(arch, fmt, version, fs, client)
     if distro_key == "artix":
         return _resolve_artix(arch, fmt, version, fs, client)
+    if distro_key == "devuan":
+        return _resolve_devuan(arch, fmt, version, fs, client)
+    if distro_key == "almalinux":
+        return _resolve_almalinux(arch, fmt, version, fs, client)
+    if distro_key == "fedora":
+        return _resolve_fedora(arch, fmt, version, fs, client)
+    if distro_key == "gentoo":
+        return _resolve_gentoo(arch, fmt, version, fs, client)
+    if distro_key == "void":
+        return _resolve_void(arch, fmt, version, fs, client)
+    if distro_key == "chimera":
+        return _resolve_chimera(arch, fmt, version, fs, client)
     if distro_key == "rocky":
         if not version:
             if arch == "amd64" and not defaults.cpu_supports_x86_64_v3():
@@ -440,7 +624,7 @@ def _resolve_linux(
             chk_url=f"{base}/CHECKSUM",
         )
     if distro_key != "debian":
-        ui.err(f"Distro Linux inválida: '{distro}' (use debian, rocky, alpine, arch ou artix).")
+        ui.err(f"Distro Linux inválida: '{distro}' (use debian, devuan, rocky, almalinux, fedora, alpine, arch, artix, gentoo, void ou chimera).")
         return None
     suite = version
     if not suite:
@@ -940,7 +1124,7 @@ def run_cli(argv: list[str]) -> int:
             idx += 2
         elif arg == "--distro":
             if idx + 1 >= len(argv):
-                ui.err("Opção --distro requer debian, rocky, alpine, arch ou artix.")
+                ui.err("Opção --distro requer debian, devuan, rocky, almalinux, fedora, alpine, arch, artix, gentoo, void ou chimera.")
                 return 1
             req_distro = argv[idx + 1]
             idx += 2
@@ -962,7 +1146,6 @@ def run_cli(argv: list[str]) -> int:
     result = ensure_image(
         guest=guest,
         dest_dir=dest_dir,
-        fmt=fmt,
         version=req_ver,
         fs=req_fs,
         distro=req_distro,

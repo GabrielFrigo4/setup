@@ -12,9 +12,10 @@ _launch_qemu_with_accel() {
 		whpx*|tcg) _cpu="max" ;;
 		*)         _cpu="host" ;;
 	esac
-	_ser_port="$((_cfg_port + 2000))"
+	_ser_port="${_cfg_ser_port:-$((_cfg_port + 2000))}"
 	_wdisk="$(_win_path "${_vm_dir}/disk0.qcow2")"
 	_wpid="$(_win_path "${_vm_dir}/qemu.pid")"
+	_slog="$(_win_path "${_vm_dir}/serial.log")"
 	set -- -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus}" -m "${_cfg_ram}"
 	if [ "${_arch}" = "arm64" ] || [ "${_cfg_guest}" = "ob" ] || [ "${_cfg_guest}" = "nb" ]; then
 		_ucode="$(_find_uefi_code || true)"
@@ -26,7 +27,12 @@ _launch_qemu_with_accel() {
 		fi
 	fi
 	set -- "$@" -drive "file=${_wdisk},format=qcow2,if=virtio"
-	[ -f "${_vm_dir}/cidata.iso" ] && set -- "$@" -cdrom "$(_win_path "${_vm_dir}/cidata.iso")"
+	if [ -n "${_cfg_install_iso:-}" ] && [ -f "${_cfg_install_iso}" ]; then
+		set -- "$@" -cdrom "$(_win_path "${_cfg_install_iso}")" -boot once=d
+		[ -f "${_vm_dir}/cidata.iso" ] && set -- "$@" -drive "file=$(_win_path "${_vm_dir}/cidata.iso"),media=cdrom,readonly=on"
+	elif [ -f "${_vm_dir}/cidata.iso" ]; then
+		set -- "$@" -cdrom "$(_win_path "${_vm_dir}/cidata.iso")"
+	fi
 	set -- "$@" -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_cfg_port}-:22${_net_extra}" -device "virtio-net-pci,netdev=net0"
 	if [ "${_cfg_gui}" = "1" ]; then
 		set -- "$@" -display default -device virtio-vga
@@ -38,7 +44,7 @@ _launch_qemu_with_accel() {
 	if _is_win_host; then
 		rm -f "${_vm_dir}/qemu.pid"
 		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
-		"${_qbin}" "$@" -serial "tcp:127.0.0.1:${_ser_port},server=on,wait=off" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
+		"${_qbin}" "$@" -chardev "socket,id=ser0,host=127.0.0.1,port=${_ser_port},server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
 		_lq_bg=$!
 		sleep 1
 		if [ -s "${_vm_dir}/qemu.pid" ]; then
@@ -52,7 +58,7 @@ _launch_qemu_with_accel() {
 		rm -f "${_vm_dir}/qemu.pid"
 		return 1
 	else
-		"${_qbin}" "$@" -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_wpid}" -daemonize
+		"${_qbin}" "$@" -chardev "socket,id=ser0,path=${_vm_dir}/console.sock,server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" -daemonize
 	fi
 }
 
@@ -65,6 +71,7 @@ _qemu_create_wn() {
 	_mach="q35"; [ "${_arch}" = "arm64" ] && _mach="virt"
 	_ucode="$(_find_uefi_code || true)"
 	_wpid="$(_win_path "${_vm_dir}/qemu.pid")"
+	_slog="$(_win_path "${_vm_dir}/serial.log")"
 	set -- -machine "${_mach},accel=${_accel}" -cpu "${_cpu}" -smp "${_cfg_cpus:-${_cpus}}" -m "${_cfg_ram:-${_ram}}"
 	[ -n "${_ucode}" ] && set -- "$@" -bios "$(_win_path "${_ucode}")"
 	set -- "$@" -drive "file=$(_win_path "${_vm_dir}/disk0.qcow2"),format=qcow2,if=virtio" \
@@ -74,12 +81,12 @@ _qemu_create_wn() {
 		-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${_port}-:22" -device "virtio-net-pci,netdev=net0" \
 		-display none
 	if _is_win_host; then
-		_ser_port="$((_port + 2000))"
+		_ser_port="${_cfg_ser_port:-${_ser_port:-$((_port + 2000))}}"
 		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
-		"${_qbin}" "$@" -serial "tcp:127.0.0.1:${_ser_port},server=on,wait=off" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
+		"${_qbin}" "$@" -chardev "socket,id=ser0,host=127.0.0.1,port=${_ser_port},server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
 		[ -s "${_vm_dir}/qemu.pid" ] || printf '%s\n' "$!" >| "${_vm_dir}/qemu.pid"
 	else
-		"${_qbin}" "$@" -serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_wpid}" -daemonize
+		"${_qbin}" "$@" -chardev "socket,id=ser0,path=${_vm_dir}/console.sock,server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" -daemonize
 	fi
 	_ui_sub "Windows unattended em instalação via QEMU (127.0.0.1:${_port})..."
 }

@@ -105,7 +105,7 @@ _ob_pxe_server_stop() {
 		${ELEVATE:-} kill "${_OB_DNSMASQ_PID}" 2> "/dev/null" || true
 		_OB_DNSMASQ_PID=""
 	fi
-	if [ -n "${_OB_PXE_DIR:-}" ] && [ -d "${_OB_PXE_DIR}" ]; then
+	if [ -n "${_OB_PXE_DIR:-}" ] && [ "${_OB_PXE_DIR}" != "/" ] && [ -d "${_OB_PXE_DIR}" ]; then
 		rm -rf "${_OB_PXE_DIR}" 2> "/dev/null" || ${ELEVATE:-} rm -rf "${_OB_PXE_DIR}" 2> "/dev/null" || true
 		_OB_PXE_DIR=""
 	fi
@@ -181,6 +181,7 @@ _ob_bhyve_autoinstall() {
 	_ob_gw="$6"
 
 	_pxe_dir="$(_vm_mktemp_dir)" || return 1
+	[ -n "${_pxe_dir}" ] && [ "${_pxe_dir}" != "/" ] && [ -d "${_pxe_dir}" ] || { _ui_err "Diretório temporário PXE inválido: '${_pxe_dir}'."; return 1; }
 	_OB_PXE_DIR="${_pxe_dir}"
 	_OB_CONSOLE_LOG="${_pxe_dir}/console.log"
 	_OB_CONSOLE_PID=""
@@ -237,7 +238,7 @@ _ob_kvm_wait_install() {
 	_ui_sub "Aguardando OpenBSD autoinstall(8) via PXE/HTTP (timeout=$((_okw_max * 2))s; SETUP_OB_TIMEOUT ou virsh console ${_okw_vm})..."
 	while [ "${_okw_i}" -lt "${_okw_max}" ]; do
 		_okw_ip="$(_vm_virsh domifaddr "${_okw_vm}" 2> "/dev/null" | awk '$3=="ipv4"{print $4}' | cut -d/ -f1 | head -n 1 || true)"
-		[ -n "${_okw_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "root@${_okw_ip}" true > "/dev/null" 2>&1 && { _ob_console_capture_stop; _KVM_SSH_IP="${_okw_ip}"; return 0; }
+		[ -n "${_okw_ip}" ] && ssh -x -o ForwardX11=no -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR "root@${_okw_ip}" true > "/dev/null" 2>&1 && { _ob_console_capture_stop; _KVM_SSH_IP="${_okw_ip}"; return 0; }
 		_okw_st="$(_vm_virsh domstate "${_okw_vm}" 2> "/dev/null" || true)"
 		case "${_okw_st}" in "shut off"|"") _ob_console_capture_stop; _ui_err "VM OpenBSD '${_okw_vm}' parou durante o autoinstall(8)."; return 1 ;; esac
 		_okw_sec=$((_okw_i * 2)); _okw_cfg="aguardando"

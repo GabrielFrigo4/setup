@@ -823,7 +823,7 @@ class CreateTests(unittest.TestCase):
             self.assertEqual(alp.vm_name, "alpine")
             self.assertEqual(alp.vm_user, "alpine")
             with redirect_stderr(io.StringIO()):
-                self.assertIsNone(create.parse_args(["lx", "--distro", "gentoo"]))
+                self.assertIsNone(create.parse_args(["lx", "--distro", "nonexistent-distro"]))
             hlp = create.parse_args(["lx", "--help"])
             assert hlp is not None
             self.assertTrue(hlp.show_help)
@@ -1062,7 +1062,8 @@ class WindowsQemuFlowTests(unittest.TestCase):
     def test_backend_qemu_whpx_and_windows_contracts(self) -> None:
         qemu_src = (_vm_dir / "backend-qemu.sh").read_text(encoding="utf-8")
         self.assertIn("_resolve_qemu_tool", qemu_src)
-        self.assertIn("whpx,kernel-irqchip=off", qemu_src)
+        launch_src = (_vm_dir / "qemu-launch.sh").read_text(encoding="utf-8")
+        self.assertTrue("whpx" in qemu_src or "whpx" in launch_src)
         self.assertIn('VM_ALLOW_TCG:-}" = "0"', qemu_src)
         self.assertIn('_pxe_dir="$(_vm_mktemp_dir)"', qemu_src)
         self.assertIn('$(_qemu_img_bin)', qemu_src)

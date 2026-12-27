@@ -28,7 +28,7 @@ Reúne o ferramental de provisionamento nativo para estações de trabalho Windo
 | **`registry/`**              | [`registry/altgr2alt.reg`](registry/altgr2alt.reg)   | Mapeia a tecla AltGr para funcionar como tecla Alt esquerda                            |
 | **`registry/`**              | [`registry/emacs.reg`](registry/emacs.reg)           | Associação `.el` e menu de contexto para `emacsclientw.exe`                            |
 | **`registry/`**              | [`registry/gcc.reg`](registry/gcc.reg)               | Variáveis de inclusão e biblioteca para toolchains MSYS2                               |
-| **`hyper-v.cmd`**            | [`hyper-v.cmd`](hyper-v.cmd)                         | Instala pacotes DISM e habilita o recurso Microsoft-Hyper-V                            |
+| **`hyper-v.cmd`**            | [`hyper-v.cmd`](hyper-v.cmd)                         | Instala pacotes DISM e habilita o recurso HypervisorPlatform (WHPX)                    |
 | **`fonts/`**                 | [`fonts/fonts.ps1`](fonts/fonts.ps1)                 | Baixa e registra Carlito e Nerd Fonts (`JetBrainsMono`, `RobotoMono`, `MesloLGS`)      |
 | **`shell/`**                 | [`shell/oh-my-posh.cmd`](shell/oh-my-posh.cmd)       | Instalação do binário Oh-My-Posh via Winget                                            |
 | **`security/`**              | [`security/ghidra.cmd`](security/ghidra.cmd)         | Instalação automatizada do Ghidra SRE (NSA) portátil                                   |

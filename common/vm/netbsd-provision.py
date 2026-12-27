@@ -150,6 +150,26 @@ class SerialConsole:
                 pass
             self.fd = None
 
+    def reopen(self):
+        if self.sock is not None or self.win_pipe or not self.dev:
+            return
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = None
+        while time.monotonic() < self.deadline:
+            if os.path.exists(self.dev):
+                try:
+                    self.fd = os.open(self.dev, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY)
+                    if tty is not None:
+                        tty.setraw(self.fd)
+                    return
+                except OSError:
+                    self.fd = None
+            select.select([], [], [], 0.25)
+
     def _read_available(self, timeout):
         if self.sock is not None:
             r, _, _ = select.select([self.sock], [], [], timeout)
@@ -238,20 +258,25 @@ class SerialConsole:
 
 
 def _boot_to_shell(con):
-    booted = False
+    # Handle multiple boot cycles (for example automatic reboot after resize_root).
+    send = con.write_frame if (con.win_pipe or con.sock is not None) else (lambda b: os.write(con.fd, b))
     while True:
-        pats = [b"login:"] if booted else [b"Choose an option", b"starting in", b"\n> ", b"login:"]
+        pats = [b"Choose an option", b"starting in", b"rebooting...", b"\n> ", b"login:"]
         pat = con.expect(pats, poke_interval=15.0)
-        if pat == b"login:": break
+        if pat == b"login:":
+            break
+        if pat == b"rebooting...":
+            con.buf = b""
+            continue
         if pat in (b"Choose an option", b"starting in"):
-            con.write_frame(b"3")
+            send(b"3")
             after = con.expect([b"> ", b"login:"], poke_interval=15.0)
-            if after == b"login:": break
-        send = con.write_frame if (con.win_pipe or con.sock is not None) else (lambda b: os.write(con.fd, b))
+            if after == b"login:":
+                break
         send(b"consdev com0,115200\r")
-        if con.expect([b"> ", b"login:"], poke_interval=15.0) == b"login:": break
+        if con.expect([b"> ", b"login:"], poke_interval=15.0) == b"login:":
+            break
         send(b"boot\r")
-        booted = True
     con.write_frame(b"root\r")
     while True:
         pat = con.expect([b"Terminal type?", b"Password:", b"# "])

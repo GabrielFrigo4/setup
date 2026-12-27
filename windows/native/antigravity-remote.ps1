@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 # ----------------------------------------------------------------
 # Recipe: Google Antigravity CLI Remote Control Daemon (Windows)
 # ----------------------------------------------------------------
@@ -119,6 +120,39 @@ if ($AppProcs) {
 $WorkDir = Join-Path $env:USERPROFILE "Workspace"
 if (-not (Test-Path -LiteralPath $WorkDir)) {
 	New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
+}
+
+$CliDir = Join-Path $env:USERPROFILE ".gemini\antigravity-cli"
+$CliSettingsFile = Join-Path $CliDir "settings.json"
+if (-not (Test-Path -LiteralPath $CliDir)) {
+	New-Item -ItemType Directory -Path $CliDir -Force | Out-Null
+}
+$CliData = [ordered]@{}
+if (Test-Path -LiteralPath $CliSettingsFile) {
+	$CliRaw = Get-Content -LiteralPath $CliSettingsFile -Raw -Encoding UTF8
+	if ($CliRaw -and $CliRaw.Trim()) {
+		$CliParsed = $CliRaw.Trim() | ConvertFrom-Json -AsHashtable
+		if ($CliParsed -is [System.Collections.IDictionary]) { $CliData = $CliParsed }
+	}
+}
+$Trusted = @()
+if ($CliData.Contains("trustedWorkspaces") -and $CliData["trustedWorkspaces"]) {
+	$Trusted = @($CliData["trustedWorkspaces"])
+}
+if ($Trusted -notcontains $WorkDir) {
+	$Trusted += $WorkDir
+	$CliData["trustedWorkspaces"] = $Trusted
+	$CliJson = ($CliData | ConvertTo-Json -Depth 16) -replace "`r`n", "`n"
+	$CliTmpFile = Join-Path $CliDir (".settings." + [Guid]::NewGuid().ToString("N") + ".tmp")
+	try {
+		[System.IO.File]::WriteAllText($CliTmpFile, $CliJson + "`n", [System.Text.UTF8Encoding]::new($false))
+		Move-Item -LiteralPath $CliTmpFile -Destination $CliSettingsFile -Force
+	} catch {
+		if (Test-Path -LiteralPath $CliTmpFile) { Remove-Item -LiteralPath $CliTmpFile -Force -ErrorAction SilentlyContinue }
+		throw
+	}
+	$ConfigChanged = $true
+	Write-Host "[v] Workspace confiavel registrado: $WorkDir ($CliSettingsFile)" -ForegroundColor Green
 }
 
 $TaskName = "AntigravityCliDaemon"

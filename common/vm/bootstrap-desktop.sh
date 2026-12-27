@@ -9,7 +9,9 @@ _bootstrap_windows() {
 	_w=0
 	_ssh_ok=0
 	while [ "${_w}" -lt 45 ]; do
-		if ssh -p "${_ssh_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "${_vm_user}@${_vm_ip}" "echo ok" > "/dev/null" 2>&1; then
+		_bw_ssh="ssh"; _bw_kh="/dev/null"
+		case "$(uname -s 2> "/dev/null" || echo "")" in MINGW*|MSYS*|CYGWIN*) _bw_kh="NUL" ;; esac
+		if MSYS2_ARG_CONV_EXCL="*" "${_bw_ssh}" -p "${_ssh_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no -o "UserKnownHostsFile=${_bw_kh}" -o "GlobalKnownHostsFile=${_bw_kh}" -o LogLevel=ERROR "${_vm_user}@${_vm_ip}" "echo ok" > "/dev/null" 2>&1; then
 			_ssh_ok=1
 			break
 		fi

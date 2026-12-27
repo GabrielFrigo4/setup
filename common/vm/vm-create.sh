@@ -17,7 +17,7 @@ for _vm_arg in "$@"; do
 done
 
 if [ "$#" -lt 1 ]; then
-	_ui_err "Uso: vm-create.sh <lx|fb|ob|nb|ix|wn|mx|ad> [--name N] [--distro debian|rocky|alpine|arch|artix] [--ram 2G] [--cpus 2] [--disk 20G] [--none|--shell|--setup|--with=SPEC] [--gui|-g|--cli] [--dry-run]"
+	_ui_err "Uso: vm-create.sh <lx|fb|ob|nb|ix|wn|mx|ad> [--name N] [--distro debian|devuan|rocky|almalinux|fedora|alpine|arch|artix|gentoo|void|chimera] [--ram 2G] [--cpus 2] [--disk 20G] [--none|--shell|--setup|--with=SPEC] [--gui|-g|--cli] [--dry-run]"
 	exit 1
 fi
 

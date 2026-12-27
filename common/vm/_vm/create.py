@@ -33,7 +33,7 @@ _HELP_TEXT = "\n".join(
         "  --ip IP              IP estático (Bhyve)",
         "  --version VER        Versão específica da imagem (padrão: mais recente)",
         "  --fs ufs|zfs         Filesystem da imagem FreeBSD (padrão: ufs)",
-        "  --distro D           Distro Linux para lx: debian (padrão), rocky, alpine, arch ou artix",
+        "  --distro D           Distro Linux para lx: debian (padrão), devuan, rocky, alpine, arch ou artix",
         "  --iso CAMINHO        ISO local opcional para guest wn (Windows)",
         "  --no-verify          Ignora verificação de checksum (não recomendado)",
         "  --shell / --no-shell         Habilita/desabilita Shell (padrão: sim)",
@@ -166,13 +166,13 @@ def parse_args(argv: list[str]) -> CreateOptions | None:
                 return None
             idx += consumed
     if opts.guest_id == "lx" and opts.distro:
-        if opts.distro not in ("debian", "rocky", "alpine", "arch", "artix"):
+        if opts.distro not in ("debian", "devuan", "rocky", "almalinux", "fedora", "alpine", "arch", "artix", "gentoo", "void", "chimera"):
             ui.err(
                 f"Distro inválida: '{opts.distro}' "
-                "(use debian, rocky, alpine, arch ou artix)."
+                "(use debian, devuan, rocky, almalinux, fedora, alpine, arch, artix, gentoo, void ou chimera)."
             )
             return None
-        if opts.distro in ("rocky", "alpine", "arch", "artix"):
+        if opts.distro in ("devuan", "rocky", "alpine", "arch", "artix"):
             if not opts.vm_name_explicit:
                 opts.vm_name = defaults.default_name("lx", opts.distro)
             if not opts.vm_user_explicit:

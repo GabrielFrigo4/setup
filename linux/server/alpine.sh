@@ -79,7 +79,8 @@ ${ELEVATE} rc-update add ip6tables boot > "/dev/null" 2>&1 || true
 _ssh_dropin="/etc/ssh/sshd_config.d/99-alpine-hardening.conf"
 ${ELEVATE} mkdir -p "/etc/ssh/sshd_config.d"
 if ! grep -q '^[[:space:]]*Include /etc/ssh/sshd_config.d/\*\.conf' "/etc/ssh/sshd_config" 2> "/dev/null"; then
-	echo 'Include /etc/ssh/sshd_config.d/*.conf' | ${ELEVATE} tee -a "/etc/ssh/sshd_config" > "/dev/null"
+	{ echo 'Include /etc/ssh/sshd_config.d/*.conf'; cat "/etc/ssh/sshd_config"; } | ${ELEVATE} tee "/etc/ssh/sshd_config.new" > "/dev/null"
+	${ELEVATE} mv "/etc/ssh/sshd_config.new" "/etc/ssh/sshd_config"
 fi
 cat <<- SSHEOF | ${ELEVATE} tee "${_ssh_dropin}" > "/dev/null"
 	PermitRootLogin no

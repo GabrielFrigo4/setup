@@ -136,6 +136,7 @@ def provision_netbsd_hyperv(
     if not send_vm_keys(vm_name, cmds, delay_ms=450):
         return False, vm_ip
     ssh_exe = shutil.which("ssh.exe") or shutil.which("ssh") or "ssh"
+    null_file = "NUL" if ssh_exe.lower().endswith(".exe") else "/dev/null"
     for _ in range(15):
         proc = subprocess.run(
             [
@@ -146,7 +147,13 @@ def provision_netbsd_hyperv(
                 "-o",
                 "ConnectTimeout=4",
                 "-o",
-                "StrictHostKeyChecking=accept-new",
+                "StrictHostKeyChecking=no",
+                "-o",
+                f"UserKnownHostsFile={null_file}",
+                "-o",
+                f"GlobalKnownHostsFile={null_file}",
+                "-o",
+                "LogLevel=ERROR",
                 f"root@{vm_ip}",
                 "true",
             ],

@@ -23,8 +23,6 @@ _resolve_qemu_tool() {
 	if _is_win_host; then
 		_rqt_found="$(command -v "${_rqt_base}.exe" 2> "/dev/null" || true)"
 		[ -n "${_rqt_found}" ] && { printf '%s\n' "${_rqt_found}"; return 0; }
-		_rqt_found="$(command -v "${_rqt_base}" 2> "/dev/null" || true)"
-		[ -n "${_rqt_found}" ] && { printf '%s\n' "${_rqt_found}"; return 0; }
 		_rqt_pf=""
 		if [ -n "${ProgramFiles:-}" ] && command -v cygpath > "/dev/null" 2>&1; then
 			_rqt_pf="$(cygpath -u "${ProgramFiles}" 2> "/dev/null" || true)/qemu"
@@ -161,8 +159,10 @@ _wait_qemu_ssh() {
 	_w_user="$1"; _w_port="$2"; _w_max="${3:-64}"; _w=0
 	_w_ssh="$(_qemu_ssh_bin)"
 	_w_key="$(_qemu_ssh_key_path)"
+	_w_null="/dev/null"
+	case "${_w_ssh}" in *.exe|*.EXE) _w_null="NUL" ;; esac
 	while [ "${_w}" -lt "${_w_max}" ]; do
-		set -- -p "${_w_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new
+		set -- -p "${_w_port}" -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no -o "UserKnownHostsFile=${_w_null}" -o "GlobalKnownHostsFile=${_w_null}" -o LogLevel=ERROR
 		[ -n "${_w_key}" ] && set -- "$@" -i "${_w_key}" -o IdentitiesOnly=yes
 		if MSYS2_ARG_CONV_EXCL="*" "${_w_ssh}" "$@" "${_w_user}@127.0.0.1" true > "/dev/null" 2>&1; then return 0; fi
 		_is_running || { _ui_err "QEMU '${_vm_name}' encerrou durante boot."; return 1; }
