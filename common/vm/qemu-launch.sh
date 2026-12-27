@@ -46,11 +46,16 @@ _launch_qemu_with_accel() {
 		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
 		"${_qbin}" "$@" -chardev "socket,id=ser0,host=127.0.0.1,port=${_ser_port},server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
 		_lq_bg=$!
-		sleep 1
-		if [ -s "${_vm_dir}/qemu.pid" ]; then
-			_lq_pid="$(cat "${_vm_dir}/qemu.pid" 2> "/dev/null" || true)"
-			_is_pid_running "${_lq_pid}" && return 0
-		fi
+		_lq_wait=0
+		while [ "${_lq_wait}" -lt 25 ]; do
+			if [ -s "${_vm_dir}/qemu.pid" ]; then
+				_lq_pid="$(cat "${_vm_dir}/qemu.pid" 2> "/dev/null" || true)"
+				_is_pid_running "${_lq_pid}" && return 0
+			fi
+			_is_pid_running "${_lq_bg}" || break
+			sleep 0.2
+			_lq_wait=$((_lq_wait + 1))
+		done
 		if _is_pid_running "${_lq_bg}"; then
 			printf '%s\n' "${_lq_bg}" >| "${_vm_dir}/qemu.pid"
 			return 0
@@ -84,7 +89,15 @@ _qemu_create_wn() {
 		_ser_port="${_cfg_ser_port:-${_ser_port:-$((_port + 2000))}}"
 		printf '%s\n' "${_ser_port}" >| "${_vm_dir}/serial.port"
 		"${_qbin}" "$@" -chardev "socket,id=ser0,host=127.0.0.1,port=${_ser_port},server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" > "${_vm_dir}/qemu.log" 2>&1 &
-		[ -s "${_vm_dir}/qemu.pid" ] || printf '%s\n' "$!" >| "${_vm_dir}/qemu.pid"
+		_wn_bg=$!
+		_wn_wait=0
+		while [ "${_wn_wait}" -lt 25 ]; do
+			[ -s "${_vm_dir}/qemu.pid" ] && break
+			_is_pid_running "${_wn_bg}" || break
+			sleep 0.2
+			_wn_wait=$((_wn_wait + 1))
+		done
+		[ -s "${_vm_dir}/qemu.pid" ] || printf '%s\n' "${_wn_bg}" >| "${_vm_dir}/qemu.pid"
 	else
 		"${_qbin}" "$@" -chardev "socket,id=ser0,path=${_vm_dir}/console.sock,server=on,wait=off,logfile=${_slog},logappend=on" -serial "chardev:ser0" -pidfile "${_wpid}" -daemonize
 	fi

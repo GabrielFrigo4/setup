@@ -1061,13 +1061,15 @@ class WindowsQemuFlowTests(unittest.TestCase):
 
     def test_backend_qemu_whpx_and_windows_contracts(self) -> None:
         qemu_src = (_vm_dir / "backend-qemu.sh").read_text(encoding="utf-8")
+        create_src = (_vm_dir / "qemu-create.sh").read_text(encoding="utf-8")
+        combined_qemu_src = qemu_src + "\n" + create_src
         self.assertIn("_resolve_qemu_tool", qemu_src)
         launch_src = (_vm_dir / "qemu-launch.sh").read_text(encoding="utf-8")
         self.assertTrue("whpx" in qemu_src or "whpx" in launch_src)
         self.assertIn('VM_ALLOW_TCG:-}" = "0"', qemu_src)
-        self.assertIn('_pxe_dir="$(_vm_mktemp_dir)"', qemu_src)
-        self.assertIn('$(_qemu_img_bin)', qemu_src)
-        self.assertNotIn('-serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" -daemonize', qemu_src)
+        self.assertIn('_pxe_dir="$(_vm_mktemp_dir)"', combined_qemu_src)
+        self.assertIn('$(_qemu_img_bin)', combined_qemu_src)
+        self.assertNotIn('-serial "unix:${_vm_dir}/console.sock,server=on,wait=off" -pidfile "${_vm_dir}/qemu.pid" -daemonize', combined_qemu_src)
 
         common_src = (_vm_dir / "common.sh").read_text(encoding="utf-8")
         self.assertIn("_vm_mktemp_dir()", common_src)

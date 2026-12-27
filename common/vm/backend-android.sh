@@ -9,6 +9,7 @@ _setup_root="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${_setup_root}/core/elevate.sh"
 . "${_setup_root}/core/detect.sh"
 . "${_setup_root}/common/vm/common.sh"
+. "${_setup_root}/common/vm/qemu-helpers.sh"
 
 _vm_require_bare_metal "android" || exit 1
 
@@ -111,44 +112,52 @@ _ad_x86_create() {
 	case "${_ram}" in *[Gg]) _ram_mb=$((${_ram%[Gg]} * 1024)) ;; *[Mm]) _ram_mb="${_ram%[Mm]}" ;; esac
 	case "${DETECTED_OS}" in
 		freebsd)
-			_vroot="/$(sysrc -qn vm_dir 2> "/dev/null" | sed 's|^zfs:||; s|^/||')"
-			[ -d "${_vroot}" ] || _vroot="/zroot/vm"
-			_vdir="${_vroot}/${_vm_name}"
-			${ELEVATE} mkdir -p "${_vdir}"
-			${ELEVATE} truncate -s "${_disk}" "${_vdir}/disk0.img"
-			{
-				printf 'loader="uefi"\ncpu=%s\nmemory=%s\nbhyve_options="-w"\n' "${_cpus}" "${_ram}"
-				printf 'network0_type="virtio-net"\nnetwork0_switch="public"\n'
-				printf 'disk0_type="virtio-blk"\ndisk0_name="disk0.img"\n'
-				printf 'disk1_type="ahci-cd"\ndisk1_name="%s"\ndisk1_dev="custom"\n' "${_iso}"
-				[ "${_vm_gui}" -eq 1 ] && printf 'graphics="yes"\nxhci_mouse="yes"\n'
-				printf 'utctime="yes"\n'
-			} | ${ELEVATE} tee "${_vdir}/${_vm_name}.conf" > "/dev/null"
-			${ELEVATE} vm start "${_vm_name}"
-			;;
+			_vroot="/$(sysrc -qn vm_dir 2> "/dev/null" | sed 's|^zfs:||; s|^/||')"; [ -d "${_vroot}" ] || _vroot="/zroot/vm"
+			_vdir="${_vroot}/${_vm_name}"; ${ELEVATE} mkdir -p "${_vdir}"; ${ELEVATE} truncate -s "${_disk}" "${_vdir}/disk0.img"
+			{ printf 'loader="uefi"\ncpu=%s\nmemory=%s\nbhyve_options="-w"\nnetwork0_type="virtio-net"\nnetwork0_switch="public"\ndisk0_type="virtio-blk"\ndisk0_name="disk0.img"\ndisk1_type="ahci-cd"\ndisk1_name="%s"\ndisk1_dev="custom"\n' "${_cpus}" "${_ram}" "${_iso}"
+			  [ "${_vm_gui}" -eq 1 ] && printf 'graphics="yes"\nxhci_mouse="yes"\n'; printf 'utctime="yes"\n'
+			} | ${ELEVATE} tee "${_vdir}/${_vm_name}.conf" > "/dev/null"; ${ELEVATE} vm start "${_vm_name}" ;;
 		linux)
-			_pool="/var/lib/libvirt/images"
-			${ELEVATE} qemu-img create -f qcow2 "${_pool}/${_vm_name}.qcow2" "${_disk}" > "/dev/null"
-			_kgfx="--graphics none --console pty,target_type=serial"
-			[ "${_vm_gui}" -eq 1 ] && _kgfx="--graphics spice,listen=127.0.0.1 --video virtio"
+			_pool="/var/lib/libvirt/images"; ${ELEVATE} qemu-img create -f qcow2 "${_pool}/${_vm_name}.qcow2" "${_disk}" > "/dev/null"
+			_kgfx="--graphics none --console pty,target_type=serial"; [ "${_vm_gui}" -eq 1 ] && _kgfx="--graphics spice,listen=127.0.0.1 --video virtio"
 			# shellcheck disable=SC2086
-			${ELEVATE} virt-install --connect "${LIBVIRT_DEFAULT_URI:-qemu:///system}" --name "${_vm_name}" \
-				--memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi --cdrom "${_iso}" \
-				--disk "path=${_pool}/${_vm_name}.qcow2,format=qcow2,bus=virtio" \
-				--network network=default,model=virtio --os-variant generic ${_kgfx} --noautoconsole
-			;;
+			${ELEVATE} virt-install --connect "${LIBVIRT_DEFAULT_URI:-qemu:///system}" --name "${_vm_name}" --memory "${_ram_mb}" --vcpus "${_cpus}" --boot uefi --cdrom "${_iso}" --disk "path=${_pool}/${_vm_name}.qcow2,format=qcow2,bus=virtio" --network network=default,model=virtio --os-variant generic ${_kgfx} --noautoconsole ;;
 		macos|netbsd|windows)
 			_qdir="${XDG_DATA_HOME:-${HOME}/.local/share}/vms/${_vm_name}"
 			mkdir -p "${_qdir}"
-			qemu-img create -f qcow2 "${_qdir}/disk0.qcow2" "${_disk}" > "/dev/null"
+			_qimg_ad="$(_qemu_img_bin)"
+			"${_qimg_ad}" create -f qcow2 "${_qdir}/disk0.qcow2" "${_disk}" > "/dev/null"
 			printf 'VM_GUEST="ad"\nVM_RAM="%s"\nVM_CPUS="%s"\nVM_GUI="%s"\n' "${_ram}" "${_cpus}" "${_vm_gui}" >| "${_qdir}/vm.env"
-			_qbin="qemu-system-x86_64"; _acc="nvmm"; [ "${DETECTED_OS}" = "macos" ] && _acc="hvf"
+			_qbin="$(_resolve_qemu_tool "qemu-system-x86_64")"
+			_acc="nvmm"; _cpu="host"
+			case "${DETECTED_OS}" in
+				macos)   _acc="hvf" ;;
+				windows) _acc="whpx"; _cpu="max" ;;
+			esac
 			_disp="-display none"; [ "${_vm_gui}" -eq 1 ] && _disp="-display default -device virtio-vga"
-			# shellcheck disable=SC2086
-			"${_qbin}" -machine "q35,accel=${_acc}" -cpu host -smp "${_cpus}" -m "${_ram}" \
-				-drive "file=${_qdir}/disk0.qcow2,format=qcow2,if=virtio" -cdrom "${_iso}" \
-				-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555" -device "virtio-net-pci,netdev=net0" \
-				${_disp} -pidfile "${_qdir}/qemu.pid" -daemonize
+			_wdisk_ad="$(_win_path "${_qdir}/disk0.qcow2")"
+			_wiso_ad="$(_win_path "${_iso}")"
+			_wpid_ad="$(_win_path "${_qdir}/qemu.pid")"
+			if [ "${DETECTED_OS}" = "windows" ]; then
+				# shellcheck disable=SC2086
+				"${_qbin}" -machine "q35,accel=${_acc}" -cpu "${_cpu}" -smp "${_cpus}" -m "${_ram}" \
+					-drive "file=${_wdisk_ad},format=qcow2,if=virtio" -cdrom "${_wiso_ad}" \
+					-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555" -device "virtio-net-pci,netdev=net0" \
+					${_disp} -pidfile "${_wpid_ad}" > "${_qdir}/qemu.log" 2>&1 &
+				_ad_bg=$!; _ad_wait=0
+				while [ "${_ad_wait}" -lt 25 ]; do
+					[ -s "${_qdir}/qemu.pid" ] && break
+					_is_pid_running "${_ad_bg}" || break
+					sleep 0.2; _ad_wait=$((_ad_wait + 1))
+				done
+				[ -s "${_qdir}/qemu.pid" ] || printf '%s\n' "${_ad_bg}" >| "${_qdir}/qemu.pid"
+			else
+				# shellcheck disable=SC2086
+				"${_qbin}" -machine "q35,accel=${_acc}" -cpu "${_cpu}" -smp "${_cpus}" -m "${_ram}" \
+					-drive "file=${_wdisk_ad},format=qcow2,if=virtio" -cdrom "${_wiso_ad}" \
+					-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555" -device "virtio-net-pci,netdev=net0" \
+					${_disp} -pidfile "${_wpid_ad}" -daemonize
+			fi
 			;;
 		illumos)
 			_pool="$(zpool list -H -o name 2> "/dev/null" | head -n 1 || echo "rpool")"
@@ -166,10 +175,6 @@ _ad_x86_create() {
 			printf 'vm "%s" {\n\tmemory %s\n\tdisk "%s"\n\tcdrom "%s"\n\tlocal interface\n}\n' "${_vm_name}" "${_ram}" "${_vimg}" "${_iso}" | ${ELEVATE} tee -a "/etc/vm.conf" > "/dev/null"
 			${ELEVATE} vmctl reload && ${ELEVATE} vmctl start "${_vm_name}"
 			;;
-		windows)
-			_ps="pwsh.exe"; command -v pwsh.exe > "/dev/null" 2>&1 || _ps="pwsh"
-			"${_ps}" -NoProfile -ExecutionPolicy Bypass -File "${_setup_root}/common/vm/backend-hyperv.ps1" create "${_vm_name}" -GuestId ad -ImagePath "${_iso}" -Memory "${_ram}" -Cpus "${_cpus}" -DiskSize "${_disk}"
-			;;
 	esac
 }
 
@@ -181,61 +186,47 @@ case "${_action}" in
 		fi
 		case "${_engine}" in
 			waydroid)
-				command -v waydroid > "/dev/null" 2>&1 || { _ui_err "Waydroid não encontrado. Instale 'waydroid' no Linux host."; exit 1; }
+				command -v waydroid > "/dev/null" 2>&1 || { _ui_err "Waydroid não encontrado."; exit 1; }
 				[ -d "/var/lib/waydroid/images" ] || ${ELEVATE} waydroid init -s GAPPS || ${ELEVATE} waydroid init
 				${ELEVATE} systemctl start waydroid-container 2> "/dev/null" || ${ELEVATE} rc-service waydroid-container start 2> "/dev/null" || true
 				waydroid session start > "/dev/null" 2>&1 &
 				[ "${_vm_gui}" -eq 1 ] && waydroid show-full-ui > "/dev/null" 2>&1 &
-				_save_ad_state "waydroid"
-				_ui_ok "Android (Waydroid) pronto!"
-				;;
+				_save_ad_state "waydroid"; _ui_ok "Android (Waydroid) pronto!" ;;
 			emulator)
 				_sdk="$(_resolve_sdk || true)"
 				[ -n "${_sdk}" ] || { _ui_err "Android SDK não encontrado (defina ANDROID_HOME)."; exit 1; }
-				_sdkmgr="${_sdk}/cmdline-tools/latest/bin/sdkmanager"
-				_avdmgr="${_sdk}/cmdline-tools/latest/bin/avdmanager"
-				_emu="${_sdk}/emulator/emulator"
+				_sdkmgr="${_sdk}/cmdline-tools/latest/bin/sdkmanager"; _avdmgr="${_sdk}/cmdline-tools/latest/bin/avdmanager"; _emu="${_sdk}/emulator/emulator"
 				_pkg="$("${_sdkmgr}" --list 2> "/dev/null" | awk '/system-images;android-[0-9]+;google_apis;x86_64/{print $1}' | sort -V | tail -n 1 || true)"
 				[ -n "${_pkg}" ] || { _ui_err "Nenhuma system-image x86_64 encontrada via sdkmanager."; exit 1; }
 				yes | "${_sdkmgr}" "${_pkg}" > "/dev/null"
 				printf 'no\n' | "${_avdmgr}" create avd -n "${_vm_name}" -k "${_pkg}" --force > "/dev/null"
-				_eflags="-no-boot-anim"
-				[ "${_vm_gui}" -eq 0 ] && _eflags="${_eflags} -no-window -no-audio"
+				_eflags="-no-boot-anim"; [ "${_vm_gui}" -eq 0 ] && _eflags="${_eflags} -no-window -no-audio"
 				# shellcheck disable=SC2086
 				nohup "${_emu}" -avd "${_vm_name}" ${_eflags} > "/dev/null" 2>&1 &
-				_save_ad_state "127.0.0.1"
-				_ui_ok "Android Emulator (${_vm_name}, ${_pkg}) iniciado (${_mode_lbl})!"
-				;;
+				_save_ad_state "127.0.0.1"; _ui_ok "Android Emulator (${_vm_name}, ${_pkg}) iniciado (${_mode_lbl})!" ;;
 			x86)
-				_iso="$(_resolve_android_x86_iso)"
-				_ip="$(_vm_alloc_ip "lx" "${_vm_name}")"
-				_ad_x86_create "${_iso}" "${_ip}"
-				_save_ad_state "${_ip}"
-				_ui_ok "Android-x86 (${_vm_name}) provisionado (${_mode_lbl}, IP=${_ip})!"
-				;;
-		esac
-		;;
+				_iso="$(_resolve_android_x86_iso)"; _ip="$(_vm_alloc_ip "lx" "${_vm_name}")"
+				_ad_x86_create "${_iso}" "${_ip}"; _save_ad_state "${_ip}"
+				_ui_ok "Android-x86 (${_vm_name}) provisionado (${_mode_lbl}, IP=${_ip})!" ;;
+		esac ;;
 	start)
 		case "${_engine}" in
 			waydroid) ${ELEVATE} systemctl start waydroid-container 2> "/dev/null" || true; waydroid session start > "/dev/null" 2>&1 & [ "${_vm_gui}" -eq 1 ] && waydroid show-full-ui > "/dev/null" 2>&1 & ;;
 			emulator) _sdk="$(_resolve_sdk)"; _eflags=""; [ "${_vm_gui}" -eq 0 ] && _eflags="-no-window -no-audio"; nohup "${_sdk}/emulator/emulator" -avd "${_vm_name}" ${_eflags} > "/dev/null" 2>&1 & ;;
 			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm start "${_vm_name}" ;; linux) virsh start "${_vm_name}" ;; macos|netbsd|windows) sh "${_setup_root}/common/vm/backend-qemu.sh" start "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl start "${_vm_name}" ;; esac ;;
-		esac
-		;;
+		esac ;;
 	stop)
 		case "${_engine}" in
 			waydroid) waydroid session stop 2> "/dev/null" || true; ${ELEVATE} systemctl stop waydroid-container 2> "/dev/null" || true ;;
 			emulator) command -v adb > "/dev/null" 2>&1 && adb emu kill > "/dev/null" 2>&1 || true ;;
 			x86)      case "${DETECTED_OS}" in freebsd) ${ELEVATE} vm stop "${_vm_name}" ;; linux) virsh shutdown "${_vm_name}" ;; macos|netbsd|windows) sh "${_setup_root}/common/vm/backend-qemu.sh" stop "${_vm_name}" ;; openbsd) ${ELEVATE} vmctl stop "${_vm_name}" ;; esac ;;
-		esac
-		;;
+		esac ;;
 	restart) "$0" stop "${_vm_name}" --engine "${_engine}" 2> "/dev/null" || true; sleep 1; "$0" start "${_vm_name}" --engine "${_engine}" ;;
 	status)
 		case "${_engine}" in
 			waydroid) waydroid status ;;
 			emulator|x86) command -v adb > "/dev/null" 2>&1 && adb devices -l || _ui_info "Engine=${_engine}, VM=${_vm_name}" ;;
-		esac
-		;;
+		esac ;;
 	console|adb)
 		command -v adb > "/dev/null" 2>&1 || { _ui_err "adb não encontrado no PATH."; exit 1; }
 		if [ -n "${_adb_args}" ]; then adb ${_adb_args}; else adb shell; fi

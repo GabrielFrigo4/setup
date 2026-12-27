@@ -158,6 +158,7 @@ if ($Trusted -notcontains $WorkDir) {
 $TaskName = "AntigravityCliDaemon"
 $Task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 $TaskWorkDirChanged = $false
+$TaskExeChanged = $false
 if (-not $Task) {
 	Write-Host "[*] Registrando daemon via agy remote-control start --name $RemoteName..." -ForegroundColor Cyan
 	& $AgyBin remote-control start --name $RemoteName 2>&1 | Out-Null
@@ -180,6 +181,7 @@ if (-not $Task) {
 	Write-Host "[v] Tarefa '$TaskName' registrada." -ForegroundColor Green
 } else {
 	$TaskWorkDirChanged = $Task.Actions[0].WorkingDirectory -ine $WorkDir
+	$TaskExeChanged = $Task.Actions[0].Execute -ine $AgyBin
 	$Action = New-ScheduledTaskAction -Execute $AgyBin -Argument "remote-control serve" -WorkingDirectory $WorkDir
 	$Trigger = New-ScheduledTaskTrigger -AtStartup
 	$Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Highest
@@ -196,7 +198,7 @@ if (-not $Task) {
 }
 
 $TaskNow = Get-ScheduledTask -TaskName $TaskName
-if (($ConfigChanged -or $TaskWorkDirChanged) -and $TaskNow.State -eq "Running") {
+if (($ConfigChanged -or $TaskWorkDirChanged -or $TaskExeChanged) -and $TaskNow.State -eq "Running") {
 	Stop-ScheduledTask -TaskName $TaskName
 	Start-Sleep -Seconds 1
 	Start-ScheduledTask -TaskName $TaskName
