@@ -132,12 +132,22 @@ def default_name(guest: str, distro: str = "") -> str:
         norm = distro.strip().lower()
         if norm == "rocky":
             return os.environ.get("ROCKY_VM_NAME", "") or "rocky"
+        if norm == "almalinux":
+            return os.environ.get("ALMALINUX_VM_NAME", "") or "almalinux"
+        if norm == "fedora":
+            return os.environ.get("FEDORA_VM_NAME", "") or "fedora"
         if norm == "alpine":
             return os.environ.get("ALPINE_VM_NAME", "") or "alpine"
         if norm == "arch":
             return os.environ.get("ARCH_VM_NAME", "") or "arch"
         if norm == "artix":
             return os.environ.get("ARTIX_VM_NAME", "") or "artix"
+        if norm == "gentoo":
+            return os.environ.get("GENTOO_VM_NAME", "") or "gentoo"
+        if norm == "void":
+            return os.environ.get("VOID_VM_NAME", "") or "void"
+        if norm == "chimera":
+            return os.environ.get("CHIMERA_VM_NAME", "") or "chimera"
         if norm == "devuan":
             return os.environ.get("DEVUAN_VM_NAME", "") or "devuan"
     spec = _NAME_DEFAULTS.get(guest)
@@ -152,12 +162,22 @@ def default_user(guest: str, distro: str = "") -> str:
         norm = distro.strip().lower()
         if norm == "rocky":
             return os.environ.get("ROCKY_HOST_USER", "") or "rocky"
+        if norm == "almalinux":
+            return os.environ.get("ALMALINUX_HOST_USER", "") or "almalinux"
+        if norm == "fedora":
+            return os.environ.get("FEDORA_HOST_USER", "") or "fedora"
         if norm == "alpine":
             return os.environ.get("ALPINE_HOST_USER", "") or "alpine"
         if norm == "arch":
             return os.environ.get("ARCH_HOST_USER", "") or "arch"
         if norm == "artix":
             return os.environ.get("ARTIX_HOST_USER", "") or "artix"
+        if norm == "gentoo":
+            return os.environ.get("GENTOO_HOST_USER", "") or "gentoo"
+        if norm == "void":
+            return os.environ.get("VOID_HOST_USER", "") or "void"
+        if norm == "chimera":
+            return os.environ.get("CHIMERA_HOST_USER", "") or "chimera"
         if norm == "devuan":
             return os.environ.get("DEVUAN_HOST_USER", "") or "devuan"
     spec = _USER_DEFAULTS.get(guest)

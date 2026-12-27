@@ -172,7 +172,7 @@ def parse_args(argv: list[str]) -> CreateOptions | None:
                 "(use debian, devuan, rocky, almalinux, fedora, alpine, arch, artix, gentoo, void ou chimera)."
             )
             return None
-        if opts.distro in ("devuan", "rocky", "alpine", "arch", "artix"):
+        if opts.distro in ("devuan", "rocky", "almalinux", "fedora", "alpine", "arch", "artix", "gentoo", "void", "chimera"):
             if not opts.vm_name_explicit:
                 opts.vm_name = defaults.default_name("lx", opts.distro)
             if not opts.vm_user_explicit:

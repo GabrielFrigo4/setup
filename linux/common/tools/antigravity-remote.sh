@@ -4,14 +4,17 @@
 # ----------------------------------------------------------------
 set -eu
 
-_setup_root="$(cd "$(dirname "$0")/../../.." && pwd)"
+_script_dir="$(cd "$(dirname "$0")" && pwd)"
+_setup_root="$(cd "${_script_dir}/../../.." && pwd)"
 . "${_setup_root}/core/ui.sh"
 . "${_setup_root}/core/elevate.sh"
 
 _remote_name="${ANTIGRAVITY_REMOTE_NAME:-Fedora}"
 _target_user="${USER:-$(id -un)}"
+_cfg_helper="${_script_dir}/antigravity-remote-cfg.py"
 _cfg_dir="${HOME}/.gemini/config"
 _cfg_file="${_cfg_dir}/config.json"
+_cli_dir="${HOME}/.gemini/antigravity-cli"
 _unit_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user"
 _unit_name="antigravity-cli-daemon.service"
 _unit_file="${_unit_dir}/${_unit_name}"
@@ -24,10 +27,7 @@ _resolve_agy() {
 		command -v agy
 		return 0
 	fi
-	for _cand in \
-		"${HOME}/.local/bin/agy" \
-		"/usr/local/bin/agy" \
-		"/usr/bin/agy"; do
+	for _cand in "${HOME}/.local/bin/agy" "/usr/local/bin/agy" "/usr/bin/agy"; do
 		if [ -x "${_cand}" ]; then
 			printf '%s\n' "${_cand}"
 			return 0
@@ -39,127 +39,36 @@ _resolve_agy() {
 _ui_step "Configurando Antigravity Remote Control (${_remote_name})..."
 
 if [ "${_dry_run}" = "1" ]; then
-	if ! _resolve_agy > "/dev/null" 2>&1; then
-		_ui_info "[DRY-RUN] Binário 'agy' ausente; seria exigido via tools/antigravity.sh."
-	fi
-	if ! command -v systemctl > "/dev/null" 2>&1; then
-		_ui_info "[DRY-RUN] systemd ('systemctl') ausente neste host."
-	fi
+	_resolve_agy > "/dev/null" 2>&1 || _ui_info "[DRY-RUN] Binário 'agy' ausente; seria exigido via tools/antigravity.sh."
+	command -v systemctl > "/dev/null" 2>&1 || _ui_info "[DRY-RUN] systemd ('systemctl') ausente neste host."
 	_ui_info "[DRY-RUN] Definiria cliRemoteControlHostname='${_remote_name}' em ${_cfg_file}."
 	_ui_ok "[DRY-RUN] Daemon '${_unit_name}' pronto para '${_remote_name}'."
 	exit 0
 fi
 
-_agy_bin="$(_resolve_agy)" || {
-	_ui_err "Binário 'agy' não encontrado. Instale via tools/antigravity.sh."
-	exit 1
-}
-
-if ! command -v systemctl > "/dev/null" 2>&1; then
-	_ui_err "systemd ('systemctl') indisponível neste host."
-	exit 1
-fi
-
-if ! command -v python3 > "/dev/null" 2>&1; then
-	_ui_err "Python 3 necessário para atualizar ${_cfg_file}."
-	exit 1
-fi
+_agy_bin="$(_resolve_agy)" || { _ui_err "Binário 'agy' não encontrado. Instale via tools/antigravity.sh."; exit 1; }
+command -v systemctl > "/dev/null" 2>&1 || { _ui_err "systemd ('systemctl') indisponível neste host."; exit 1; }
+command -v python3 > "/dev/null" 2>&1 || { _ui_err "Python 3 necessário para atualizar ${_cfg_file}."; exit 1; }
 
 _config_changed="0"
-mkdir -p "${_cfg_dir}"
-chmod 0700 "${_cfg_dir}"
-_cfg_res="$(python3 - "${_cfg_file}" "${_remote_name}" << 'PYEOF'
-import json
-import os
-import sys
-import tempfile
+mkdir -p "${_cfg_dir}" "${_cli_dir}" "${_work_dir}"
+chmod 0700 "${_cfg_dir}" "${_cli_dir}"
 
-cfg_path, remote_name = sys.argv[1], sys.argv[2]
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path, "r", encoding="utf-8") as fh:
-        raw = fh.read().strip()
-        if raw:
-            data = json.loads(raw)
-
-user_settings = data.get("userSettings")
-if not isinstance(user_settings, dict):
-    user_settings = {}
-    data["userSettings"] = user_settings
-
-changed = user_settings.get("cliRemoteControlHostname") != remote_name
-if changed:
-    user_settings["cliRemoteControlHostname"] = remote_name
-if "remoteControlHostname" in user_settings:
-    user_settings.pop("remoteControlHostname", None)
-    changed = True
-if changed:
-    parent = os.path.dirname(cfg_path)
-    fd, tmp_path = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, cfg_path)
-    except Exception:
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
-        raise
-print("1" if changed else "0")
-PYEOF
-)"
-if [ "${_cfg_res}" = "1" ]; then
+if [ "$(python3 -B "${_cfg_helper}" hostname "${_cfg_file}" "${_remote_name}")" = "1" ]; then
 	_config_changed="1"
 	_ui_ok "Hostname remoto definido: ${_remote_name} (${_cfg_file})."
 else
 	_ui_ok "Hostname remoto já configurado: ${_remote_name}."
 fi
 
-_tok_dir="${HOME}/.gemini/antigravity-cli"
-_tok_file="${_tok_dir}/antigravity-oauth-token"
+_tok_file="${_cli_dir}/antigravity-oauth-token"
 if [ ! -s "${_tok_file}" ] && command -v secret-tool > "/dev/null" 2>&1; then
-	mkdir -p "${_tok_dir}"
-	_tok_res="$(python3 - "${_tok_file}" << 'PYEOF'
-import json
-import os
-import subprocess
-import sys
-import tempfile
-
-tok_path = sys.argv[1]
-proc = subprocess.run(
-    ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
-    capture_output=True,
-)
-if proc.returncode != 0 or not proc.stdout.strip():
-    print("missing")
-    sys.exit(0)
-payload = json.loads(proc.stdout.decode("utf-8"))
-if not isinstance(payload, dict) or "token" not in payload:
-    print("invalid")
-    sys.exit(0)
-fd, tmp_path = tempfile.mkstemp(prefix=".oauth.", suffix=".tmp", dir=os.path.dirname(tok_path))
-try:
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(proc.stdout.strip() + b"\n")
-    os.chmod(tmp_path, 0o600)
-    os.replace(tmp_path, tok_path)
-except Exception:
-    if os.path.exists(tmp_path):
-        os.unlink(tmp_path)
-    raise
-print("synced")
-PYEOF
-	)"
-	if [ "${_tok_res}" = "synced" ]; then
-		_config_changed="1"
-		_ui_ok "Token OAuth sincronizado para modo headless (0600)."
-	elif [ "${_tok_res}" = "invalid" ]; then
-		_ui_warn "Payload do keyring em formato inesperado; token não exportado."
-	else
-		_ui_warn "Token ausente no keyring; execute 'agy login' antes de subir o daemon."
-	fi
+	_tok_res="$(python3 -B "${_cfg_helper}" token "${_tok_file}")"
+	case "${_tok_res}" in
+		synced) _config_changed="1"; _ui_ok "Token OAuth sincronizado para modo headless (0600)." ;;
+		invalid) _ui_warn "Payload do keyring em formato inesperado; token não exportado." ;;
+		*) _ui_warn "Token ausente no keyring; execute 'agy login' antes de subir o daemon." ;;
+	esac
 elif [ -s "${_tok_file}" ]; then
 	chmod 0600 "${_tok_file}"
 	_ui_ok "Token OAuth headless presente (0600)."
@@ -177,48 +86,11 @@ if pgrep -f 'Antigravity\.AppImage' > "/dev/null" 2>&1; then
 	_ui_warn "Antigravity App ativo; feche-o para evitar sessão remota duplicada."
 fi
 
-mkdir -p "${_work_dir}"
-_cli_settings_dir="${HOME}/.gemini/antigravity-cli"
-_cli_settings_file="${_cli_settings_dir}/settings.json"
-mkdir -p "${_cli_settings_dir}"
-chmod 0700 "${_cli_settings_dir}"
-_ws_trust_res="$(python3 - "${_cli_settings_file}" "${_work_dir}" << 'PYEOF'
-import json, os, sys, tempfile
-
-cfg_path, workdir = sys.argv[1], sys.argv[2]
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path, "r", encoding="utf-8") as fh:
-        raw = fh.read().strip()
-        if raw:
-            loaded = json.loads(raw)
-            if isinstance(loaded, dict):
-                data = loaded
-trusted = data.get("trustedWorkspaces")
-if not isinstance(trusted, list):
-    trusted = []
-changed = workdir not in trusted
-if changed:
-    trusted.append(workdir)
-    data["trustedWorkspaces"] = trusted
-    fd, tmp_path = tempfile.mkstemp(prefix=".settings.", suffix=".tmp", dir=os.path.dirname(cfg_path))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, cfg_path)
-    except Exception:
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
-        raise
-print("1" if changed else "0")
-PYEOF
-)"
-if [ "${_ws_trust_res}" = "1" ]; then
+if [ "$(python3 -B "${_cfg_helper}" trust "${_cli_dir}/settings.json" "${_work_dir}")" = "1" ]; then
 	_config_changed="1"
-	_ui_ok "Workspace confiável registrado: ${_work_dir} (${_cli_settings_file})."
+	_ui_ok "Workspace confiável registrado: ${_work_dir} (${_cli_dir}/settings.json)."
 fi
+
 mkdir -p "${_unit_dir}"
 _unit_path_env="${HOME}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 _unit_tmp="${_unit_file}.tmp.$$"
@@ -257,9 +129,7 @@ trap - EXIT HUP INT TERM
 if command -v loginctl > "/dev/null" 2>&1; then
 	_linger="$(loginctl show-user "${_target_user}" -p Linger --value 2> "/dev/null" || printf 'no')"
 	if [ "${_linger}" != "yes" ]; then
-		if ! loginctl enable-linger "${_target_user}" 2> "/dev/null"; then
-			${ELEVATE} loginctl enable-linger "${_target_user}"
-		fi
+		loginctl enable-linger "${_target_user}" 2> "/dev/null" || ${ELEVATE} loginctl enable-linger "${_target_user}"
 		_ui_ok "Linger habilitado para ${_target_user}."
 	else
 		_ui_ok "Linger já habilitado para ${_target_user}."

@@ -13,7 +13,7 @@ _ui_step "Configurando containers de sistema Incus e LXC..."
 TARGET_USER="${TARGET_USER:-${DOAS_USER:-${SUDO_USER:-$(id -un)}}}"
 
 if command -v dnf > "/dev/null" 2>&1; then
-	${ELEVATE} dnf install --assumeyes incus 2> "/dev/null" || true
+	${ELEVATE} dnf install --assumeyes incus
 elif command -v apt > "/dev/null" 2>&1; then
 	${ELEVATE} apt install --yes incus lxc 2> "/dev/null" || true
 elif command -v pacman > "/dev/null" 2>&1; then
@@ -44,7 +44,7 @@ fi
 
 for _sub in /etc/subuid /etc/subgid; do
 	[ -f "${_sub}" ] || continue
-	if ! grep -q "^root:100000:65536" "${_sub}" 2> "/dev/null"; then
+	if ! grep -q "^root:" "${_sub}" 2> "/dev/null"; then
 		echo "root:100000:65536" | ${ELEVATE} tee -a "${_sub}" > "/dev/null"
 	fi
 	if [ "${TARGET_USER}" != "root" ] && ! grep -q "^${TARGET_USER}:" "${_sub}" 2> "/dev/null"; then
@@ -57,9 +57,9 @@ if command -v systemctl > "/dev/null" 2>&1; then
 fi
 
 if command -v firewall-cmd > "/dev/null" 2>&1 && ${ELEVATE} firewall-cmd --state > "/dev/null" 2>&1; then
+	${ELEVATE} firewall-cmd --zone=trusted --add-interface=incusbr0 --permanent > "/dev/null" 2>&1 || true
 	if [ -d /sys/class/net/incusbr0 ]; then
 		${ELEVATE} firewall-cmd --zone=trusted --change-interface=incusbr0 > "/dev/null" 2>&1 || true
-		${ELEVATE} firewall-cmd --zone=trusted --change-interface=incusbr0 --permanent > "/dev/null" 2>&1 || true
 	fi
 fi
 
