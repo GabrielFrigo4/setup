@@ -12,11 +12,27 @@ Filosofia: Orçamento de Linhas (Regra 8 - 16 - 128 - 256).
 """
 
 import os
+import re
 import sys
 import argparse
 from collections import defaultdict
 
 DEFAULT_WHITELIST = set()
+_IGNORED_LINE_RX = re.compile(
+    r"^(?:#|rem(?:\s|$)|@echo(?:\s|$)|\[CmdletBinding\(\)\])",
+    re.IGNORECASE,
+)
+
+
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
 
 
 IGNORE_DIRS = {
@@ -48,12 +64,16 @@ def scan_nano_scripts(root_dir, hard_min=8, soft_min=16, whitelist=None):
                 rel_path = os.path.relpath(os.path.join(root, f), root_dir)
                 full_path = os.path.join(root, f)
                 with open(full_path, "r", encoding="utf-8", errors="ignore") as file:
-                    lines = [line.strip() for line in file.readlines() if line.strip() and not line.strip().startswith(("#", "rem", "@echo", "[CmdletBinding()"))]
+                    raw_lines = file.readlines()
+                total_lines = len(raw_lines)
+                lines = [
+                    line.strip()
+                    for line in raw_lines
+                    if line.strip() and not _IGNORED_LINE_RX.match(line.strip())
+                ]
 
-                with open(full_path, "r", encoding="utf-8", errors="ignore") as file:
-                    total_lines = len(file.readlines())
-
-                is_whitelisted = rel_path in whitelist
+                rel_norm = rel_path.replace("\\", "/")
+                is_whitelisted = rel_norm in whitelist or rel_path in whitelist
                 if total_lines < hard_min:
                     fatal_nanos.append((total_lines, len(lines), rel_path, is_whitelisted))
                 elif total_lines <= soft_min:
@@ -67,6 +87,7 @@ def scan_nano_scripts(root_dir, hard_min=8, soft_min=16, whitelist=None):
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor de Micro-scripts / Nano-scripts")
     parser.add_argument("--hard-min", type=int, default=8, help="Piso mínimo rígido por script (padrão: 8)")
     parser.add_argument("--soft-min", type=int, default=16, help="Limite de averiguação por script (padrão: 16)")

@@ -6,7 +6,22 @@
 
 import argparse
 import os
+import re
 import sys
+
+
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
+_configure_stdio()
 
 try:
     import yaml
@@ -33,9 +48,22 @@ FORBIDDEN_VM_KEYS = {"release", "mem", "cpu"}
 FORBIDDEN_RUNNERS = {"ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04"}
 
 
+def _as_str_list(value):
+    """Normalize a scalar or list YAML field to a list of strings."""
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    if value is None or value == "":
+        return []
+    return [str(value)]
+
+
 def audit_workflow(path, rel_path, errors):
-    with open(path, "r", encoding="utf-8") as fp:
-        data = yaml.safe_load(fp)
+    try:
+        with open(path, "r", encoding="utf-8") as fp:
+            data = yaml.safe_load(fp)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        errors.append(f"{rel_path}: YAML inválido ou ilegível ({exc})")
+        return
     if not isinstance(data, dict):
         return
 
@@ -50,26 +78,28 @@ def audit_workflow(path, rel_path, errors):
     for jid, jcfg in jobs.items():
         if not isinstance(jcfg, dict):
             continue
-        runner = str(jcfg.get("runs-on") or "")
-        if runner in FORBIDDEN_RUNNERS:
-            errors.append(f"{rel_path} [{jid}]: runner fixado ({runner}); use ubuntu-latest")
+        for runner in _as_str_list(jcfg.get("runs-on")):
+            if runner in FORBIDDEN_RUNNERS:
+                errors.append(f"{rel_path} [{jid}]: runner fixado ({runner}); use ubuntu-latest")
         for step in jcfg.get("steps") or []:
             if not isinstance(step, dict):
                 continue
             uses = str(step.get("uses") or "")
-            if uses.startswith("actions/checkout@v") and not uses.endswith(("@v7", "@v6", "@v5")):
+            if uses.startswith("actions/checkout@v") and not re.match(
+                r"^actions/checkout@v(?:5|6|7)(?:\.\d+)*$", uses
+            ):
                 errors.append(f"{rel_path} [{jid}]: checkout desatualizado ({uses}); use actions/checkout@v7")
             w = step.get("with") or {}
             if isinstance(w, dict):
-                nv = str(w.get("node-version") or "")
-                if nv and nv[0].isdigit() and not nv.endswith(".x"):
-                    errors.append(f"{rel_path} [{jid}]: node-version fixado ({nv}); use 'lts/*'")
-                pv = str(w.get("python-version") or "")
-                if pv and pv[0].isdigit() and not pv.endswith(".x"):
-                    errors.append(f"{rel_path} [{jid}]: python-version fixado ({pv}); use '3.x'")
-                gv = str(w.get("go-version") or "")
-                if gv and gv[0].isdigit() and not gv.endswith(".x"):
-                    errors.append(f"{rel_path} [{jid}]: go-version fixado ({gv}); use 'stable'")
+                for nv in _as_str_list(w.get("node-version")):
+                    if nv and nv[0].isdigit() and not nv.endswith(".x"):
+                        errors.append(f"{rel_path} [{jid}]: node-version fixado ({nv}); use 'lts/*'")
+                for pv in _as_str_list(w.get("python-version")):
+                    if pv and pv[0].isdigit() and not pv.endswith(".x"):
+                        errors.append(f"{rel_path} [{jid}]: python-version fixado ({pv}); use '3.x'")
+                for gv in _as_str_list(w.get("go-version")):
+                    if gv and gv[0].isdigit() and not gv.endswith(".x"):
+                        errors.append(f"{rel_path} [{jid}]: go-version fixado ({gv}); use 'stable'")
             if uses.startswith("vmactions/"):
                 w = step.get("with") or {}
                 if isinstance(w, dict):
@@ -127,7 +157,8 @@ def main():
         for fname in sorted(os.listdir(wf_dir)):
             if fname.endswith((".yml", ".yaml")):
                 full = os.path.join(wf_dir, fname)
-                audit_workflow(full, f".github/workflows/{fname}", errors)
+                if os.path.isfile(full):
+                    audit_workflow(full, f".github/workflows/{fname}", errors)
 
     if errors:
         print("❌ ERROS DE PADRONIZAÇÃO CI/CD DETECTADOS:")

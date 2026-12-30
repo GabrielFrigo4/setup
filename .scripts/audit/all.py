@@ -33,7 +33,7 @@ def _configure_stdio() -> None:
         if callable(reconfigure):
             try:
                 reconfigure(encoding="utf-8", errors="replace")
-            except OSError:
+            except (OSError, ValueError):
                 pass
 
 
@@ -96,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
             [sys.executable, "-B", full_path, "--root", repo_root],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=env,
         )
         is_ok = res.returncode == 0
@@ -112,7 +114,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {status_icon:12s} | {name:14s} | {desc}")
         if not is_ok:
             print("\n--- DETALHES DA FALHA ---")
-            print(stdout or stderr)
+            detail = "\n".join(part for part in (stdout.strip(), stderr.strip()) if part)
+            print(detail)
             print("-------------------------\n")
 
     print("=" * 80)

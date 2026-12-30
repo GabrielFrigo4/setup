@@ -28,6 +28,17 @@ CODE_FENCE_RE = re.compile(r"```(?:[a-zA-Z0-9_+-]+)?\n(.*?)\n```", re.DOTALL)
 REQUIRED_RULE_KEYS = ("description", "globs", "always_on")
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def _parse_frontmatter_stdlib(fm_text):
     """Parse flat YAML frontmatter when PyYAML is unavailable.
 
@@ -86,6 +97,7 @@ def parse_frontmatter(content):
     Returns:
         Tuple of (present_bool, parsed_dict_or_none, body_text, error_or_none).
     """
+    content = content.replace("\r\n", "\n").replace("\r", "\n")
     match = re.match(r"^---\n(.*?)\n---(?:\n|$)(.*)$", content, re.DOTALL)
     if not match:
         return False, None, content, None
@@ -112,6 +124,7 @@ def has_octal_in_code(content):
     Returns:
         Boolean indicating presence of forbidden octal escape tokens.
     """
+    content = content.replace("\r\n", "\n").replace("\r", "\n")
     for block in CODE_FENCE_RE.findall(content):
         if any(token in block for token in OCTAL_TOKENS):
             return True
@@ -164,7 +177,7 @@ def scan_skills(repo_root, skills_dir, cfg):
         with open(skill_md, "rb") as handle:
             raw = handle.read()
         byte_size = len(raw)
-        content = raw.decode("utf-8", errors="replace")
+        content = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         line_count = len(content.splitlines())
 
         present, fm, body, fm_err = parse_frontmatter(content)
@@ -220,7 +233,8 @@ def scan_skills(repo_root, skills_dir, cfg):
                 if top_part == "references" and fname.endswith(".md"):
                     if sub_rel not in body and fname not in body:
                         warnings.append((label, f"Módulo órfão não citado em SKILL.md: {sub_rel}"))
-                    ref_text = open(full, "r", encoding="utf-8", errors="replace").read()
+                    with open(full, "r", encoding="utf-8", errors="replace") as ref_fp:
+                        ref_text = ref_fp.read().replace("\r\n", "\n").replace("\r", "\n")
                     if has_octal_in_code(ref_text):
                         errors.append((label, f"Escape octal em bloco de código de {sub_rel}"))
                     if has_latex_in_prose(ref_text):
@@ -254,8 +268,9 @@ def scan_rules(repo_root, rules_dir, cfg):
         if not os.path.isfile(full):
             continue
         label = os.path.relpath(full, repo_root).replace(os.sep, "/")
-        raw = open(full, "rb").read()
-        content = raw.decode("utf-8", errors="replace")
+        with open(full, "rb") as rule_fp:
+            raw = rule_fp.read()
+        content = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         line_count = len(content.splitlines())
         present, fm, body, fm_err = parse_frontmatter(content)
 
@@ -299,8 +314,9 @@ def scan_agents_doc(repo_root, cfg):
     agents_md = os.path.join(repo_root, "AGENTS.md")
     if not os.path.isfile(agents_md):
         return errors, warnings, 0
-    raw = open(agents_md, "rb").read()
-    content = raw.decode("utf-8", errors="replace")
+    with open(agents_md, "rb") as agents_fp:
+        raw = agents_fp.read()
+    content = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
     line_count = len(content.splitlines())
     if line_count > cfg.agents_max_lines:
         errors.append(("AGENTS.md", f"Acima do teto de governança ({line_count} > {cfg.agents_max_lines} linhas)"))
@@ -313,6 +329,7 @@ def scan_agents_doc(repo_root, cfg):
 
 def main():
     """Run AI skills, rules, and AGENTS.md audit and exit non-zero on failure."""
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor Canônico de Portable AI Skills, Rules e AGENTS.md")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..)")
     parser.add_argument("--min-lines", type=int, default=16, help="Piso mínimo de linhas (padrão: 16)")
@@ -373,13 +390,13 @@ def main():
         for label, msg in warnings:
             print(f"  - [{label}]: {msg}")
 
-    if warnings and (args.strict or not args.warn_only):
-        errors.extend(warnings)
-
     if errors:
         print(f"\n[ERRO] {len(errors)} inconformidade(s) encontrada(s):")
         for label, msg in errors:
             print(f"  - [{label}]: {msg}")
+        sys.exit(1)
+
+    if warnings and (args.strict or not args.warn_only):
         sys.exit(1)
 
     print("\nSUCESSO: Auditoria de skills, rules e AGENTS.md aprovada.")

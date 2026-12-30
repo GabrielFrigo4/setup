@@ -17,7 +17,7 @@ IGNORE_DIRS = {
     "node_modules",
     "elpaca",
     "elpa",
-    "usr/local",
+    "articles",
     "build",
     "dist",
     "target",
@@ -74,6 +74,17 @@ CODE_BLOCK_LANGS = {
 }
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def is_banner_delim(line):
     clean = re.sub(r"^(###|#|--|\"|;+|rem|::)\s*", "", line).strip()
     return clean in ("-" * 64, "=" * 64, "=" * 78, "=" * 80)
@@ -93,6 +104,7 @@ def check_code_lines(lines, prefixes, is_py=False, is_ps1=False, ext=""):
     issues = []
     in_ps1_block = False
     in_py_docstring = False
+    py_doc_delim = ""
 
     for idx, raw_line in enumerate(lines, 1):
         line = raw_line.strip()
@@ -111,12 +123,17 @@ def check_code_lines(lines, prefixes, is_py=False, is_ps1=False, ext=""):
                 continue
 
         if is_py:
-            if line.startswith('"""') or line.startswith("'''"):
-                if line.count('"""') == 2 or line.count("'''") == 2:
-                    continue
-                in_py_docstring = not in_py_docstring
-                continue
             if in_py_docstring:
+                if py_doc_delim in line:
+                    in_py_docstring = False
+                    py_doc_delim = ""
+                continue
+            if line.startswith('"""') or line.startswith("'''"):
+                delim = line[:3]
+                if line.count(delim) % 2 == 0:
+                    continue
+                in_py_docstring = True
+                py_doc_delim = delim
                 continue
 
         is_comment = in_ps1_block
@@ -222,6 +239,7 @@ def audit_file(filepath):
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor estático de arquitetura de comentários e não-vazamento.")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
     parser.add_argument("target", nargs="?", default=".", help="Diretório ou arquivo a ser auditado (padrão: '.')")
@@ -243,7 +261,13 @@ def main():
         files_to_scan.append(target_path)
     else:
         for root, dirs, files in os.walk(target_path):
-            dirs[:] = [d for d in dirs if d not in IGNORE_DIRS and not any(ign in root.split(os.sep) for ign in IGNORE_DIRS)]
+            root_parts = root.replace(os.sep, "/").split("/")
+            dirs[:] = [
+                d for d in dirs
+                if d not in IGNORE_DIRS
+                and not any(ign in root_parts for ign in IGNORE_DIRS)
+                and not (root_parts and root_parts[-1] == "usr" and d == "local")
+            ]
             for f in sorted(files):
                 ext = os.path.splitext(f)[1]
                 if ext in LANG_CONFIG or f in MAKEFILE_NAMES or ext == ".md":

@@ -13,6 +13,17 @@ import re
 import sys
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def check_file(full_path, repo_root, fix=False):
     rel_path = os.path.relpath(full_path, repo_root)
     with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -52,11 +63,16 @@ def check_file(full_path, repo_root, fix=False):
                 issues.append(
                     f"L{line_no}: Título da seção contém parênteses/colchetes: '{title}'"
                 )
-            if re.search(r"[a-z]", title):
+            has_lower = any(ch.islower() for ch in title)
+            if has_lower:
                 issues.append(
                     f"L{line_no}: Título da seção contém letras minúsculas (exigido MAIÚSCULO): '{title}'"
                 )
-            if not re.match(r"^[A-Z0-9\s&/\-\._+]+$", title) and not re.search(r"[a-z]", title) and not re.search(r"[\(\)\[\]]", title):
+            has_invalid = any(
+                not (ch.isalnum() or ch.isspace() or ch in "&/-._+")
+                for ch in title
+            )
+            if has_invalid and not has_lower and not re.search(r"[\(\)\[\]]", title):
                 issues.append(
                     f"L{line_no}: Título da seção contém caracteres inválidos: '{title}'"
                 )
@@ -85,7 +101,7 @@ def check_file(full_path, repo_root, fix=False):
                     )
 
     if fix and modified:
-        with open(full_path, "w", encoding="utf-8") as f:
+        with open(full_path, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
 
     return rel_path, issues
@@ -107,6 +123,7 @@ IGNORE_DIRS = {
 
 def main():
     """Validate or fix banner ruler geometry across a repository or explicit files."""
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor de geometria de banners e réguas.")
     parser.add_argument("--fix", action="store_true", help="Normaliza réguas automaticamente.")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")

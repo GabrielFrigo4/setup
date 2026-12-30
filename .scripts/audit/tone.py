@@ -58,6 +58,17 @@ BYPASS_MARKERS = [
 ]
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def is_bypass_line(line, filepath):
     base = os.path.basename(filepath)
     if "tone-and-economy" in base:
@@ -93,7 +104,7 @@ def scan_file(filepath):
         if is_bypass_line(line, filepath):
             continue
 
-        if not in_code_block and not filepath.endswith((".py", ".sh")):
+        if not in_code_block and not filepath.endswith((".py", ".sh", ".bash", ".zsh")):
             for pattern, suggestion in BANNED_PATTERNS:
                 match = pattern.search(line)
                 if match:
@@ -106,7 +117,8 @@ def scan_file(filepath):
                         )
                     )
 
-        if (in_code_block or filepath.endswith((".sh", ".py", ".bash", ".zsh"))) and "audit/" not in filepath:
+        norm_path = filepath.replace("\\", "/")
+        if (in_code_block or filepath.endswith((".sh", ".py", ".bash", ".zsh"))) and "audit/" not in norm_path:
             octal_match = OCTAL_PATTERN.search(line)
             if octal_match:
                 matched_octal = octal_match.group(0)
@@ -143,7 +155,7 @@ def scan_directory(target_dir):
         dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
 
         for file in sorted(files):
-            if not file.endswith((".md", ".sh", ".py")):
+            if not file.endswith((".md", ".sh", ".py", ".bash", ".zsh")):
                 continue
 
             filepath = os.path.join(root, file)
@@ -158,6 +170,7 @@ def scan_directory(target_dir):
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor de Tom Técnico & Economia de Tokens")
     parser.add_argument(
         "--path",

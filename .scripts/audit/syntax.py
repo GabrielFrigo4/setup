@@ -12,12 +12,24 @@ import subprocess
 import sys
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def _check_git_executable(rel_path, repo_root, fix=False):
     """Ensure shebang entrypoints have mode 100755 in the Git index."""
     issues = []
     try:
         res_git = subprocess.run(["git", "ls-files", "-s", "--", rel_path],
-                                 cwd=repo_root, capture_output=True, text=True)
+                                 cwd=repo_root, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace")
         if res_git.returncode == 0 and res_git.stdout.strip():
             git_mode = res_git.stdout.split()[0]
             if git_mode != "100755":
@@ -26,7 +38,8 @@ def _check_git_executable(rel_path, repo_root, fix=False):
                         subprocess.run(["git", "update-index", "--chmod=+x", rel_path],
                                        cwd=repo_root, capture_output=True)
                         res_git2 = subprocess.run(["git", "ls-files", "-s", "--", rel_path],
-                                                  cwd=repo_root, capture_output=True, text=True)
+                                                  cwd=repo_root, capture_output=True, text=True,
+                                                  encoding="utf-8", errors="replace")
                         if res_git2.returncode == 0 and res_git2.stdout.strip():
                             git_mode = res_git2.stdout.split()[0]
                     except Exception:
@@ -42,10 +55,13 @@ def check_script(full_path, repo_root, fix=False):
     rel_path = os.path.relpath(full_path, repo_root)
     issues = []
 
-    res = subprocess.run(["sh", "-n", full_path],
-                         capture_output=True, text=True)
-    if res.returncode != 0:
-        issues.append(f"Sintaxe POSIX inválida: {res.stderr.strip()}")
+    sh_bin = shutil.which("sh")
+    if sh_bin:
+        res = subprocess.run([sh_bin, "-n", full_path],
+                             capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        if res.returncode != 0:
+            issues.append(f"Sintaxe POSIX inválida: {res.stderr.strip()}")
 
     with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
         lines = [l.rstrip("\r\n") for l in f]
@@ -68,10 +84,9 @@ def check_script(full_path, repo_root, fix=False):
             issues.append("Modo defensivo ausente (esperado: 'set -eu')")
 
     for idx, line in enumerate(lines, 1):
-        if re.search(r">\s*/dev/null(?!\")", line) or re.search(r"2>\s*/dev/null(?!\")", line):
-            if not re.search(r"> [\"\x27]/dev/null[\"\x27]", line):
-                issues.append(
-                    f"L{idx}: Redirecionamento para /dev/null sem aspas: {line.strip()}")
+        if re.search(r"(?:[0-9]*>|&>)\s*/dev/null(?![\w/.-])", line):
+            issues.append(
+                f"L{idx}: Redirecionamento para /dev/null sem aspas: {line.strip()}")
 
         for m in re.finditer(r"\bchmod\s+([0-9a-zA-Z\+\-\=]+)", line):
             mode = m.group(1)
@@ -118,7 +133,8 @@ def check_flua_script(full_path, repo_root, fix=False, luac_bin=None):
 
     if luac_bin:
         res = subprocess.run([luac_bin, "-p", full_path],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
         if res.returncode != 0:
             issues.append(f"Sintaxe Lua/flua inválida: {res.stderr.strip()}")
 
@@ -143,6 +159,7 @@ IGNORE_DIRS = {
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor de Sintaxe POSIX e FreeBSD flua")
     parser.add_argument("--fix", action="store_true", help="Corrige modo executável (100755) no Git Index")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..)")

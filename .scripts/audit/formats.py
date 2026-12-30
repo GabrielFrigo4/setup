@@ -8,29 +8,45 @@ Audit Formats: Valida integridade e sintaxe de formatos declarativos e scripts.
 """
 
 import argparse
-import glob
 import json
 import os
-import re
 import sys
+
+
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
 
 try:
     import yaml
     HAS_YAML = True
 except ImportError:
     HAS_YAML = False
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        _configure_stdio()
+        print("ERRO: PyYAML ausente em ambiente CI; auditoria YAML obrigatória.", file=sys.stderr)
+        sys.exit(1)
 
 
 def strip_jsonc(text):
+    """Strip JSONC comments and trailing commas in a single lexer pass."""
     result = []
     in_string = False
     in_line_comment = False
     in_block_comment = False
     escape = False
     i = 0
-    while i < len(text):
+    n = len(text)
+    while i < n:
         c = text[i]
-        nxt = text[i + 1] if i + 1 < len(text) else ""
+        nxt = text[i + 1] if i + 1 < n else ""
 
         if in_line_comment:
             if c == "\n":
@@ -51,7 +67,7 @@ def strip_jsonc(text):
                 escape = False
             elif c == "\\":
                 escape = True
-            elif c == "\"":
+            elif c == '"':
                 in_string = False
             i += 1
             continue
@@ -63,16 +79,21 @@ def strip_jsonc(text):
             in_block_comment = True
             i += 2
             continue
-        if c == "\"":
+        if c == '"':
             in_string = True
             result.append(c)
             i += 1
             continue
+        if c in ("]", "}"):
+            j = len(result) - 1
+            while j >= 0 and result[j] in (" ", "\t", "\r", "\n"):
+                j -= 1
+            if j >= 0 and result[j] == ",":
+                result.pop(j)
         result.append(c)
         i += 1
 
-    cleaned = "".join(result)
-    return re.sub(r",\s*([\]}])", r"\1", cleaned)
+    return "".join(result)
 
 
 IGNORE_DIRS = {
@@ -89,8 +110,22 @@ IGNORE_DIRS = {
 }
 
 
+def _read_reg_first_line(path):
+    """Decode the first line of a Windows ``.reg`` file honoring UTF-16LE/UTF-8 BOM."""
+    with open(path, "rb") as rf:
+        raw = rf.read()
+    if raw.startswith(b"\xff\xfe"):
+        text = raw.decode("utf-16", errors="replace")
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        text = raw.decode("utf-8-sig", errors="replace")
+    else:
+        text = raw.decode("utf-8", errors="replace")
+    return text.splitlines()[0].strip() if text else ""
+
+
 def main():
-    """Audit declarative JSON, YAML, REG, and PS1 files under the repository root."""
+    """Audit declarative JSON, JSONC, YAML, REG, and PS1 files under the repository root."""
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Auditor de formatos declarativos.")
     parser.add_argument("--root", default="", help="Diretório raiz do repositório (padrão: ../..).")
     args = parser.parse_args()
@@ -100,44 +135,52 @@ def main():
     scanned = 0
     for root, dirs, files in os.walk(repo_root):
         dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
-        for f in files:
-            if f.endswith(".json"):
+        for f in sorted(files):
+            ext = os.path.splitext(f)[1].lower()
+            p = os.path.join(root, f)
+            rel = os.path.relpath(p, repo_root)
+            if ext == ".json":
                 scanned += 1
-                p = os.path.join(root, f)
-                rel = os.path.relpath(p, repo_root)
-                with open(p, "r", encoding="utf-8") as jf:
-                    content = jf.read()
                 try:
-                    json.loads(strip_jsonc(content))
-                except Exception as e:
+                    with open(p, "r", encoding="utf-8") as jf:
+                        json.loads(jf.read())
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                     errors.append(f"[JSON] {rel}: {e}")
-            elif HAS_YAML and f.endswith((".yaml", ".yml")):
+            elif ext == ".jsonc":
                 scanned += 1
-                p = os.path.join(root, f)
-                rel = os.path.relpath(p, repo_root)
-                with open(p, "r", encoding="utf-8") as yf:
-                    try:
+                try:
+                    with open(p, "r", encoding="utf-8") as jf:
+                        json.loads(strip_jsonc(jf.read()))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+                    errors.append(f"[JSONC] {rel}: {e}")
+            elif HAS_YAML and ext in (".yaml", ".yml"):
+                scanned += 1
+                try:
+                    with open(p, "r", encoding="utf-8") as yf:
                         list(yaml.safe_load_all(yf))
-                    except Exception as e:
-                        errors.append(f"[YAML] {rel}: {e}")
-            elif f.endswith(".reg"):
+                except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+                    errors.append(f"[YAML] {rel}: {e}")
+            elif ext == ".reg":
                 scanned += 1
-                p = os.path.join(root, f)
-                rel = os.path.relpath(p, repo_root)
-                with open(p, "r", encoding="utf-8", errors="ignore") as rf:
-                    first = rf.readline().strip()
-                    if not first.startswith("Windows Registry Editor Version 5.00"):
-                        errors.append(f"[REG] {rel}: Cabeçalho inválido '{first}'")
-            elif f.endswith(".ps1"):
+                try:
+                    first = _read_reg_first_line(p)
+                except OSError as e:
+                    errors.append(f"[REG] {rel}: {e}")
+                    continue
+                if not first.startswith("Windows Registry Editor Version 5.00"):
+                    errors.append(f"[REG] {rel}: Cabeçalho inválido '{first}'")
+            elif ext == ".ps1":
                 scanned += 1
-                p = os.path.join(root, f)
-                rel = os.path.relpath(p, repo_root)
-                with open(p, "r", encoding="utf-8", errors="ignore") as pf:
-                    content = pf.read()
-                    if content.count("{") != content.count("}"):
-                        errors.append(f"[PS1] {rel}: Chaves não balanceadas")
-                    if content.count("(") != content.count(")"):
-                        errors.append(f"[PS1] {rel}: Parênteses não balanceados")
+                try:
+                    with open(p, "r", encoding="utf-8", errors="ignore") as pf:
+                        content = pf.read()
+                except OSError as e:
+                    errors.append(f"[PS1] {rel}: {e}")
+                    continue
+                if content.count("{") != content.count("}"):
+                    errors.append(f"[PS1] {rel}: Chaves não balanceadas")
+                if content.count("(") != content.count(")"):
+                    errors.append(f"[PS1] {rel}: Parênteses não balanceados")
 
     print("=" * 80)
     print(

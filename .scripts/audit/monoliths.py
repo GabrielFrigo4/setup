@@ -24,6 +24,17 @@ IGNORE_DIRS = {
 }
 
 
+def _configure_stdio():
+    """Reconfigure stdout and stderr to UTF-8 with replacement when supported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def _is_flua_script(full_path, rel_path, lines):
     """Return True when a .lua file targets FreeBSD flua."""
     parts = rel_path.replace("\\", "/").split("/")
@@ -57,7 +68,8 @@ def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
                     continue
                 count = len(lines)
 
-                is_whitelisted = rel_path in whitelist
+                rel_norm = rel_path.replace("\\", "/")
+                is_whitelisted = rel_norm in whitelist or rel_path in whitelist
                 if count > hard_limit:
                     fatal_monoliths.append((count, rel_path, is_whitelisted))
                 elif count > soft_limit:
@@ -71,6 +83,7 @@ def scan_repository(root_dir, soft_limit=128, hard_limit=256, whitelist=None):
 
 
 def main():
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description="Auditor de Scripts Monolíticos")
     parser.add_argument("--soft-limit", type=int, default=128,
