@@ -110,6 +110,29 @@ IGNORE_DIRS = {
 }
 
 
+_JSONC_FILENAMES = {
+    "settings.json",
+    "keybindings.json",
+    "extensions.json",
+    "launch.json",
+    "tasks.json",
+    "jsconfig.json",
+}
+
+
+def _is_jsonc_path(rel_path):
+    """Return True for ``.jsonc`` files and editor config JSONs that permit JSONC syntax."""
+    norm = rel_path.replace("\\", "/").lower()
+    base = os.path.basename(norm)
+    return (
+        norm.endswith(".jsonc")
+        or base in _JSONC_FILENAMES
+        or (base.startswith("tsconfig") and base.endswith(".json"))
+        or "/.vscode/" in f"/{norm}"
+        or "/snippets/" in f"/{norm}"
+    )
+
+
 def _read_reg_first_line(path):
     """Decode the first line of a Windows ``.reg`` file honoring UTF-16LE/UTF-8 BOM."""
     with open(path, "rb") as rf:
@@ -139,20 +162,20 @@ def main():
             ext = os.path.splitext(f)[1].lower()
             p = os.path.join(root, f)
             rel = os.path.relpath(p, repo_root)
-            if ext == ".json":
-                scanned += 1
-                try:
-                    with open(p, "r", encoding="utf-8") as jf:
-                        json.loads(jf.read())
-                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
-                    errors.append(f"[JSON] {rel}: {e}")
-            elif ext == ".jsonc":
+            if _is_jsonc_path(rel) and ext in (".json", ".jsonc"):
                 scanned += 1
                 try:
                     with open(p, "r", encoding="utf-8") as jf:
                         json.loads(strip_jsonc(jf.read()))
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                     errors.append(f"[JSONC] {rel}: {e}")
+            elif ext == ".json":
+                scanned += 1
+                try:
+                    with open(p, "r", encoding="utf-8") as jf:
+                        json.loads(jf.read())
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+                    errors.append(f"[JSON] {rel}: {e}")
             elif HAS_YAML and ext in (".yaml", ".yml"):
                 scanned += 1
                 try:
