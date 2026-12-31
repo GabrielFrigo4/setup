@@ -86,6 +86,7 @@
 				{ "PackageIdentifier": "MSYS2.MSYS2" },
 				{ "PackageIdentifier": "SoftwareFreedomConservancy.QEMU" },
 				{ "PackageIdentifier": "Oracle.VirtualBox" },
+				{ "PackageIdentifier": "Oracle.OCI-CLI" },
 				{ "PackageIdentifier": "Microsoft.WSL" },
 				{ "PackageIdentifier": "dorssel.usbipd-win" },
 				{ "PackageIdentifier": "Docker.DockerDesktop" },

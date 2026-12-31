@@ -18,6 +18,7 @@ Esta pasta centraliza a instalação do runtime base **Python 3.11+** (`python-r
 | [`core.sh`](core.sh)                     | Utilitários modernos de terminal (bat, eza, fd, ripgrep, fastfetch)      | Linux / FreeBSD / macOS / WSL / MSYS2 / Win |
 | [`shells.sh`](shells.sh)                 | Shells interativos universais (`bash`, `zsh`, `fish`, `nu`) e login      | Linux / BSD / illumos / macOS / MSYS2 / Win |
 | [`bookokrat.sh`](bookokrat.sh)           | Leitor TUI de livros EPUB, PDF e DjVu (`bookokrat`)                      | Linux / FreeBSD / Cargo                     |
+| [`oci.sh`](oci.sh)                       | Oracle Cloud Infrastructure CLI (`oci`, zero versão fixa)                | Linux / FreeBSD / macOS / MSYS2 / Win       |
 | [`multiplexers.sh`](multiplexers.sh)     | Suite unificada de multiplexadores de terminal (Tmux & Zellij)           | Linux / FreeBSD / macOS / WSL / MSYS2 / Win |
 | [`tmux.sh`](tmux.sh)                     | Multiplexador clássico e resiliente tmux                                 | Linux / FreeBSD / macOS / WSL / MSYS2 / Win |
 | [`zellij.sh`](zellij.sh)                 | Multiplexador moderno e orientado a layouts Zellij em Rust               | Linux / FreeBSD / macOS / WSL / Win         |

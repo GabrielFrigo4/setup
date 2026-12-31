@@ -108,6 +108,19 @@ class SetupOnda9BTests(unittest.TestCase):
         self.assertIn("net-auto-switch.lua", net_iso)
         self.assertIn("net-auto-switch watch", net_iso)
 
+    def test_oci_cli_recipe_contract(self) -> None:
+        """Verify common/cli/oci.sh covers FreeBSD, Fedora, macOS, Windows, and Linux."""
+        oci_sh = (SETUP_ROOT / "common/cli/oci.sh").read_text(encoding="utf-8")
+        self.assertTrue(oci_sh.startswith("#!/usr/bin/env sh\n"))
+        self.assertIn("devel/oci-cli", oci_sh)
+        self.assertIn("dnf install --assumeyes oci-cli", oci_sh)
+        self.assertIn("brew install oci-cli", oci_sh)
+        self.assertIn("Oracle.OCI-CLI", oci_sh)
+        self.assertIn("pipx install oci-cli", oci_sh)
+        self.assertIn("uv tool install oci-cli", oci_sh)
+        winget_json = (SETUP_ROOT / "windows/native/pkg/winget.json").read_text(encoding="utf-8")
+        self.assertIn('"Oracle.OCI-CLI"', winget_json)
+
 
 if __name__ == "__main__":
     unittest.main()
