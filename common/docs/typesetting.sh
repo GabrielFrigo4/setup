@@ -112,7 +112,6 @@ elif command -v apt > "/dev/null" 2>&1; then
 elif command -v pacman > "/dev/null" 2>&1; then
 	if _is_msys2; then
 		pacman --needed --noconfirm -S \
-			mingw-w64-ucrt-x86_64-pandoc \
 			mingw-w64-ucrt-x86_64-poppler \
 			mingw-w64-ucrt-x86_64-djvulibre \
 			mingw-w64-ucrt-x86_64-ghostscript \
@@ -130,6 +129,9 @@ elif command -v pacman > "/dev/null" 2>&1; then
 			mingw-w64-ucrt-x86_64-texlive-plain-generic \
 			mingw-w64-ucrt-x86_64-texlive-extra-utils \
 			mingw-w64-ucrt-x86_64-typst
+		if ! command -v pandoc > "/dev/null" 2>&1 && command -v winget.exe > "/dev/null" 2>&1; then
+			winget.exe install --id JohnMacFarlane.Pandoc --accept-package-agreements --accept-source-agreements 2> "/dev/null" || true
+		fi
 	else
 		${ELEVATE} pacman -S --needed --noconfirm \
 			pandoc-cli \
