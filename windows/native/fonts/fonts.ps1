@@ -10,6 +10,23 @@ foreach ($font in $fonts) {
 	Remove-Item $font
 }
 
+$interRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/rsms/inter/releases/latest" -ErrorAction SilentlyContinue
+$interAsset = $interRelease.assets | Where-Object { $_.name -like "Inter-*.zip" } | Select-Object -First 1
+if ($interAsset -and (Get-Command Install-Font -ErrorAction SilentlyContinue)) {
+	$interTmp = Join-Path $env:TEMP ("inter-fonts-" + [guid]::NewGuid().ToString("N"))
+	$interZip = Join-Path $interTmp "Inter.zip"
+	New-Item -ItemType Directory -Path $interTmp -Force | Out-Null
+	try {
+		Invoke-WebRequest -Uri $interAsset.browser_download_url -OutFile $interZip
+		Expand-Archive -Path $interZip -DestinationPath $interTmp -Force
+		Get-ChildItem -Path $interTmp -Recurse -Filter "Inter-*.otf" | Where-Object { $_.DirectoryName -like "*extras*otf*" } | ForEach-Object {
+			Install-Font -Path $_.FullName
+		}
+	} finally {
+		Remove-Item -Path $interTmp -Recurse -Force -ErrorAction SilentlyContinue
+	}
+}
+
 if (Get-Command Install-NerdFont -ErrorAction SilentlyContinue) {
 	Install-NerdFont -Name RobotoMono
 	Install-NerdFont -Name JetBrainsMono

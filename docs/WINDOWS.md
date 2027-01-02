@@ -71,6 +71,7 @@ O **MSYS2 UCRT64** provê um ambiente de desenvolvimento POSIX completo que comp
 - [`languages.sh`](../windows/msys2/languages.sh) — Runtimes de Python (+ uv/pip), Lua (+ Luarocks) e Rust (+ toolchains GNU).
 - [`graphics.sh`](../windows/msys2/graphics.sh) — Frameworks GUI (GTK3/4, Qt5/6) e gamedev (Raylib, SDL2, SDL3, Vulkan, GLFW).
 - [`libraries.sh`](../windows/msys2/libraries.sh) — OpenSSL, Zstd, SQLite3, Libuv e Tree-sitter.
+- [`docs.sh`](../windows/msys2/docs.sh) — TeX Live completo (`lualatex`, `lua-widow-control`, `Inter`, `circuitikz`, `algorithm2e`), Poppler, DjVu, Ghostscript, `qpdf`, Pandoc e Typst.
 
 ---
 

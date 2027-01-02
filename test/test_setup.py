@@ -121,6 +121,44 @@ class SetupOnda9BTests(unittest.TestCase):
         winget_json = (SETUP_ROOT / "windows/native/pkg/winget.json").read_text(encoding="utf-8")
         self.assertIn('"Oracle.OCI-CLI"', winget_json)
 
+    def test_typesetting_and_editorial_toolchain_contract(self) -> None:
+        """Verify complete TeX Live, PDF, font, and uv provisioning across OSes."""
+        ts_sh = (SETUP_ROOT / "common/docs/typesetting.sh").read_text(encoding="utf-8")
+        for token in (
+            "lua-widow-control.sty",
+            "Inter-Regular.otf",
+            "circuitikz.sty",
+            "algorithm2e.sty",
+            "djvutxt",
+            "qpdf",
+            "mingw-w64-ucrt-x86_64-texlive-luatex",
+            "mingw-w64-ucrt-x86_64-texlive-science",
+            "mingw-w64-ucrt-x86_64-texlive-fonts-extra",
+            "mingw-w64-ucrt-x86_64-texlive-pictures",
+            "mingw-w64-ucrt-x86_64-texlive-lang-english",
+            "mingw-w64-ucrt-x86_64-qpdf",
+            "texlive-fonts-extra",
+            "texlive-science",
+            "texlive-collection-mathscience",
+            "texlive-mathscience",
+            "print/qpdf",
+        ):
+            self.assertIn(token, ts_sh)
+
+        msys_docs = (SETUP_ROOT / "windows/msys2/docs.sh").read_text(encoding="utf-8")
+        self.assertTrue(msys_docs.startswith("#!/usr/bin/env sh\n"))
+        self.assertIn("common/docs/typesetting.sh", msys_docs)
+
+        py_sh = (SETUP_ROOT / "common/languages/python.sh").read_text(encoding="utf-8")
+        self.assertIn("https://astral.sh/uv/install.sh", py_sh)
+
+        fonts_sh = (SETUP_ROOT / "common/fonts/fonts.sh").read_text(encoding="utf-8")
+        self.assertIn("rsms/inter", fonts_sh)
+        self.assertIn("fonts-dejavu-core", fonts_sh)
+
+        fonts_ps1 = (SETUP_ROOT / "windows/native/fonts/fonts.ps1").read_text(encoding="utf-8")
+        self.assertIn("rsms/inter", fonts_ps1)
+
 
 if __name__ == "__main__":
     unittest.main()

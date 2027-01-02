@@ -21,6 +21,7 @@ Esta pasta centraliza as receitas de provisionamento para o ambiente **MSYS2 UCR
 | **`languages.sh`**  | [`languages.sh`](languages.sh)   | Runtimes de Python (+ pip/uv, PyQt6, OpenCV, NumPy, Pillow, Rich, Textual, docx, tqdm, Ollama), Lua (+ Luarocks) e Rust (+ toolchains GNU) |
 | **`graphics.sh`**   | [`graphics.sh`](graphics.sh)     | Frameworks GUI (GTK3/4, Qt5/6) e gamedev (Raylib, SDL2, SDL3 + mixer/net, Vulkan, GLFW)                                                    |
 | **`libraries.sh`**  | [`libraries.sh`](libraries.sh)   | Bibliotecas de sistema e runtime (OpenSSL, Zstd, SQLite3, Libuv, Libarchive)                                                               |
+| **`docs.sh`**       | [`docs.sh`](docs.sh)             | Toolchain de editoração (TeX Live completo com LuaLaTeX/Inter, Poppler, DjVu, Ghostscript, qpdf, Pandoc, Typst) via `common/docs/`         |
 
 ---
 
@@ -30,4 +31,5 @@ Esta pasta centraliza as receitas de provisionamento para o ambiente **MSYS2 UCR
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/windows/msys2/system.sh"
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/windows/msys2/toolchains.sh"
 sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/windows/msys2/languages.sh"
+sh "${XDG_DATA_HOME:-${HOME}/.local/share}/setup/windows/msys2/docs.sh"
 ```
